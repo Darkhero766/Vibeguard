@@ -21,6 +21,11 @@ assert.ok(shellInstaller.includes('package/LICENSE') && shellInstaller.includes(
   && shellInstaller.includes('package/THIRD_PARTY_NOTICES.txt'));
 assert.ok(shellInstaller.includes('m.license!=="Apache-2.0"') && shellInstaller.includes('Node.js 24.15+'));
 assert.ok(shellInstaller.includes('Review and approve the exact configuration plan'));
+assert.ok(shellInstaller.includes('write_shim foxy scripts/vibesane.mjs'));
+assert.ok(shellInstaller.includes('write_shim vibesane scripts/vibesane.mjs'));
+assert.ok(shellInstaller.includes('write_shim vibesane-mcp scripts/agentshield-mcp-stdio.mjs'));
+assert.ok(shellInstaller.includes('write_shim vibesane-cursor-stop scripts/agentshield-cursor-stop.mjs'));
+assert.ok(shellInstaller.includes('package/scripts/agentshield-cursor-stop.mjs'));
 assert.doesNotMatch(shellInstaller, /npm\s+(?:install|view|publish)/i,
   'The POSIX bootstrap must not depend on npm or run package lifecycle scripts.');
 assert.ok(powershellInstaller.includes("https://registry.npmjs.org")

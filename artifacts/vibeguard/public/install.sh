@@ -50,7 +50,7 @@ node -e '
 const fs=require("node:fs"),n=fs.readFileSync(process.argv[1],"utf8").trim().split(/\r?\n/),d=fs.readFileSync(process.argv[2],"utf8").trim().split(/\r?\n/);
 if(n.length<30||n.length>100||d.length!==n.length)throw Error("Unexpected archive entry count");
 for(let i=0;i<n.length;i++){const p=n[i].replace(/\/$/,"");if((p!=="package"&&!p.startsWith("package/"))||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||!["-","d"].includes(d[i][0]))throw Error("Unsafe path, link or special archive entry");}
-for(const f of ["package/package.json","package/LICENSE","package/NOTICE","package/THIRD_PARTY_NOTICES.txt","package/scripts/vibesane.mjs","package/scripts/agentshield-mcp-stdio.mjs","package/dist/agentshield.mjs"])if(!n.includes(f))throw Error("Missing "+f);
+for(const f of ["package/package.json","package/LICENSE","package/NOTICE","package/THIRD_PARTY_NOTICES.txt","package/scripts/vibesane.mjs","package/scripts/agentshield-mcp-stdio.mjs","package/scripts/agentshield-cursor-stop.mjs","package/dist/agentshield.mjs"])if(!n.includes(f))throw Error("Missing "+f);
 ' "$TEMP_DIR/names" "$TEMP_DIR/details" || fail 'Foxy archive safety checks failed.'
 
 mkdir "$TEMP_DIR/unpack"
@@ -59,7 +59,10 @@ PACKAGE_DIR="$TEMP_DIR/unpack/package"
 FOXY_PACKAGE_DIR="$PACKAGE_DIR" FOXY_VERSION="$VERSION" node -e '
 const fs=require("node:fs"),p=process.env.FOXY_PACKAGE_DIR,m=JSON.parse(fs.readFileSync(p+"/package.json","utf8"));
 if(m.name!=="@vibesane/foxy"||m.version!==process.env.FOXY_VERSION||m.license!=="Apache-2.0"
- ||m.engines?.node!==">=24.15.0"||m.bin?.foxy!=="./scripts/vibesane.mjs")throw Error("Package identity, license or runtime mismatch");
+ ||m.engines?.node!==">=24.15.0"||m.bin?.foxy!=="./scripts/vibesane.mjs"
+ ||m.bin?.vibesane!=="./scripts/vibesane.mjs"
+ ||m.bin?.["vibesane-mcp"]!=="./scripts/agentshield-mcp-stdio.mjs"
+ ||m.bin?.["vibesane-cursor-stop"]!=="./scripts/agentshield-cursor-stop.mjs")throw Error("Package identity, license or runtime mismatch");
 ' || fail 'Foxy package manifest validation failed.'
 
 FOXY_HOME="$HOME/.local/share/foxy"
@@ -79,15 +82,24 @@ else
   chmod -R go-rwx "$DEST"
 fi
 
-COMMAND="$FOXY_BIN/foxy"
-[[ ! -L "$COMMAND" ]] || fail 'Refusing to replace a symlinked foxy command.'
-if [[ -e "$COMMAND" ]] && ! grep -q '^# FOXY_MANAGED_SHIM_V1$' "$COMMAND"; then
-  fail "The command $COMMAND already exists and is not managed by Foxy."
-fi
-SHIM="$(mktemp "$FOXY_BIN/.foxy-shim.XXXXXXXX")"
-printf '#!/bin/sh\n# FOXY_MANAGED_SHIM_V1\nexec "%s" "%s/scripts/vibesane.mjs" "$@"\n' "$NODE_BIN" "$DEST" > "$SHIM"
-chmod 700 "$SHIM"
-mv -f "$SHIM" "$COMMAND"
+write_shim() {
+  local entry="$1" relative="$2" command_path="$FOXY_BIN/$1" quoted_node quoted_entry shim
+  [[ ! -L "$command_path" ]] || fail "Refusing to replace a symlinked command: $command_path"
+  if [[ -e "$command_path" ]] && ! grep -q '^# FOXY_MANAGED_SHIM_V1$' "$command_path"; then
+    fail "The command $command_path already exists and is not managed by Foxy."
+  fi
+  printf -v quoted_node '%q' "$NODE_BIN"
+  printf -v quoted_entry '%q' "$DEST/$relative"
+  shim="$(mktemp "$FOXY_BIN/.foxy-shim.XXXXXXXX")"
+  printf '#!/bin/sh\n# FOXY_MANAGED_SHIM_V1\nexec %s %s "$@"\n' "$quoted_node" "$quoted_entry" > "$shim"
+  chmod 700 "$shim"
+  mv -f "$shim" "$command_path"
+}
+
+write_shim foxy scripts/vibesane.mjs
+write_shim vibesane scripts/vibesane.mjs
+write_shim vibesane-mcp scripts/agentshield-mcp-stdio.mjs
+write_shim vibesane-cursor-stop scripts/agentshield-cursor-stop.mjs
 
 printf 'Foxy %s installed for this user. SHA-256 verified: %s\n' "$VERSION" "$ACTUAL_DIGEST"
 if [[ ":$PATH:" != *":$FOXY_BIN:"* ]]; then
