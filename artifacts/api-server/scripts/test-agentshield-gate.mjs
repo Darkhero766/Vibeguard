@@ -28,7 +28,8 @@ test('final gate rejects a core.worktree redirect during config preflight', asyn
   const outside = await repoFixture();
   try {
     await exec('git', ['-C', root, 'config', '--local', 'core.worktree', outside]);
-    await assert.rejects(snapshot(root), /unapproved setting \\(core\\.worktree\\)/);
+    await assert.rejects(snapshot(root), (error) => error?.code === 'FOXY_UNSAFE_GIT_CONFIG'
+      && error.message.includes('unapproved setting (core.worktree)'));
   } finally {
     await rm(root, { recursive: true, force: true });
     await rm(outside, { recursive: true, force: true });
