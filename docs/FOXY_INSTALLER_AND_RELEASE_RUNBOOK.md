@@ -28,6 +28,23 @@ The Windows PowerShell bootstrap is deferred. Its current script still follows t
 
 The installer scripts are present in the VibeSane frontend's public asset tree, but the public URL is not live until an owner-approved website deployment includes the latest script. The GitHub Release asset is also not published yet, so this candidate bootstrap safely stops before installation today.
 
+### GitHub prerelease publishing for the curl-first channel
+
+The draft PR now includes `.github/workflows/foxy-github-release.yml`. This is a separate distribution path from npm and is the workflow that creates the GitHub Release asset expected by `install.sh`.
+
+- The workflow is `workflow_dispatch` only. It has no automatic push, tag, or release trigger; the release confirmation and two owner-attestation inputs all default to `false`.
+- The selected ref must be `foxy-v<package-version>`, and the exact tag commit must already be reachable from `main`. The workflow checks out the immutable event SHA in each job.
+- Windows, macOS and Ubuntu/Linux each run the complete source-matched qualification. The aggregate job rejects failed/skipped stages, mismatched SHAs, incorrect package evidence, or any difference in the 33-file canonical package manifest.
+- One archive is built from that exact tag. Its package manifest, license, archive filename, size and SHA-256 are checked before it is uploaded.
+- The publisher first creates a draft prerelease, uploads the archive, reads the release back, and verifies the asset name, size, URL, uploaded state and GitHub `digest` field against the locally computed archive SHA-256. It publishes the draft only after that comparison succeeds. The installer independently requires a non-draft prerelease and validates the digest before extraction. GitHub documents the release asset `digest` response field in its [REST API release-assets reference](https://docs.github.com/en/rest/releases/assets).
+- The publishing job requires all three dispatch attestations: publication approval, independent security review of the exact SHA, and real-host acceptance for every host/OS combination being advertised. These are owner attestations, not automated proof. The `foxy-github-release` environment must also be configured with required independent reviewers and self-review disabled.
+
+**Required owner setup before any release:** add a protected GitHub Environment named `foxy-github-release`; require at least one reviewer other than the initiator; restrict deployment refs to `foxy-v*`; and create a tag ruleset for `foxy-v*` that prevents updates and deletion after creation. Limit tag creation to release maintainers. Protect `main` with required reviews and checks. Preserve the written independent-review report and live-host acceptance matrix for the exact release SHA.
+
+The workflow currently exists only on draft PR #70. It cannot be dispatched from the default branch until the PR dependency stack is reviewed and safely integrated. The current PR is not mergeable. Do not create the release tag, publish the asset, or enable the website install control while the workflow is only on the draft branch.
+
+The curl-first path is macOS/Linux only. Windows PowerShell still uses the separate npm-based script and remains deferred; do not advertise a Windows one-line install for this channel. The npm Trusted Publishing workflow is independent and remains disabled.
+
 ## Foxy lifecycle commands
 
 ```text
