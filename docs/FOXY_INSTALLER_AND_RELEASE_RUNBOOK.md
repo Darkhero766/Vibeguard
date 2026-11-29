@@ -41,6 +41,10 @@ The draft PR now includes `.github/workflows/foxy-github-release.yml`. This is a
 
 **Required owner setup before any release:** add a protected GitHub Environment named `foxy-github-release`; require at least one reviewer other than the initiator; restrict deployment refs to `foxy-v*`; and create a tag ruleset for `foxy-v*` that prevents updates and deletion after creation. Limit tag creation to release maintainers. Protect `main` with required reviews and checks. Preserve the written independent-review report and live-host acceptance matrix for the exact release SHA.
 
+Before it uploads the release asset, the workflow reads the `foxy-github-release` environment and its deployment branch policies. It fails closed unless the environment has a required-reviewers protection rule with at least one reviewer, `prevent_self_review=true`, custom deployment branch policies enabled, and an exact `foxy-v*` policy. GitHub's environment and branch-policy API exposes these settings and patterns; see the [environment API](https://docs.github.com/en/rest/deployments/environments) and [deployment branch policy API](https://docs.github.com/en/rest/deployments/branch-policies).
+
+The workflow also runs as part of the cross-platform qualification trigger when its own file changes, so changes to the release controls cannot silently bypass the qualification path.
+
 The workflow currently exists only on draft PR #70. It cannot be dispatched from the default branch until the PR dependency stack is reviewed and safely integrated. The current PR is not mergeable. Do not create the release tag, publish the asset, or enable the website install control while the workflow is only on the draft branch.
 
 The curl-first path is macOS/Linux only. Windows PowerShell still uses the separate npm-based script and remains deferred; do not advertise a Windows one-line install for this channel. The npm Trusted Publishing workflow is independent and remains disabled.
