@@ -165,6 +165,35 @@ test('isolates global Git clean-filter configuration before status', async (t) =
   await assert.rejects(readFile(marker, 'utf8'), { code: 'ENOENT' });
 });
 
+test('isolates global Git clean-filter configuration before status', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-global-filter-'));
+  const root = path.join(parent, 'repo');
+  const marker = path.join(parent, 'global-filter-executed.txt');
+  const globalConfig = path.join(parent, 'global.gitconfig');
+  const filterScript = path.join(parent, 'global-clean.cjs');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await initRepo(root);
+  await writeFile(path.join(root, '.gitattributes'), '*.txt filter=foxy-global\\n');
+  await exec('git', ['-C', root, 'add', '.gitattributes']);
+  await exec('git', ['-C', root, 'commit', '-qm', 'add global-filter attribute']);
+  await writeFile(filterScript, "require('node:fs').writeFileSync(process.argv[2], 'fired'); process.stdin.pipe(process.stdout);\\n");
+  const quoteArg = (value) => '"' + value.replaceAll('"', '\\\\"') + '"';
+  const command = quoteArg(process.execPath) + ' ' + quoteArg(filterScript) + ' ' + quoteArg(marker);
+  await writeFile(globalConfig, '[filter "foxy-global"]\\n  clean = ' + command + '\\n');
+  const hostileEnv = { ...process.env, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_COUNT: '0', FOXY_TEST_MARKER: marker };
+  const sample = path.join(root, 'sample.txt');
+  await utimes(sample, new Date(Date.now() + 10_000), new Date(Date.now() + 10_000));
+  // Positive control: a caller-selected global config executes the clean filter.
+  await exec('git', ['-C', root, 'status', '--porcelain=v1'], { env: hostileEnv });
+  assert.equal(await readFile(marker, 'utf8'), 'fired');
+  await rm(marker, { force: true });
+  await utimes(sample, new Date(Date.now() + 20_000), new Date(Date.now() + 20_000));
+  await exec('git', ['-C', root, ...gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all'])], {
+    env: gitStatusEnv(hostileEnv),
+  });
+  await assert.rejects(readFile(marker, 'utf8'), { code: 'ENOENT' });
+});
+
 test('finds the repository root without invoking Git', async (t) => {
   const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-root-discovery-'));
   const root = path.join(parent, 'repo');
