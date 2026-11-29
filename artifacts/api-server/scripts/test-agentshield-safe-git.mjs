@@ -151,7 +151,10 @@ test('isolates global Git clean-filter configuration before status', async (t) =
   await writeFile(filterScript, "require('node:fs').writeFileSync(process.argv[2], 'fired'); process.stdin.pipe(process.stdout);\n");
   const quoteArg = (value) => '"' + value.replaceAll('"', '\\\\"') + '"';
   const command = quoteArg(process.execPath) + ' ' + quoteArg(filterScript) + ' ' + quoteArg(marker);
-  await writeFile(globalConfig, '[filter "foxy-global"]\n  clean = ' + command + '\n');
+  // Ask Git to serialize the command so Windows path backslashes are escaped
+  // according to Git's config grammar on every supported platform.
+  await writeFile(globalConfig, '');
+  await exec('git', ['config', '--file', globalConfig, 'filter.foxy-global.clean', command]);
   const hostileEnv = { ...process.env, GIT_CONFIG_GLOBAL: globalConfig, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_COUNT: '0', FOXY_TEST_MARKER: marker };
   const sample = path.join(root, 'sample.txt');
   await utimes(sample, new Date(Date.now() + 10_000), new Date(Date.now() + 10_000));
