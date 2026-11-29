@@ -66,15 +66,15 @@ The website offers host selection, but local detection is still authoritative. A
 3. Verify the release artifact's source SHA, package content hash, file list and package manifest match on all OSes.
 4. Obtain another independent security review of the changed installer, Git config preflight, completion gate, queue, lifecycle and package contents.
 5. Obtain live host acceptance for each advertised adapter on supported OSes, including MCP discovery, host trust, scan, status, disconnect, repeat install and uninstall.
-6. Verify npm scope/package ownership and the intended package name. Do not assume `@vibesane` is publishable because the package builder creates a local archive.
+6. For the curl-first channel, verify GitHub repository/release ownership, protected release permissions and the exact archive SHA-256. npm scope ownership is a separate requirement only when the later npm channel is enabled.
 7. Verify the implemented Apache-2.0 scope, Md Faizal attribution, rights/assignment position and bundled third-party notices against the exact archive. The package license is scoped to Foxy only; it does not license the rest of the monorepo or hosted VibeSane platform.
-8. Configure npm Trusted Publishing for the exact GitHub owner/repository/workflow and protected environment. Do not create a long-lived npm token for CI.
+8. npm Trusted Publishing is deferred with the npm channel. When enabling it later, configure the exact GitHub owner/repository/workflow and protected environment; do not create a long-lived npm token for CI.
 9. Add required GitHub environment approval, version/tag policy, provenance verification, rollback and incident ownership.
 10. Only then enable the website's `VITE_FOXY_BETA_INSTALL_ENABLED` flag in an owner-approved deployment.
 
 ## Licensing and contribution intake
 
-The generated Foxy npm package now declares `Apache-2.0` and contains `LICENSE`, `NOTICE` and generated `THIRD_PARTY_NOTICES.txt`. The license is deliberately scoped to the distributable package; the repository root has no blanket Apache license. Read `docs/FOXY_LICENSE_AND_OWNERSHIP.md` before adding files to the package allowlist. Foxy contributions use DCO sign-off (`git commit -s`); no CLA is required for the current single-license model. DCO enforcement still requires maintainer review and is not enabled as a GitHub branch rule by this change.
+The generated Foxy distribution archive declares `Apache-2.0` and contains `LICENSE`, `NOTICE` and generated `THIRD_PARTY_NOTICES.txt`. The license is deliberately scoped to the distributable package; the repository root has no blanket Apache license. Read `docs/FOXY_LICENSE_AND_OWNERSHIP.md` before adding files to the package allowlist. Foxy contributions use DCO sign-off (`git commit -s`); no CLA is required for the current single-license model. DCO enforcement still requires maintainer review and is not enabled as a GitHub branch rule by this change.
 
 Before release, Md Faizal must confirm that the copyright attribution is supportable for every Foxy-authored package component and that no employer, client, contractor, co-founder or prior contributor owns or controls any included rights. A copyright notice or GitHub account name is not proof of legal ownership. Review each bundled dependency against the exact package output.
 
