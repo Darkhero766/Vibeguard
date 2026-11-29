@@ -318,8 +318,36 @@ jobs:
     environment:
       name: foxy-github-release
     permissions:
+      actions: read
       contents: write
     steps:
+      - name: Verify protected release environment and tag policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          environment_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/foxy-github-release")"
+          policies_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/foxy-github-release/deployment-branch-policies?per_page=100")"
+          FOXY_ENVIRONMENT_JSON="$environment_json" FOXY_POLICIES_JSON="$policies_json" node -e '
+          const environment=JSON.parse(process.env.FOXY_ENVIRONMENT_JSON);
+          const policies=JSON.parse(process.env.FOXY_POLICIES_JSON);
+          const rules=Array.isArray(environment.protection_rules)?environment.protection_rules:[];
+          const reviewers=rules.find(rule=>rule.type==="required_reviewers");
+          const hasIndependentReviewers=Array.isArray(reviewers?.reviewers)&&reviewers.reviewers.length>0;
+          if (!hasIndependentReviewers || reviewers.prevent_self_review!==true) {
+            throw new Error("foxy-github-release must require at least one reviewer and prevent self-review.");
+          }
+          const branchPolicy=environment.deployment_branch_policy;
+          if (branchPolicy?.custom_branch_policies!==true || branchPolicy?.protected_branches!==false) {
+            throw new Error("foxy-github-release must restrict deployments using custom tag policies.");
+          }
+          const tagPolicies=Array.isArray(policies.branch_policies)?policies.branch_policies:[];
+          if (!tagPolicies.some(policy=>policy.name==="foxy-v*")) {
+            throw new Error("foxy-github-release must include an exact foxy-v* deployment tag policy.");
+          }
+          console.log("Protected release environment verified: required reviewers, no self-review, and foxy-v* deployment policy.");
+          '
       - name: Download verified archive
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6 verified commit
         with:
