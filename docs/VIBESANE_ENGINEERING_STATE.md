@@ -1,5 +1,18 @@
 # VibeSane engineering state
 
+## 29 November 2026 — resumed Foxy installer/release checkpoint
+
+- **PR #70 branch tip before this checkpoint note:** `d4dc97d5a404e4511fb2eb212c6feb348f803722`; base remains `feat/agentshield-beta-coding-agent-install`; PR #70 is open/draft/unmerged and GitHub reports `mergeable=false`. The stacked PR dependency chain must be reconciled before release.
+- **Curl installer defect corrected:** `install.sh` now invokes the exact local launcher it created (`$FOXY_BIN/foxy`) rather than an undefined/inherited `$COMMAND` variable.
+- **Existing-install integrity hardened:** before reusing a same-version installation, the bootstrap compares the sorted file-path/byte-count/SHA-256 manifest of the installed tree to the freshly verified archive tree. Symlinks/special entries and dangling release-directory symlinks are refused. A modified same-version installation fails closed before the Foxy CLI is executed.
+- **Regression coverage added:** the POSIX bootstrap fixture asserts the explicit launcher invocation, successful first install, idempotent exact reinstall, and refusal of a tampered same-version install before CLI execution.
+- **Curl-first release publisher added:** `.github/workflows/foxy-github-release.yml` is manual-only. It requires a version-matched `foxy-v<version>` tag already reachable from `main`, exact SHA checkout, Windows/macOS/Ubuntu qualification, identical 33-file package manifests, one archive built from the tag, three explicit owner attestations, and a protected `foxy-github-release` environment. It creates a draft prerelease, uploads the archive, reads back the asset SHA-256 digest and only then publishes the release. It does not publish npm.
+- **Runbook updated:** `docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md` now records the new distribution path, required GitHub environment reviewers, and immutable tag ruleset requirements. Windows one-line installation remains explicitly deferred; the curl-first channel is macOS/Linux.
+- **Validation state:** no GitHub Actions runs or combined statuses were returned for PR #70 head `d4dc97d5a404e4511fb2eb212c6feb348f803722` when checked. These new installer, workflow and regression changes are **not yet qualified**. The earlier 479/479 three-platform result remains exclusive to package source `a0651317c1cb16170d563867adcf5ddff08d5927`; do not carry it forward.
+- **Owner-only release gates remain open:** independent security review of the exact final SHA; actual host acceptance for each advertised host/OS combination; legal ownership/assignment and third-party rights confirmation; creation of the protected GitHub release environment and `foxy-v*` tag ruleset; successful current-head qualification; publication of the reviewed prerelease asset; and an owner-approved deployment of the website bootstrap.
+- **Safety boundary:** PR #70 remains draft/unmerged, PR #71 remains draft/unmerged, no GitHub release or npm package was published, no website or production deploy occurred, and no production secret/configuration/database/service was changed.
+
+
 **Snapshot date:** 28 November 2026 (Beta.6 479/479 three-platform package qualification passed; post-qualification web evidence changes await exact-head recheck)  
 **Repository:** `Darkhero766/Vibeguard`  
 **Purpose:** portable source of truth for new engineering sessions. This file records observed state, not intentions or assumptions. Recheck GitHub refs and runs before every write.
