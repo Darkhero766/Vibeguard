@@ -73,7 +73,7 @@ done
 mkdir -p "$FOXY_HOME/releases" "$FOXY_BIN"
 chmod 700 "$FOXY_HOME" "$FOXY_HOME/releases" "$FOXY_BIN"
 DEST="$FOXY_HOME/releases/$VERSION"
-if [[ -e "$DEST" ]]; then
+if [[ -e "$DEST" || -L "$DEST" ]]; then
   [[ -d "$DEST" && ! -L "$DEST" ]] || fail 'Existing Foxy version path is unsafe.'
   FOXY_EXPECTED_DIR="$PACKAGE_DIR" FOXY_EXISTING_DIR="$DEST" node -e '
 const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
