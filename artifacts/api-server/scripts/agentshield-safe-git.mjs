@@ -17,6 +17,10 @@ const MAX_SUBMODULE_METADATA_DIRS = 512;
 const MAX_SUBMODULE_NAMESPACE_ENTRIES = 4096;
 const MAX_SUBMODULE_METADATA_DEPTH = 16;
 
+// Git for Windows expects the device spelling NUL; Node's os.devNull uses
+// \\.\\NUL, which Git's config-file reader rejects on supported Windows builds.
+export const GIT_NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
+
 function executableConfigKey(key) {
   const normalized = String(key).toLowerCase();
   return normalized.startsWith('filter.')
@@ -207,14 +211,14 @@ export function gitStatusArgs(extraArgs = []) {
   }
   // Git global options precede the status subcommand. os.devNull is POSIX /dev/null
   // and the native null device on Windows, disabling every repository hook.
-  return ['--no-optional-locks', '-c', 'core.hooksPath=' + os.devNull,
+  return ['--no-optional-locks', '-c', 'core.hooksPath=' + GIT_NULL_DEVICE,
     'status', '--ignore-submodules=all', ...extraArgs];
 }
 
 export function safeGitEnv(baseEnv = process.env) {
   const env = { ...baseEnv };
   const ignoredGitEnv = new Set([
-    'GIT_CONFIG_PARAMETERS', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR',
+    'GIT_CONFIG_PARAMETERS', 'GIT_CONFIG_SYSTEM', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR',
     'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
     'GIT_PREFIX', 'GIT_CEILING_DIRECTORIES', 'GIT_NAMESPACE',
     'GIT_REPLACE_REF_BASE', 'GIT_SHALLOW_FILE', 'GIT_GRAFT_FILE',
@@ -227,8 +231,7 @@ export function safeGitEnv(baseEnv = process.env) {
     ...env,
     GIT_OPTIONAL_LOCKS: '0',
     GIT_CONFIG_NOSYSTEM: '1',
-    GIT_CONFIG_SYSTEM: os.devNull,
-    GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
     GIT_CONFIG_COUNT: '0',
     GIT_ATTR_NOSYSTEM: '1',
   };

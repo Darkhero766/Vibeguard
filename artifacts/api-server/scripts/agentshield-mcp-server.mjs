@@ -3,7 +3,7 @@
 // Standard MCP stdio transport: one UTF-8 JSON-RPC message per line.
 // Repository data is untrusted. Scanning does not edit application source; Foxy-managed local state may change. This server never executes project code.
 import path from 'node:path';
-import { assertSafeGitConfiguration, gitStatusArgs } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, gitStatusArgs, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realpath, lstat, open, stat } from 'node:fs/promises';
@@ -68,8 +68,7 @@ const FIXED_ENV = Object.freeze({
   NODE_OPTIONS: '',
   GIT_OPTIONAL_LOCKS: '0',
   GIT_CONFIG_NOSYSTEM: '1',
-  GIT_CONFIG_SYSTEM: os.devNull,
-  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_GLOBAL: GIT_NULL_DEVICE,
   GIT_CONFIG_COUNT: '0',
   GIT_ATTR_NOSYSTEM: '1',
   ...(process.platform === 'win32' ? {
