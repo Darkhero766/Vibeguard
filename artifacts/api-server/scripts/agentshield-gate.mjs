@@ -49,7 +49,8 @@ function supported(file) {
 async function git(root, args) {
   const result = await exec('git', [
     '-c', 'core.fsmonitor=false', '-C', root, ...args,
-  ], { timeout: 7000, maxBuffer: 2_000_000, windowsHide: true });
+  ], { timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
   return result.stdout;
 }
 function validBaseRef(value) {
@@ -98,6 +99,10 @@ function diffChangedPaths(output) {
 export async function snapshot(root, { baseRef = null } = {}) {
   const real = await realpath(root);
   await assertSafeGitConfiguration(real);
+  const reportedRoot = (await git(real, ['rev-parse', '--show-toplevel'])).trim();
+  if (!samePath(await realpath(reportedRoot), real)) {
+    throw new Error('Git worktree root differs from the preflighted final-gate root.');
+  }
   const status = await git(real, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all']));
   const worktreePaths = changedEntries(status);
   const baseCommit = await resolveBaseCommit(real, baseRef);

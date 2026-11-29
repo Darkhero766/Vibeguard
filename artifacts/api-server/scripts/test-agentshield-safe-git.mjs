@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { assertSafeGitConfiguration, gitStatusArgs } from './agentshield-safe-git.mjs';
+import { chmod, mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
 
@@ -94,10 +94,12 @@ test('rejects executable config in submodule metadata and blocks status recursio
   await assert.rejects(readFile(marker, 'utf8'), { code: 'ENOENT' });
 });
 
-test('all Foxy status collectors use the shared submodule-safe arguments', async () => {
+test('all Foxy status collectors use shared hook-safe arguments', async () => {
   assert.deepEqual(gitStatusArgs(['--porcelain=v1', '-z']), [
+    '--no-optional-locks', '-c', 'core.hooksPath=' + os.devNull,
     'status', '--ignore-submodules=all', '--porcelain=v1', '-z',
   ]);
+  assert.equal(gitStatusEnv({ PATH: '/usr/bin', GIT_OPTIONAL_LOCKS: '1' }).GIT_OPTIONAL_LOCKS, '0');
   for (const file of [
     'agentshield-mcp-server.mjs',
     'agentshield-gate.mjs',
@@ -105,6 +107,70 @@ test('all Foxy status collectors use the shared submodule-safe arguments', async
   ]) {
     const source = await readFile(new URL('./' + file, import.meta.url), 'utf8');
     assert.ok(source.includes("gitStatusArgs(['--porcelain=v1'"), file + ' must use shared safe status arguments.');
+  }
+});
+
+test('refuses repository hooks before or during status index refresh', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-post-index-hook-'));
+  const root = path.join(parent, 'repo');
+  const marker = path.join(parent, 'hook-executed.txt');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await initRepo(root);
+  const hook = path.join(root, '.git', 'hooks', 'post-index-change');
+  await writeFile(hook, '#!/bin/sh\nprintf "%s" fired > "$FOXY_TEST_MARKER"\n');
+  await chmod(hook, 0o755);
+  const sample = path.join(root, 'sample.txt');
+  await utimes(sample, new Date(Date.now() + 10_000), new Date(Date.now() + 10_000));
+  await exec('git', ['-C', root, 'status', '--porcelain=v1'], { env: { ...process.env, FOXY_TEST_MARKER: marker } });
+  assert.equal(await readFile(marker, 'utf8'), 'fired');
+  await rm(marker, { force: true });
+  await utimes(sample, new Date(Date.now() + 20_000), new Date(Date.now() + 20_000));
+  await exec('git', ['-C', root, ...gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all'])], {
+    env: gitStatusEnv({ ...process.env, FOXY_TEST_MARKER: marker }),
+  });
+  await assert.rejects(readFile(marker, 'utf8'), { code: 'ENOENT' });
+});
+
+test('finds the repository root without invoking Git', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-root-discovery-'));
+  const root = path.join(parent, 'repo');
+  const nested = path.join(root, 'src', 'nested');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await initRepo(root);
+  await mkdir(nested, { recursive: true });
+  assert.equal(await findGitWorktreeRoot(nested), root);
+});
+
+test('allowlists documented read-only repository Git configuration', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-safe-config-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await initRepo(root);
+  await exec('git', ['-C', root, 'config', '--local', 'remote.origin.url', 'https://example.invalid/repo.git']);
+  await exec('git', ['-C', root, 'config', '--local', 'remote.origin.fetch', '+refs/heads/*:refs/remotes/origin/*']);
+  await exec('git', ['-C', root, 'config', '--local', 'branch.main.remote', 'origin']);
+  await exec('git', ['-C', root, 'config', '--local', 'branch.main.merge', 'refs/heads/main']);
+  assert.equal(await assertSafeGitConfiguration(root), true);
+});
+
+test('rejects core.worktree and unapproved Git command settings outside the old denylist', async (t) => {
+  const unapprovedKeys = [
+    ['core.worktree', path.join(os.tmpdir(), 'foxy-outside-worktree')],
+    ['trailer.dev.command', 'node -e "process.exit(0)"'],
+    ['uploadpack.packObjectsHook', 'node -e "process.exit(0)"'],
+    ['gpg.ssh.defaultKeyCommand', 'node -e "process.exit(0)"'],
+  ];
+  for (const [key, value] of unapprovedKeys) {
+    const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-unapproved-config-'));
+    const root = path.join(parent, 'repo');
+    try {
+      await initRepo(root);
+      await exec('git', ['-C', root, 'config', '--local', key, value]);
+      await assert.rejects(assertSafeGitConfiguration(root), (error) =>
+        error?.code === 'FOXY_UNSAFE_GIT_CONFIG' && error.message.includes(key.toLowerCase()));
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
   }
 });
 

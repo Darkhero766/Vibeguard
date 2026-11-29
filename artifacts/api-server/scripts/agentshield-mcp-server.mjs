@@ -66,6 +66,7 @@ const FIXED_ENV = Object.freeze({
   TEMP: temporaryDirectory,
   TMP: temporaryDirectory,
   NODE_OPTIONS: '',
+  GIT_OPTIONAL_LOCKS: '0',
   ...(process.platform === 'win32' ? {
     SYSTEMROOT: parentEnvValue('SYSTEMROOT') || '',
     WINDIR: parentEnvValue('WINDIR') || parentEnvValue('SYSTEMROOT') || '',
@@ -246,11 +247,13 @@ async function canonicalRoot(workspace, signal, authorizedRoots) {
     if (!roots.some((allowed) => containedBy(allowed, root))) throw new Error('unauthorized');
     const info = await lstat(input);
     if (!info.isDirectory() || info.isSymbolicLink()) throw new Error('invalid workspace');
+    // Preflight local Git metadata before invoking Git: core.worktree and
+    // other repository config must not redirect root discovery.
+    await assertSafeGitConfiguration(root);
     const result = await exec('git', gitArgs(root, ['rev-parse', '--show-toplevel']), {
       timeout: 5000, maxBuffer: 4096, windowsHide: true, env: FIXED_ENV, signal,
     });
     if (!samePath(await realpath(result.stdout.trim()), root) || !samePath(await realpath(input), root)) throw new Error('not repository root');
-    await assertSafeGitConfiguration(root);
     return root;
   } catch (error) {
     if (error?.code === 'FOXY_UNSAFE_GIT_CONFIG') throw error;

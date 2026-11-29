@@ -23,6 +23,18 @@ async function repoFixture() {
   return root;
 }
 
+test('final gate rejects a core.worktree redirect during config preflight', async (t) => {
+  const root = await repoFixture();
+  const outside = await repoFixture();
+  try {
+    await exec('git', ['-C', root, 'config', '--local', 'core.worktree', outside]);
+    await assert.rejects(snapshot(root), /unapproved setting \\(core\\.worktree\\)/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(outside, { recursive: true, force: true });
+  }
+});
+
 test('final gate refuses mixed supported and unsupported changed files', async (t) => {
   const root = await repoFixture();
   try {

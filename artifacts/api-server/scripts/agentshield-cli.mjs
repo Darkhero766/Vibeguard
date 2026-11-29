@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { lstat, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { assertSafeGitConfiguration, gitStatusArgs } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs } from './agentshield-safe-git.mjs';
 import { scanApiFiles } from '../src/lib/apiScanner.ts';
 import { scanExtendedFilesV2 } from '../src/lib/extendedScannerV2.ts';
 import { scanPythonFiles } from './agentshield-python.mjs';
@@ -46,6 +46,7 @@ async function git(cwd, args) {
   try {
     const result = await run('git', ['-c', 'core.fsmonitor=false', '-C', cwd, ...args], {
       encoding: 'utf8', timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
     });
     return result.stdout;
   } catch {
@@ -144,9 +145,13 @@ async function resolveBaseCommit(cwd, baseRef) {
 
 async function loadFiles(opts) {
   const cwd = path.resolve(opts.cwd);
-  const root = (await git(cwd, ['rev-parse', '--show-toplevel'])).trim();
-  const rootReal = await realpath(root);
-  await assertSafeGitConfiguration(rootReal);
+  const expectedRoot = await findGitWorktreeRoot(await realpath(cwd));
+  await assertSafeGitConfiguration(expectedRoot);
+  const reportedRoot = (await git(cwd, ['rev-parse', '--show-toplevel'])).trim();
+  const rootReal = await realpath(reportedRoot);
+  if (!samePath(rootReal, expectedRoot)) {
+    throw new Error('Git reported a worktree root that differs from the preflighted repository root.');
+  }
   const worktreePaths = opts.file || opts.all ? [] : changedPaths(await git(cwd, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all'])));
   const baseCommit = opts.baseRef ? await resolveBaseCommit(rootReal, opts.baseRef) : null;
   const committedPaths = baseCommit

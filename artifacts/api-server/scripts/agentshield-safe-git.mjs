@@ -205,7 +205,53 @@ export function gitStatusArgs(extraArgs = []) {
   if (!Array.isArray(extraArgs) || extraArgs.some((value) => typeof value !== 'string')) {
     throw new TypeError('Git status arguments must be an array of strings.');
   }
-  return ['status', '--ignore-submodules=all', ...extraArgs];
+  // Git global options precede the status subcommand. os.devNull is POSIX /dev/null
+  // and the native null device on Windows, disabling every repository hook.
+  return ['--no-optional-locks', '-c', 'core.hooksPath=' + os.devNull,
+    'status', '--ignore-submodules=all', ...extraArgs];
+}
+
+export function gitStatusEnv(baseEnv = process.env) {
+  return { ...baseEnv, GIT_OPTIONAL_LOCKS: '0' };
+}
+
+// Discover the nearest repository marker using filesystem operations only.
+// Call before Git commands so untrusted core.worktree cannot redirect root discovery.
+export async function findGitWorktreeRoot(startDirectory) {
+  let current = await realpath(startDirectory);
+  while (true) {
+    const markerPath = path.join(current, '.git');
+    try {
+      const marker = await lstat(markerPath);
+      if (marker.isSymbolicLink() || (!marker.isDirectory() && !marker.isFile())) {
+        throw new Error('Foxy refused an unsafe Git worktree marker.');
+      }
+      return current;
+    } catch (error) {
+      if (error?.code !== 'ENOENT') throw error;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  throw new Error('Foxy could not locate a Git worktree from the requested directory.');
+}
+
+function approvedGitConfigKey(key) {
+  const normalized = String(key).toLowerCase();
+  const safeCoreKeys = new Set([
+    'core.repositoryformatversion', 'core.filemode', 'core.bare',
+    'core.logallrefupdates', 'core.ignorecase', 'core.symlinks',
+    'core.precomposeunicode', 'core.autocrlf', 'core.safecrlf',
+    'core.eol', 'core.quotepath', 'core.hidedotfiles',
+    'core.longpaths', 'core.protectntfs', 'core.protecthfs',
+  ]);
+  return safeCoreKeys.has(normalized)
+    || ['extensions.objectformat', 'extensions.refstorage', 'extensions.worktreeconfig'].includes(normalized)
+    || ['user.name', 'user.email'].includes(normalized)
+    || /^remote\.[^.]+\.(?:url|fetch|tagopt|prune|prunetags)$/.test(normalized)
+    || /^branch\..+\.(?:remote|merge|pushremote|rebase|mergeoptions|description)$/.test(normalized)
+    || /^submodule\..+\.(?:url|active|branch|ignore)$/.test(normalized);
 }
 
 async function keysFromConfigSnapshot(content) {
@@ -262,6 +308,15 @@ export async function assertSafeGitConfiguration(worktreeRoot) {
       const error = new Error(
         'Foxy refused to inspect this repository because its Git configuration contains an executable-capable setting ('
         + blocked + '). Remove that setting or use a clean checkout before scanning or installing Foxy.',
+      );
+      error.code = 'FOXY_UNSAFE_GIT_CONFIG';
+      throw error;
+    }
+    const unapproved = keys.find((key) => !approvedGitConfigKey(key));
+    if (unapproved) {
+      const error = new Error(
+        'Foxy refused to inspect this repository because its Git configuration contains an unapproved setting ('
+        + unapproved + '). Remove it or use a clean checkout; only documented read-only Git settings are accepted.',
       );
       error.code = 'FOXY_UNSAFE_GIT_CONFIG';
       throw error;
