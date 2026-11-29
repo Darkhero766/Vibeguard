@@ -492,13 +492,19 @@ try {
   // the second job exercises real queued-job cancellation deterministically.
   for (let i = 0; i < 100; i++) {
     await writeFile(path.join(fixture, 'src', `queue-fixture-${i}.js`),
-      `export const fixture${i} = "${'x'.repeat(32_000)}";\n`);
+      `export const fixture${i} = "${'x'.repeat(64_000)}";\n`);
   }
   await run('git', ['-C', fixture, 'add', 'src/queue-fixture-*.js']);
   await run('git', ['-C', fixture, '-c', 'user.name=AgentShield Package Smoke', '-c',
     'user.email=agentshield-smoke@example.invalid', 'commit', '-qm', 'synthetic queue saturation fixture']);
   await mkdir(path.join(cancelFixture, 'src'), { recursive: true });
-  await writeFile(path.join(cancelFixture, 'src', 'cancel.js'), 'export const queuedCancellation = true;\n');
+  // This second scan is intentionally substantial but stays below the 8 MB
+  // full-scan cap. It remains active if the first worker finishes just before
+  // the cancellation RPC arrives.
+  for (let i = 0; i < 40; i++) {
+    await writeFile(path.join(cancelFixture, 'src', `cancel-fixture-${i}.js`),
+      `export const cancelFixture${i} = "${'y'.repeat(32_000)}";\n`);
+  }
   await run('git', ['init', '-q', cancelFixture]);
   await run('git', ['-C', cancelFixture, 'config', 'user.name', 'AgentShield Package Smoke']);
   await run('git', ['-C', cancelFixture, 'config', 'user.email', 'agentshield-smoke@example.invalid']);
@@ -533,8 +539,22 @@ try {
     const startQueued = await client.callTool({ name: 'scan_start', arguments: { workspace: cancelFixture, scope: 'full' } });
     const queued = JSON.parse(startQueued.content[0].text);
     assert(queued.status === 'queued', 'Second scan was not bounded behind the active worker.');
-    const cancelled = await client.callTool({ name: 'scan_cancel', arguments: { job_id: queued.job_id } });
-    return { job: queued, cancelled: JSON.parse(cancelled.content[0].text) };
+    const cancelled = JSON.parse((await client.callTool({
+      name: 'scan_cancel', arguments: { job_id: queued.job_id },
+    })).content[0].text);
+    // A queued job is cancelled immediately. If it was claimed between the
+    // queued assertion and cancellation RPC, cancellation is cooperative:
+    // wait for the durable terminal state instead of requiring an immediate
+    // transition in the cancellation response.
+    let finalStatus = cancelled.status;
+    for (let attempt = 0; attempt < 200 && finalStatus === 'running'; attempt++) {
+      await new Promise((resolve) => setTimeout(resolve, 25));
+      const current = await client.callTool({
+        name: 'scan_status', arguments: { job_id: queued.job_id },
+      });
+      finalStatus = JSON.parse(current.content[0].text).status;
+    }
+    return { job: queued, cancelled, finalStatus };
   });
   const codexUninstall = await runCli(['uninstall-codex', '--cwd', fixture], { cwd: temp });
   const codexUninstallResult = JSON.parse(codexUninstall.stdout);
@@ -568,7 +588,7 @@ try {
     'Packaged MCP finding explanation or denied outside-root scan failed: '
       + JSON.stringify({ explain: mcpResult.explained, boundary: mcpResult.denied }));
   assert(mcpResult.invalidArgumentsRejected, 'Installed MCP did not reject unexpected tool arguments.');
-  assert(cancelledScan.cancelled.status === 'cancelled', 'Installed MCP could not cancel a queued scan job.');
+  assert(cancelledScan.finalStatus === 'cancelled', 'Installed MCP could not confirm queued/in-flight cancellation: ' + JSON.stringify({ initial: cancelledScan.cancelled.status, final: cancelledScan.finalStatus }));
 
   // A single uninstall command must remove every exact workspace integration
   // while retaining unrelated hooks, local state, backups and the global CLI.
