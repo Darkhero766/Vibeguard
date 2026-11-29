@@ -22,6 +22,12 @@ assert.ok(shellInstaller.includes('package/LICENSE') && shellInstaller.includes(
   && shellInstaller.includes('package/THIRD_PARTY_NOTICES.txt'));
 assert.ok(shellInstaller.includes('m.license!=="Apache-2.0"') && shellInstaller.includes('Node.js 24.15+'));
 assert.ok(shellInstaller.includes('Review and approve the exact configuration plan'));
+assert.ok(shellInstaller.includes('FOXY_COMMAND="$FOXY_BIN/foxy"'),
+  'POSIX bootstrap must select the exact verified user-local launcher.');
+assert.ok(shellInstaller.includes('"$FOXY_COMMAND" install "$@"'),
+  'POSIX bootstrap must invoke the installed launcher for consent-first setup.');
+assert.doesNotMatch(shellInstaller, /\"\$COMMAND\"/,
+  'POSIX bootstrap must not depend on an undefined or inherited COMMAND variable.');
 assert.ok(shellInstaller.includes('write_shim foxy scripts/vibesane.mjs'));
 assert.ok(shellInstaller.includes('write_shim vibesane scripts/vibesane.mjs'));
 assert.ok(shellInstaller.includes('write_shim vibesane-mcp scripts/agentshield-mcp-stdio.mjs'));
