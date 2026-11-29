@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { chmod, mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
+import { chmod, mkdtemp, mkdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
 import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, safeGitEnv } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
@@ -172,7 +172,7 @@ test('finds the repository root without invoking Git', async (t) => {
   t.after(() => rm(parent, { recursive: true, force: true }));
   await initRepo(root);
   await mkdir(nested, { recursive: true });
-  assert.equal(await findGitWorktreeRoot(nested), root);
+  assert.equal(await findGitWorktreeRoot(nested), await realpath(root));
 });
 
 test('allowlists documented read-only repository Git configuration', async (t) => {
