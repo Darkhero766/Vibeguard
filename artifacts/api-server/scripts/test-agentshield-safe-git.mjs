@@ -70,10 +70,13 @@ test('rejects executable config in submodule metadata and blocks status recursio
     'config', '--file', moduleConfig, 'filter.foxy-test.clean', payload,
   ]);
 
-  // Force a content check in the submodule so unguarded status demonstrates
-  // the exact clean-filter execution path in this disposable fixture.
+  // Force a content check in the submodule, then exercise Git's clean-filter
+  // mechanism directly as a positive control. This is a disposable fixture.
   await writeFile(path.join(root, 'deps', 'module', 'sample.txt'), 'modified synthetic content\n');
-  await exec('git', ['-C', root, 'status', '--porcelain=v1']);
+  await exec('git', [
+    '-C', path.join(root, 'deps', 'module'),
+    'hash-object', '--path=sample.txt', 'sample.txt',
+  ]);
   assert.equal(await readFile(marker, 'utf8'), 'executed');
   await rm(marker, { force: true });
 

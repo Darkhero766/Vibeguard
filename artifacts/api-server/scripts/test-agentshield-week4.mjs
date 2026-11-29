@@ -111,7 +111,8 @@ test('unpublished local beta package contains no server runtime or source corpus
   assert.equal(manifest.publishConfig?.access, 'public');
   assert.equal(Object.keys(manifest.dependencies || {}).length, 0);
   const installedReadme = await readFile(path.join(installed, 'README.md'), 'utf8');
-  assert.match(installedReadme, /never modifies repository files/i);
+  assert.match(installedReadme, /Scanning does not modify application source files/i);
+  assert.match(installedReadme, /After explicit consent, setup may write Foxy-managed project MCP configuration and \.git\/info\/exclude metadata/i);
   assert.match(installedReadme, /local SQLite queue/i);
   assert.match(installedReadme, /in-memory baseline state/i);
   assert.ok((await stat(path.join(installed, 'dist/agentshield.mjs'))).isFile());
