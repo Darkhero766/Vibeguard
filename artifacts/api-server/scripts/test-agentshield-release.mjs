@@ -248,6 +248,12 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('prevent_self_review!==true'));
   assert.ok(workflow.includes('deployment-branch-policies?per_page=100'));
   assert.ok(workflow.includes('policy.name==="foxy-v*"'));
+  assert.ok(workflow.includes('Foxy immutable beta tags'));
+  assert.ok(workflow.includes('ruleset.target!=="tag"'));
+  assert.ok(workflow.includes('refs/tags/foxy-v*'));
+  assert.ok(workflow.includes('ruleTypes.includes("deletion")'));
+  assert.ok(workflow.includes('ruleTypes.includes("non_fast_forward")'));
+  assert.ok(workflow.includes('bypass.length!==0'));
   assert.ok(workflow.includes('permissions:\n      actions: read\n      contents: write'));
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
   assert.ok(workflow.includes('gh release upload "$tag" "$FOXY_ARCHIVE"'));
