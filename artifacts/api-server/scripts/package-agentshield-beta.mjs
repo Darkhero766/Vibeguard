@@ -295,7 +295,7 @@ async function main() {
     'Foxy project setup writes only explicitly approved project-level MCP config and managed .git/info/exclude metadata after resolving the Git root. A website cannot silently install it; host approval remains required.',
     'The optional AST/hybrid checks are experimental and opt-in. Local AI, when configured separately, is advisory only.',
     'No remote telemetry is collected or transmitted by the local scanner. No source code is uploaded. Run only against repositories the host is authorized to access.',
-    'Workspace uninstall: vibesane uninstall --cwd /absolute/path/to/project removes exact Foxy MCP registrations plus matching Claude Code/Codex hooks, preserving unrelated configuration, modified skills, local scan/baseline/queue state and private recovery backups. Remove the global executable separately with npm uninstall --global @vibesane/foxy. Manually copied Cursor hooks are not removed by Foxy.',
+    'Workspace uninstall: vibesane uninstall --cwd /absolute/path/to/project removes exact Foxy MCP registrations plus matching Claude Code/Codex hooks, preserving unrelated configuration, modified skills, local scan/baseline/queue state and private recovery backups. For the curl-installed user-local CLI, remove the four Foxy launchers from ~/.local/bin and the matching version directory under ~/.local/share/foxy/releases after disconnecting project MCP entries. The later npm channel, when separately approved, will have its own npm uninstall instructions. Manually copied Cursor hooks are not removed by Foxy.',
     '',
   ].join('\n'));
   // Normalize text bytes and filesystem mtimes before npm packs the archive.
