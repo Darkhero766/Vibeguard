@@ -75,8 +75,31 @@ chmod 700 "$FOXY_HOME" "$FOXY_HOME/releases" "$FOXY_BIN"
 DEST="$FOXY_HOME/releases/$VERSION"
 if [[ -e "$DEST" ]]; then
   [[ -d "$DEST" && ! -L "$DEST" ]] || fail 'Existing Foxy version path is unsafe.'
-  INSTALLED_VERSION="$(node -e 'const fs=require("node:fs");process.stdout.write(JSON.parse(fs.readFileSync(process.argv[1],"utf8")).version||"")' "$DEST/package.json" 2>/dev/null || true)"
-  [[ "$INSTALLED_VERSION" == "$VERSION" ]] || fail 'Existing Foxy installation version does not match.'
+  FOXY_EXPECTED_DIR="$PACKAGE_DIR" FOXY_EXISTING_DIR="$DEST" node -e '
+const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+function manifest(root) {
+  const records=[];
+  function visit(directory,relative) {
+    for (const name of fs.readdirSync(directory)) {
+      const target=path.join(directory,name);
+      const itemRelative=relative ? relative+"/"+name : name;
+      const info=fs.lstatSync(target);
+      if (info.isSymbolicLink()) throw new Error("Symlinks are not permitted in an installed Foxy release.");
+      if (info.isDirectory()) visit(target,itemRelative);
+      else if (info.isFile()) {
+        const bytes=fs.readFileSync(target);
+        records.push([itemRelative,bytes.length,crypto.createHash("sha256").update(bytes).digest("hex")]);
+      } else throw new Error("Unsupported installed Foxy filesystem entry.");
+    }
+  }
+  visit(root,"");
+  records.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+  return JSON.stringify(records);
+}
+if (manifest(process.env.FOXY_EXPECTED_DIR)!==manifest(process.env.FOXY_EXISTING_DIR)) {
+  throw new Error("Existing Foxy release content differs from the verified download.");
+}
+' || fail 'Existing Foxy release content does not match the verified archive; refusing to execute or overwrite it.'
 else
   mv "$PACKAGE_DIR" "$DEST"
   chmod -R go-rwx "$DEST"
