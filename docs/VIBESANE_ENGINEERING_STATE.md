@@ -1,5 +1,16 @@
 # VibeSane engineering state
 
+## 29 November 2026 — workflow validation correction and latest CI state
+
+- **PR #70 source before this handoff update:** `77190e393aff7e8cc1efb09dcd6ba7e34253931a`; still open/draft/unmerged, base `feat/agentshield-beta-coding-agent-install`, GitHub reports `mergeable=false`.
+- **Failed workflow event:** run [#46296611234](https://github.com/Darkhero766/Vibeguard/actions/runs/46296611234) on source `aba4087444d165205ba1ef4bf7fc387d79af57b8` completed with failure and zero jobs. GitHub exposed no job logs or check-run details through the connected API, so the precise parser diagnostic is unavailable. Inspection found an unsupported `administration: read` entry in the `GITHUB_TOKEN` permissions block; GitHub's documented workflow-token permission list does not include an administration scope. That entry has been removed. Treat it as the likely root cause, not a verified log diagnosis.
+- **Current exact-head qualification:** [run #46296884172](https://github.com/Darkhero766/Vibeguard/actions/runs/46296884172) was pending on source `77190e393aff7e8cc1efb09dcd6ba7e34253931a` when checked. GitHub had not assigned jobs yet; no current-head tests can be claimed as passing.
+- **Release workflow publisher:** valid declared token scopes are now limited to `actions: read` and `contents: write`. It retains the protected-environment reviewer/self-review checks and immutable `foxy-v*` ruleset checks. A fourth default-false `confirm_tag_ruleset_no_bypass_actors` owner attestation is required because GITHUB_TOKEN may not expose the ruleset bypass-actor field; if the API does expose it, it must be present and empty.
+- **Regression coverage:** the release workflow test asserts the unsupported permission is absent, the fourth attestation is required, release-path filters include the publisher workflow, exact tag ruleset checks exist, and installer/package/page versions match.
+- **Release status remains no-go:** the `foxy-v0.7.0-beta.6` release lookup returned 404 and the repository rulesets endpoint returned an empty list at the last read-only check. Required GitHub environment and `Foxy immutable beta tags` ruleset configuration are not yet verified. No asset is published.
+- **Safety boundary:** no workflow was manually dispatched, no PR was merged/rebased/retargeted, no GitHub/npm release was published, no website or production deploy occurred, and no production auth/configuration, secrets, SQL/database or services were changed.
+
+
 ## 29 November 2026 — Foxy curl-first release hardening update
 
 - **PR #70 source before this handoff update:** `9e5efe7b41ccb6e587cb273c0e918a65db20a1fa`; branch `feat/agentshield-cross-platform-autoconnect`; base `feat/agentshield-beta-coding-agent-install`; PR open/draft/unmerged and GitHub reports `mergeable=false`.
