@@ -254,7 +254,9 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('ruleTypes.includes("deletion")'));
   assert.ok(workflow.includes('ruleTypes.includes("non_fast_forward")'));
   assert.ok(workflow.includes('bypass.length!==0'));
-  assert.ok(workflow.includes('permissions:\n      actions: read\n      contents: write'));
+  assert.ok(workflow.includes('permissions:\n      actions: read\n      administration: read\n      contents: write'));
+  assert.ok(workflow.includes('const bypass=ruleset.bypass_actors;'),
+    'The publisher must fail closed if GitHub does not expose the tag ruleset bypass list.');
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
   assert.ok(workflow.includes('gh release upload "$tag" "$FOXY_ARCHIVE"'));
   assert.ok(workflow.includes('draft=true') && workflow.includes('prerelease=true'));
