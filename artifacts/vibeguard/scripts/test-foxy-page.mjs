@@ -226,6 +226,19 @@ if (process.platform !== 'win32') {
     const curlCalls = await readFile(curlLog, 'utf8');
     assert.equal(curlCalls.trim().split(/\r?\n/).length, 2, 'Bootstrap must make one metadata call and one pinned archive download.');
     assert.doesNotMatch(curlCalls, /npm/i, 'Successful POSIX bootstrap must not invoke npm.');
+    const repeat = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
+      cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
+    });
+    assert.equal(repeat.status, 0, 'An unchanged verified installation must be idempotent: ' + repeat.stderr);
+    const cliLogBeforeTamper = await readFile(cliLog, 'utf8');
+    await writeFile(path.join(releaseHome, 'scripts', 'vibesane.mjs'), 'process.exit(93);\\n');
+    const tampered = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
+      cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
+    });
+    assert.equal(tampered.status, 2, 'A modified same-version installation must be refused.');
+    assert.match(tampered.stderr, /Existing Foxy release content does not match the verified archive/);
+    assert.equal(await readFile(cliLog, 'utf8'), cliLogBeforeTamper,
+      'A tampered installed CLI must not be executed during a repeat install.');
   } finally {
     await rm(successFixture, { recursive: true, force: true });
   }
