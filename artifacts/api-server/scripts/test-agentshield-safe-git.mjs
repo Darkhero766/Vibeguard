@@ -149,7 +149,7 @@ test('isolates global Git clean-filter configuration before status', async (t) =
   await exec('git', ['-C', root, 'add', '.gitattributes']);
   await exec('git', ['-C', root, 'commit', '-qm', 'add global-filter attribute']);
   await writeFile(filterScript, "require('node:fs').writeFileSync(process.argv[2], 'fired'); process.stdin.pipe(process.stdout);\n");
-  const quoteArg = (value) => '"' + value.replaceAll('"', '\\\\"') + '"';
+  const quoteArg = (value) => '"' + value.replaceAll('"', '\\"') + '"';
   const command = quoteArg(process.execPath) + ' ' + quoteArg(filterScript) + ' ' + quoteArg(marker);
   // Ask Git to serialize the command so Windows path backslashes are escaped
   // according to Git's config grammar on every supported platform.
