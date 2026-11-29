@@ -242,7 +242,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('merge-base --is-ancestor'));
   assert.ok(workflow.includes('environment:') && workflow.includes('name: foxy-github-release'));
   assert.ok(workflow.includes('permissions:\n      contents: write'));
-  assert.ok(workflow.includes('if: \u001b' + '${{ inputs.confirm_github_release == true'));
+  assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
   assert.ok(workflow.includes('gh release upload "$tag" "$FOXY_ARCHIVE"'));
   assert.ok(workflow.includes('draft=true') && workflow.includes('prerelease=true'));
   assert.ok(workflow.includes('draft=false'));
