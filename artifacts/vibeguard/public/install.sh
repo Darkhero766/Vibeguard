@@ -102,8 +102,9 @@ if (manifest(process.env.FOXY_EXPECTED_DIR)!==manifest(process.env.FOXY_EXISTING
 ' || fail 'Existing Foxy release content does not match the verified archive; refusing to execute or overwrite it.'
 else
   mv "$PACKAGE_DIR" "$DEST"
-  chmod -R go-rwx "$DEST"
 fi
+# Re-assert private permissions on both fresh and previously verified installs.
+chmod -R go-rwx "$DEST"
 
 write_shim() {
   local name="$1" entry="$2" command_path="$FOXY_BIN/$1" quoted_node quoted_entry shim
