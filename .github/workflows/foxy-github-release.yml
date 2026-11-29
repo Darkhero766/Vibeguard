@@ -278,7 +278,7 @@ jobs:
           const actualArchiveHash = await import('node:crypto').then(({createHash}) =>
             createHash('sha256').update(fs.readFileSync(archive)).digest('hex'));
           if (actualArchiveHash !== result.sha256) throw new Error('Archive SHA-256 mismatch.');
-          fs.writeFileSync(process.env.RUNNER_TEMP + '/foxy-release-evidence.json', JSON.stringify({
+          const evidence = {
             sourceSha: process.env.GITHUB_SHA,
             version: manifest.version,
             package: manifest.name,
@@ -288,7 +288,12 @@ jobs:
             packageContentSha256: result.contentSha256,
             packagedFiles: result.fileCount,
             publishedByBuilder: result.published,
-          }, null, 2) + '\n');
+          };
+          const uploadDirectory = path.join(process.env.RUNNER_TEMP, 'foxy-release-upload');
+          fs.mkdirSync(uploadDirectory, { recursive: true });
+          fs.copyFileSync(archive, path.join(uploadDirectory, path.basename(archive)));
+          fs.writeFileSync(path.join(uploadDirectory, 'foxy-release-evidence.json'),
+            JSON.stringify(evidence, null, 2) + '\n');
           console.log(JSON.stringify({
             package: manifest.name, version: manifest.version, license: manifest.license,
             archiveSha256: result.sha256, packageContentSha256: result.contentSha256,
@@ -300,9 +305,7 @@ jobs:
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: foxy-release-archive-${{ github.sha }}
-          path: |
-            artifacts/api-server/dist/vibesane-foxy-*.tgz
-            ${{ runner.temp }}/foxy-release-evidence.json
+          path: ${{ runner.temp }}/foxy-release-upload/*
           if-no-files-found: error
           retention-days: 14
 
