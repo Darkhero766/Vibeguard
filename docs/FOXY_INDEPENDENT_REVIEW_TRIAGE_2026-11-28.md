@@ -281,4 +281,53 @@ The source-derived scanner/benchmark scope and caveats are recorded in `docs/FOX
 
 Benchmark reports now explicitly mark their precision/recall as `target_rule_only_per_case`; the additional adversarial benchmark reports off-target findings separately. The curated and holdout thresholds remain synthetic regression gates and are not real-world accuracy claims. Corpus labels and scanner verdict logic were not changed to improve scores.
 
-**Verification status:** source changes and tests are prepared for feature-branch qualification. Q-01/Q-02 are not closed until the complete exact-source Windows/macOS/Ubuntu qualification passes, multi-process queue tests remain green, and the reviewer confirms the reproduced behaviors no longer occur. Existing historical 485/485 evidence belongs to the previous F-01R candidate and does not qualify these new changes. The PR-level VibeSane Security critical findings and F-01R independent re-review remain separate release blockers. No merge, npm publication, release tag, deployment or production operation is authorized.
+**Previous verification status — superseded by the exact-source results below.** At the time this paragraph was written, queue changes were pending qualification. Do not use earlier `485/485` F-01R results as evidence for queue changes. The subsequent exact-source qualification is recorded in the final section below.
+
+
+## Final queue / scanner / benchmark qualification — 29 November 2026
+
+### Exact qualified source
+
+- Candidate source SHA: `67ca0fdc8c6d926dd738d2f6d01aefb0d475cec0`
+- PR: [#70](https://github.com/Darkhero766/Vibeguard/pull/70), still draft/open/unmerged.
+- GitHub Actions: [run 46255586470](https://github.com/Darkhero766/Vibeguard/actions/runs/46255586470)
+- Windows, macOS and Ubuntu qualification jobs all completed successfully on this exact source SHA.
+- Each OS reports `validation_passed_review_required`, `candidate_for_independent_human_review`, source revision valid, no qualification failures, no failed steps, and no failed/cancelled/skipped qualification tests.
+- Unit/integration/regression: **488/488 on Windows, macOS and Ubuntu**.
+- Scanner syntax/build, MCP STDIO integration smoke, curated benchmark, holdout benchmark, additional adversarial benchmark, and offline package install/CLI/MCP smoke all passed on all three OSes.
+- Package manifest: 33 files. Identical package-content SHA-256 across Windows/macOS/Ubuntu: `62681d0b87e56d4fb328873b8ec526dd47d33b9758104e4f83c0c196770e3a70`.
+
+The first Windows attempt on the immediately preceding source revision exposed a timing race in the *package smoke test*: the active scan could finish between asserting the second job was queued and issuing its cancellation call. The smoke fixture was made more substantial while remaining inside the 8 MB scan bound, and the test now waits for the durable `cancelled` terminal state when the cancellation request races with claim. The final Windows run passed the revised queued/in-flight cancellation smoke. This was a test determinism correction; no production package code change was required for that issue.
+
+### Q-01 — malformed queued payloads
+
+- Malformed queued payloads are quarantined inside the existing immediate SQLite transaction as minimal `interrupted`/UNKNOWN records, with `result: null`.
+- Recovery is row-scoped and conditional on the SQL row still being `queued`. The rebuilt payload is checked against indexed SQLite metadata before commit.
+- The queue can continue claiming healthy jobs behind malformed queued rows. Listing, retrieval, cancellation and progress paths use defensive decoding; non-queued corruption remains fail-closed.
+- Regressions independently exercise cancellation, listing, claim continuation, healthy job completion, and preservation of queue health.
+- The exact-source cross-platform 488-test suites passed.
+
+### Q-02 — stale idempotency
+
+- Idempotency keys now retry/coalesce **active queued/running work only**. Terminal jobs are not returned as cached results; reusing a terminal key returns an explicit error requiring a fresh key.
+- The MCP submission path computes the existing bounded content snapshot before asynchronous submission. Changed scans include Git status, changed paths, base commit and changed-file bytes; full scans include HEAD, path inventory and source bytes.
+- The queue fingerprint now includes canonical workspace, base ref, scope and the content snapshot SHA-256. Changed source bytes no longer coalesce into a job built for earlier content.
+- Regressions exercise 12 simultaneous same-key submissions, cross-process idempotency-key reuse, identical-content active coalescing, changed-content non-coalescing, terminal key rejection and a fresh-key rescan.
+- The exact-source cross-platform 488-test suites passed. This is regression evidence, not a stress qualification of arbitrary multi-process contention, disk-full conditions or SQLite/network-filesystem behavior.
+
+### Scanner and benchmark interpretation
+
+The detailed source-derived coverage review is in `docs/FOXY_SCANNER_AND_BENCHMARK_REVIEW_2026-11-29.md`. The scanner is bounded static analysis with heuristics and selected JS/TS AST checks; it is not whole-program analysis, a database permission evaluator, an exploit runner or a certification.
+
+Benchmark reports now identify `metricScope: target_rule_only_per_case`. The additional adversarial benchmark also reports off-target findings separately. The curated (120 cases), holdout (24 cases) and additional adversarial (30 cases) corpora are synthetic challenge/regression corpora. Their thresholds are not real-world precision/recall estimates or evidence that an arbitrary repository is secure. Labels and scanner verdict logic were not changed to improve reported results.
+
+### Remaining release blockers
+
+1. **F-01R independent review:** Claude must replay the original submodule clean-filter reproduction against the exact qualified source SHA and confirm the remediation closes it. The local regression and automated matrix do not substitute for the independent re-review.
+2. **F-02 Git-config model:** executable-setting denylist coverage was expanded, but it is not a comprehensive allowlist or a proof that all Git command/config execution paths are safe.
+3. **VibeSane Security gate:** current PR check remains failed at **64/100 with two critical findings** across 87 changed files. These must be inspected and explicitly remediated or dispositioned; no suppression/waiver has been made. GitGuardian passed with no secrets detected.
+4. **Host acceptance:** live acceptance in Claude Code, Codex CLI, Cursor and other claimed hosts/OS combinations remains separate from CI synthetic MCP smoke.
+5. **Ownership and release controls:** legal ownership/third-party rights confirmation, npm package/scope ownership and trusted-publisher/release-environment protections remain owner gates.
+6. **PR integration:** PR #70 still targets its stacked base and reports not mergeable. Its draft state must remain unchanged until deliberate stack reconciliation and review.
+
+**Disposition:** automated three-OS qualification is complete for SHA `67ca0fdc8c6d926dd738d2f6d01aefb0d475cec0`. Foxy is a candidate for independent human review only. It is **not cleared for public release, external beta distribution, npm publication, merge or production deployment**. No production resources were modified; no tag was pushed and no package was published.
