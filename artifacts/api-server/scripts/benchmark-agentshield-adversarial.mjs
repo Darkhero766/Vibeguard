@@ -54,6 +54,7 @@ const root = await mkdtemp(path.join(tmpdir(), 'agentshield-independent-benchmar
 const start = performance.now();
 const totals = { tp: 0, tn: 0, fp: 0, fn: 0 };
 const categories = {};
+let offTargetFindings = 0;
 const misclassifications = [];
 try {
   await exec('git', ['init', '-q', root]);
@@ -74,6 +75,7 @@ try {
       throw new Error(`Scanner coverage was incomplete for synthetic case ${item.id}.`);
     }
     const detected = scan.findings.some((finding) => finding.ruleId === item.ruleId);
+    offTargetFindings += scan.findings.filter((finding) => finding.ruleId !== item.ruleId).length;
     const bucket = item.expected ? (detected ? 'tp' : 'fn') : (detected ? 'fp' : 'tn');
     totals[bucket]++;
     const category = categories[item.category] ||= { tp: 0, tn: 0, fp: 0, fn: 0 };
@@ -96,9 +98,11 @@ const rates = (counts) => {
 const report = {
   tool: 'VibeSane AgentShield additional adversarial benchmark', schemaVersion: 1,
   benchmarkType: 'synthetic_labeled_target_rule_additional_adversarial',
+  metricScope: 'target_rule_only_per_case',
   corpusVersion: '2026-11-23-independent-audit-1', totalCases: cases.length,
   categoryCount: Object.keys(categories).length, results: rates(totals),
   categories: Object.fromEntries(Object.entries(categories).map(([key, value]) => [key, rates(value)])),
+  offTargetFindings,
   misclassifications, measuredElapsedMs: Math.round(performance.now() - start),
   nodeVersion: process.version, platform: process.platform,
   labelLimitations: 'Independently authored synthetic rule-expectation challenges only; labels are not exploit validation, real-world precision/recall, or security certification. Each case evaluates only its named target rule. False positives need manual review.',

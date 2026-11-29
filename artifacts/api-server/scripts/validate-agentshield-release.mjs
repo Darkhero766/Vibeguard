@@ -153,6 +153,8 @@ async function main() {
   const benchmarkEvidenceValid = Boolean(
     curatedBenchmark?.status === 'passed'
       && curatedBenchmark.evidence?.benchmarkType === 'synthetic_labeled_target_rule_curated'
+      && curatedBenchmark.evidence?.metricScope === 'target_rule_only_per_case'
+      && Number.isInteger(curatedBenchmark.evidence?.offTargetFindings) && curatedBenchmark.evidence.offTargetFindings >= 0
       && Number.isInteger(curatedBenchmark.evidence?.totalCases)
       && curatedBenchmark.evidence.totalCases >= 120
       && curatedBenchmark.evidence.categoryCount >= 12
@@ -162,6 +164,8 @@ async function main() {
       && curatedBenchmark.evidence?.targetsMet === true
       && holdoutBenchmark?.status === 'passed'
       && holdoutBenchmark.evidence?.benchmarkType === 'synthetic_labeled_target_rule_holdout'
+      && holdoutBenchmark.evidence?.metricScope === 'target_rule_only_per_case'
+      && Number.isInteger(holdoutBenchmark.evidence?.offTargetFindings) && holdoutBenchmark.evidence.offTargetFindings >= 0
       && Number.isInteger(holdoutBenchmark.evidence?.totalCases)
       && holdoutBenchmark.evidence.totalCases >= 24
       && holdoutBenchmark.evidence.categoryCount >= 6
@@ -173,6 +177,8 @@ async function main() {
   const additionalBenchmarkValid = Boolean(
     additionalBenchmark?.status === 'passed'
       && additionalBenchmark.evidence?.benchmarkType === 'synthetic_labeled_target_rule_additional_adversarial'
+      && additionalBenchmark.evidence?.metricScope === 'target_rule_only_per_case'
+      && Number.isInteger(additionalBenchmark.evidence?.offTargetFindings) && additionalBenchmark.evidence.offTargetFindings >= 0
       && Number.isInteger(additionalBenchmark.evidence?.totalCases)
       && additionalBenchmark.evidence.totalCases >= 20
       && additionalBenchmark.evidence.categoryCount >= 6

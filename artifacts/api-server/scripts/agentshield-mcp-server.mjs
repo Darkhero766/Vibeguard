@@ -696,7 +696,7 @@ export async function scanChanged({ workspace, base_ref: baseRef = null } = {}, 
   return scopedResult;
 }
 
-async function fullWorkspaceSnapshot(workspace, signal, authorizedRoots) {
+export async function fullWorkspaceSnapshot(workspace, signal, authorizedRoots) {
   throwIfAborted(signal);
   const root = await canonicalRoot(workspace, signal, authorizedRoots);
   const head = (await exec('git', gitArgs(root, ['rev-parse', '--verify', 'HEAD']), {

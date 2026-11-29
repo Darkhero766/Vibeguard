@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import {
   handleMessage, listFindings, normalizeReport, resolveAuthorizedRoots, scanChanged,
-  validateRpcMessage, validateToolArguments, verifyRemediation, workspaceSnapshot,
+  validateRpcMessage, validateToolArguments, verifyRemediation, workspaceSnapshot, fullWorkspaceSnapshot,
 } from './agentshield-mcp-server.mjs';
 import { main as scanFile } from '../dist/agentshield.mjs';
 
@@ -279,6 +279,27 @@ test('staged, unstaged and untracked files are included, including hidden source
   await writeFile(path.join(dir, '.hidden.ts'), 'export const x = "hidden";\n');
   const result = await (await import('./agentshield-mcp-server.mjs')).workspaceSnapshot(dir);
   assert.deepEqual(result.candidatePaths, ['.hidden.ts', 'app.js', 'staged.js']);
+});
+
+test('changed and full workspace fingerprints include file bytes even when Git status stays unchanged', async () => {
+  const dir = await repo('agentshield-content-fingerprint-');
+  const changed = path.join(dir, 'untracked.js');
+  await writeFile(changed, 'export const value = "first";\n');
+  const firstChanged = await workspaceSnapshot(dir);
+  const firstStatus = await exec('git', ['-C', dir, 'status', '--porcelain=v1', '-z']);
+  await writeFile(changed, 'export const value = "second";\n');
+  const secondChanged = await workspaceSnapshot(dir);
+  const secondStatus = await exec('git', ['-C', dir, 'status', '--porcelain=v1', '-z']);
+  assert.equal(firstStatus.stdout, secondStatus.stdout,
+    'changing bytes in an already-dirty path must not be required to change Git porcelain status');
+  assert.notEqual(firstChanged.fingerprint, secondChanged.fingerprint,
+    'changed-scope fingerprint must include the changed file bytes');
+
+  const firstFull = await fullWorkspaceSnapshot(dir);
+  await writeFile(changed, 'export const value = "third";\n');
+  const secondFull = await fullWorkspaceSnapshot(dir);
+  assert.notEqual(firstFull.fingerprint, secondFull.fingerprint,
+    'full-scope fingerprint must include source file bytes, not only HEAD and path inventory');
 });
 
 test('zero changed files, unsupported files and ignored paths are never reported clean', async () => {

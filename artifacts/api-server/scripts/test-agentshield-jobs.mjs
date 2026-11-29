@@ -615,44 +615,61 @@ test('two independent Node processes share one SQLite queue and enforce a global
   }
 });
 
-test('a fingerprint-coalesced idempotency alias remains reserved after the job completes', async (t) => {
-  const storeDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-idempotency-alias-'));
+test('content snapshots scope deduplication and idempotency never replays terminal results', async (t) => {
+  const storeDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-idempotency-content-'));
   let release;
+  let runs = 0;
   const gate = new Promise((resolve) => { release = resolve; });
   const queue = new ScanJobQueue({
-    storeDir,
-    runner: async () => { await gate; return complete(); },
+    storeDir, concurrency: 2,
+    runner: async () => { runs++; if (runs <= 2) await gate; return complete([{ run: runs }]); },
   });
+  const workspace = jobWorkspacePath('same-active-fingerprint');
+  const contentA = 'a'.repeat(64);
+  const contentB = 'b'.repeat(64);
   try {
-    const first = await queue.submit({ workspace: jobWorkspacePath('same-active-fingerprint') });
+    const first = await queue.submit({ workspace, snapshot_fingerprint: contentA });
     for (let attempt = 0; attempt < 100 && queue.getStatus(first.job_id)?.status !== 'running'; attempt++) await tick();
     assert.equal(queue.getStatus(first.job_id).status, 'running');
-    const alias = await queue.submit({
-      workspace: jobWorkspacePath('same-active-fingerprint'),
-      idempotency_key: 'fingerprint-coalesced-alias',
-    });
-    assert.equal(alias.job_id, first.job_id);
-    assert.equal(alias.deduplicated, true);
+    const sameSnapshot = await queue.submit({ workspace, snapshot_fingerprint: contentA,
+      idempotency_key: 'fingerprint-coalesced-alias' });
+    assert.equal(sameSnapshot.job_id, first.job_id);
+    assert.equal(sameSnapshot.deduplicated, true);
     const persistedAlias = queue.store.db.prepare(
       'SELECT job_id,fingerprint FROM job_idempotency_keys WHERE idempotency_key=?',
     ).get('fingerprint-coalesced-alias');
     assert.equal(persistedAlias.job_id, first.job_id);
     assert.equal(persistedAlias.fingerprint, queue.store.getJob(first.job_id).fingerprint);
-
+    const changedSnapshot = await queue.submit({ workspace, snapshot_fingerprint: contentB });
+    assert.notEqual(changedSnapshot.job_id, first.job_id);
+    assert.equal(changedSnapshot.deduplicated, false);
     release();
-    const terminal = await queue.wait(first.job_id, 5000);
-    assert.equal(terminal.status, 'completed');
+    const [terminalA, terminalB] = await Promise.all([
+      queue.wait(first.job_id, 5000), queue.wait(changedSnapshot.job_id, 5000),
+    ]);
+    assert.equal(terminalA.status, 'completed');
+    assert.equal(terminalB.status, 'completed');
     await assert.rejects(
-      queue.submit({
-        workspace: jobWorkspacePath('different-scan-same-key'),
-        idempotency_key: 'fingerprint-coalesced-alias',
-      }),
-      /idempotency_key was already used for a different scan/,
+      queue.submit({ workspace, snapshot_fingerprint: 'c'.repeat(64),
+        idempotency_key: 'fingerprint-coalesced-alias' }),
+      /idempotency_key belongs to a terminal scan.*fresh idempotency_key/,
+    );
+    const fresh = await queue.submit({ workspace, snapshot_fingerprint: 'c'.repeat(64),
+      idempotency_key: 'fresh-key-after-content-change' });
+    assert.notEqual(fresh.job_id, first.job_id);
+    assert.equal(fresh.deduplicated, false);
+    assert.equal((await queue.wait(fresh.job_id, 5000)).status, 'completed');
+    assert.equal(runs, 3);
+    assert.deepEqual(queue.getResults(fresh.job_id).findings, [{ run: 3 }],
+      'new content plus a fresh key must execute again instead of returning stale clean output');
+    await assert.rejects(
+      queue.submit({ workspace, snapshot_fingerprint: 'invalid' }),
+      /snapshot_fingerprint must be a SHA-256 hex digest/,
     );
   } finally {
     release();
     await queue.close();
-    await rm(storeDir,{recursive:true,force:true});
+    await rm(storeDir, { recursive: true, force: true });
   }
 });
 
@@ -971,6 +988,44 @@ test('stale-worker recovery releases concurrency when the persisted job payload 
   }
 });
 
+test('corrupt queued payloads are quarantined independently by cancel, list and claim', async () => {
+  const storeDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-queued-corrupt-payload-'));
+  const queue = new ScanJobQueue({ storeDir, concurrency: 1, maxQueued: 8, runner: async () => complete() });
+  try {
+    await queue.init();
+    const originalClaimNext = queue.store.claimNext.bind(queue.store);
+    queue.store.claimNext = () => null;
+
+    const cancelId = (await queue.submit({ workspace: jobWorkspacePath('corrupt-queued-cancel') })).job_id;
+    queue.store.db.prepare('UPDATE jobs SET payload=? WHERE id=?').run('{corrupt-json', cancelId);
+    const cancelledRecovery = await queue.cancel(cancelId);
+    assert.equal(cancelledRecovery.status, 'interrupted');
+    assert.match(cancelledRecovery.error, /UNKNOWN/i);
+
+    const listId = (await queue.submit({ workspace: jobWorkspacePath('corrupt-queued-list') })).job_id;
+    queue.store.db.prepare('UPDATE jobs SET payload=? WHERE id=?').run('{corrupt-json', listId);
+    const listed = queue.store.listJobs();
+    assert.equal(listed.find((job) => job.id === listId)?.status, 'interrupted');
+    assert.match(listed.find((job) => job.id === listId)?.error || '', /UNKNOWN/i);
+
+    const claimId = (await queue.submit({ workspace: jobWorkspacePath('corrupt-queued-claim') })).job_id;
+    const healthyId = (await queue.submit({ workspace: jobWorkspacePath('healthy-behind-corrupt') })).job_id;
+    queue.store.db.prepare('UPDATE jobs SET payload=? WHERE id=?').run('{corrupt-json', claimId);
+    queue.store.claimNext = originalClaimNext;
+    const claimed = queue.store.claimNext();
+    assert.equal(queue.store.getJob(claimId).status, 'interrupted');
+    assert.equal(claimed?.id, healthyId, 'claimNext must quarantine malformed rows and continue to healthy work');
+
+    const finished = queue.store.finishJob({ ...claimed, status: 'completed', progress: 100, result: complete(), error: null });
+    assert.equal(finished.status, 'completed');
+    assert.equal(queue.store.getJob(healthyId).status, 'completed');
+    assert.equal(queue.storageFault, false);
+  } finally {
+    await queue.close();
+    await rm(storeDir, { recursive: true, force: true });
+  }
+});
+
 test('configured concurrency is enforced while independent jobs run in parallel', async () => {
   const storeDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-concurrency-'));
   let running = 0;
@@ -1027,7 +1082,7 @@ test('partial scan coverage remains visible in completed job results', async () 
   } finally { await queue.close(); await rm(storeDir, { recursive: true, force: true }); }
 });
 
-test('simultaneous idempotent submissions create exactly one job', async () => {
+test('simultaneous idempotent submissions create exactly one active job', async () => {
   const storeDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-idempotency-'));
   let release;
   const gate = new Promise((resolve) => { release = resolve; });
@@ -1040,6 +1095,11 @@ test('simultaneous idempotent submissions create exactly one job', async () => {
     assert.equal(submissions.filter((item) => !item.deduplicated).length, 1);
     await assert.rejects(queue.submit({ workspace: jobWorkspacePath('other-repo'), idempotency_key: 'same-request' }), /different scan/);
     release();
+    assert.equal((await queue.wait(submissions[0].job_id, 5000)).status, 'completed');
+    await assert.rejects(
+      queue.submit({ workspace: jobWorkspacePath('idempotent-repo'), idempotency_key: 'same-request' }),
+      /idempotency_key belongs to a terminal scan.*fresh idempotency_key/,
+    );
   } finally { release(); await queue.close(); await rm(storeDir, { recursive: true, force: true }); }
 });
 

@@ -196,12 +196,13 @@ export class ScanJobQueue extends EventEmitter {
     this.waiters.delete(job.id);
   }
 
-  async submit({ workspace, base_ref: baseRef = null, idempotency_key: idempotencyKey = null, priority = 0, scope = 'changed' } = {}) {
+  async submit({ workspace, base_ref: baseRef = null, idempotency_key: idempotencyKey = null, snapshot_fingerprint: snapshotFingerprint = null, priority = 0, scope = 'changed' } = {}) {
     await this.init();
     if (this.storageFault) throw new Error('Foxy job storage is unhealthy; restart the MCP server after repairing its state directory.');
     if (typeof workspace !== 'string' || !path.isAbsolute(workspace) || workspace.length > 4096) throw new Error('Workspace must be an absolute path.');
     if (baseRef !== null && (typeof baseRef !== 'string' || baseRef.length > 200)) throw new Error('Invalid base_ref.');
     if (idempotencyKey !== null && (typeof idempotencyKey !== 'string' || !idempotencyKey || idempotencyKey.length > 120)) throw new Error('Invalid idempotency_key.');
+    if (snapshotFingerprint !== null && (typeof snapshotFingerprint !== 'string' || !/^[a-f0-9]{64}$/i.test(snapshotFingerprint))) throw new Error('snapshot_fingerprint must be a SHA-256 hex digest.');
     if (!['changed', 'full'].includes(scope)) throw new Error('scope must be changed or full.');
     if (scope === 'full' && baseRef !== null) throw new Error('base_ref is supported only for changed-file scans.');
     if (!Number.isInteger(priority) || priority < 0 || priority > 3) throw new Error('Priority must be from 0 to 3.');
@@ -210,7 +211,7 @@ export class ScanJobQueue extends EventEmitter {
     const inputInfo = await lstat(resolvedWorkspace).catch((error) => error?.code === 'ENOENT' ? null : Promise.reject(error));
     if (inputInfo && (!inputInfo.isDirectory() || inputInfo.isSymbolicLink())) throw new Error('Workspace must be a real directory.');
     const canonicalWorkspace = inputInfo ? await realpath(resolvedWorkspace) : resolvedWorkspace;
-    const fingerprint = createHash('sha256').update(JSON.stringify([canonicalWorkspace, baseRef, scope])).digest('hex');
+    const fingerprint = createHash('sha256').update(JSON.stringify([canonicalWorkspace, baseRef, scope, snapshotFingerprint])).digest('hex');
     const now = this.now();
     const job = {
       id: randomUUID(),
@@ -235,7 +236,7 @@ export class ScanJobQueue extends EventEmitter {
     try {
       created = this.store.createJob(job);
     } catch (error) {
-      if (/queue is full|idempotency_key was already used|idempotency-key alias limit|idempotency index is full/i.test(String(error?.message))) throw error;
+      if (/queue is full|idempotency_key (?:was already used|belongs to a terminal scan)|idempotency-key alias limit|idempotency index is full/i.test(String(error?.message))) throw error;
       this.#markStorageFault(error);
       throw new Error('Foxy could not commit the scan job to the shared SQLite queue; no scan was accepted.');
     }

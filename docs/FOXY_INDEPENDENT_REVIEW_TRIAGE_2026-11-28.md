@@ -254,3 +254,31 @@ The focused remediation prepared on the current PR #70 branch:
 - Corrects the website, static SEO preview and package README wording: scanning does not edit application source files, while explicit-consent setup can write Foxy-managed project MCP configuration and `.git/info/exclude` metadata.
 
 **Verification status at this update:** GitHub Actions run `46215285642` on commit `801620ce680def76633707ebfc8d6d37645f6ea1` failed the regression stage (483/485 passed). Two failures were identified and corrected in the follow-up commit: the positive-control assumption in the submodule fixture, and a Week 4 package README assertion still expecting the now-corrected absolute read-only claim. A fresh Windows/macOS/Ubuntu matrix has been triggered for exact commit `0c227168be1c874becd064eb2c0bb919a1e02e1b`; its result is pending. F-01R remains an open release blocker until this new exact-source run passes and Claude independently rechecks the fix. The PR-level VibeSane Security check reports the same 2 critical findings (64/100) on the original reviewed head `901ac0e` and the current branch head, so those findings predate this hotfix and remain a separate unresolved PR release blocker. GitGuardian passed with no secrets detected on the current head. Do not reuse historic Beta.6 qualification results for this changed source. No npm publication, tag, merge, deployment or production operation is authorized by this remediation.
+
+
+## Queue review — Q-01 / Q-02 remediation prepared (29 November 2026)
+
+The independent queue review on the current source identified two defects. The implementation below is being prepared on PR #70's feature branch; do not mark it verified until the new exact-source qualification succeeds.
+
+### Q-01 — malformed queued payload availability failure
+
+- Adds a queued-row-only recovery path. A row whose persisted JSON cannot be decoded is rebuilt from its indexed SQLite columns as a minimal `interrupted` record with an UNKNOWN diagnostic and no result.
+- Recovery is performed inside the existing immediate SQLite transaction, updates the row only while it is still `queued`, and verifies the indexed-column/payload agreement before returning.
+- `claimNext` quarantines corrupt queued rows and continues to the next valid job. `listJobs`, `getJob`, `requestCancel`, progress and idempotency lookups use the same defensive path.
+- Corrupt running and terminal rows are not silently rewritten by the queued recovery helper. Existing stale-worker/shutdown recovery remains responsible for running jobs; other integrity failures remain fail-closed.
+- Added a regression with multiple corrupt queued rows plus a healthy job behind them. It checks cancellation, listing, recovery, healthy claiming/completion and that a recoverable queued row does not poison the shared storage health flag.
+
+### Q-02 — stale terminal idempotency result
+
+- Idempotency keys are now operation retry tokens for queued/running work, not a durable cache for completed/failed/cancelled/interrupted scan results. Reusing a key after a terminal state returns an explicit error requiring a new key.
+- The MCP submission path computes a content-aware workspace fingerprint before queue submission. Changed-scope scans use the existing bounded `workspaceSnapshot` (Git status, changed path set, base commit and changed-file byte observations). Full-scope scans use the equivalent bounded full-workspace snapshot (HEAD, path inventory and source bytes).
+- The queue fingerprint now includes canonical workspace, base scope, scan scope and the snapshot SHA-256. Same-content active requests can coalesce; changed content does not coalesce to a scan of older content. Scan-time before/after snapshot validation remains in place.
+- Added regression coverage for identical-content active deduplication, different-content non-deduplication, terminal idempotency-key refusal, fresh-key rescan and invalid snapshot digest rejection. Added a static release regression that checks the MCP SDK wires both snapshot paths into queue submission.
+
+### Scanner and benchmark review
+
+The source-derived scanner/benchmark scope and caveats are recorded in `docs/FOXY_SCANNER_AND_BENCHMARK_REVIEW_2026-11-29.md`. It confirms that Python is a limited pattern heuristic, the SQL policy layer is regex-based and database-disconnected, the AST extensions are selected JS/TS checks (including one-hop selected relative imports and Next.js route syntax checks), and unsupported/ignored/partial inputs must not be represented as clean.
+
+Benchmark reports now explicitly mark their precision/recall as `target_rule_only_per_case`; the additional adversarial benchmark reports off-target findings separately. The curated and holdout thresholds remain synthetic regression gates and are not real-world accuracy claims. Corpus labels and scanner verdict logic were not changed to improve scores.
+
+**Verification status:** source changes and tests are prepared for feature-branch qualification. Q-01/Q-02 are not closed until the complete exact-source Windows/macOS/Ubuntu qualification passes, multi-process queue tests remain green, and the reviewer confirms the reproduced behaviors no longer occur. Existing historical 485/485 evidence belongs to the previous F-01R candidate and does not qualify these new changes. The PR-level VibeSane Security critical findings and F-01R independent re-review remain separate release blockers. No merge, npm publication, release tag, deployment or production operation is authorized.

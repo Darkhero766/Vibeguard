@@ -40,6 +40,17 @@ test('package file manifests are canonical, complete and tamper-evident', () => 
   assert.equal(verifyPackageFileManifest({ ...evidence, packagedFiles: 3 }), false);
 });
 
+test('asynchronous scan deduplication is bound to a content-aware workspace snapshot', async () => {
+  const sdk = await read('artifacts/api-server/scripts/agentshield-mcp-sdk.mjs');
+  const jobs = await read('artifacts/api-server/scripts/agentshield-jobs.mjs');
+  const server = await read('artifacts/api-server/scripts/agentshield-mcp-server.mjs');
+  assert.match(sdk, /snapshot_fingerprint:\s*snapshot\.fingerprint/);
+  assert.match(sdk, /args\.scope\s*===\s*'full'[\s\S]*?fullWorkspaceSnapshot/);
+  assert.match(sdk, /workspaceSnapshot\(workspace,[\s\S]*?args\.base_ref/);
+  assert.match(jobs, /JSON\.stringify\(\[canonicalWorkspace, baseRef, scope, snapshotFingerprint\]\)/);
+  assert.match(server, /export async function fullWorkspaceSnapshot/);
+});
+
 test('capability registry distinguishes supported heuristics and unimplemented language-specific SAST',()=>{
   assert.equal(CAPABILITIES.staticScanner.codeLanguages.length,4);
   assert.deepEqual(CAPABILITIES.staticScanner.codeLanguages.map(x=>x.name),['JavaScript','TypeScript','Python','SQL']);

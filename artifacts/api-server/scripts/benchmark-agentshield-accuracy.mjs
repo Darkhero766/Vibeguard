@@ -91,6 +91,7 @@ export async function benchmark({ cases = BENCHMARK_CASES, kind = 'curated' } = 
     const overallTargetsMet = (overall.precision ?? 0) >= 0.9 && (overall.recall ?? 0) >= 0.85;
     const report = { tool: 'VibeSane AgentShield accuracy benchmark', schemaVersion: 1,
       corpusVersion: kind === 'holdout' ? '2026-11-19-holdout-1' : '2026-11-19-1', benchmarkType: 'synthetic_labeled_target_rule_' + kind,
+      metricScope: 'target_rule_only_per_case',
       labelLimitations: 'Curated heuristic expectations, not independent exploit validation. Each case evaluates only its named target rule; holdout labels are challenge expectations, not exploit proof.',
       totalCases: cases.length, categoryCount: Object.keys(categoryResults).length,
       results: overall, categories: categoryResults,

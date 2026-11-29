@@ -29,6 +29,8 @@ test('new Week 5 synthetic evaluation has unique cases, verified labels and mult
 test('Week 5 untouched synthetic evaluation reports all predictions and misses without filtering', async () => {
   const result = await benchmark({ cases: WEEK5_EVALUATION, kind: 'week5-new-untouched' });
   assert.equal(result.totalCases, WEEK5_EVALUATION.length);
+  assert.equal(result.metricScope, 'target_rule_only_per_case');
+  assert.ok(Number.isInteger(result.offTargetFindings) && result.offTargetFindings >= 0);
   assert.equal(result.results.tp + result.results.fp + result.results.tn + result.results.fn, result.totalCases);
   assert.equal(result.misclassifications.length, result.results.fp + result.results.fn);
   console.log('WEEK5_FRESH_EVALUATION=' + JSON.stringify({

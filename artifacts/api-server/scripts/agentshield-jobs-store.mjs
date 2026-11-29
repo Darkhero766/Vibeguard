@@ -338,6 +338,59 @@ export class ScanJobStore {
     }
   }
 
+  #recoverCorruptQueuedJobTx(row) {
+    const now = this.now();
+    const job = {
+      id: row.id,
+      type: 'unknown',
+      scope: 'unknown',
+      status: 'interrupted',
+      priority: row.priority,
+      sequence: row.sequence,
+      workspace: row.workspace,
+      baseRef: null,
+      idempotencyKey: row.idempotency_key || null,
+      fingerprint: row.fingerprint,
+      progress: 0,
+      createdAt: row.created_at,
+      updatedAt: now,
+      retries: 0,
+      result: null,
+      error: 'Persisted queued scan metadata was corrupt. The outcome is UNKNOWN; submit a new scan.',
+      finishedAt: now,
+    };
+    // Rebuild only from the indexed SQL metadata. If those durable columns
+    // cannot support a valid UNKNOWN record, fail closed rather than invent
+    // a workspace or scan identity.
+    const recoveredRow = {
+      ...row, status: 'interrupted', updated_at: now, finished_at: now,
+      owner_worker_id: null, cancel_requested: 0,
+    };
+    if (!storedPayloadMatchesRow(recoveredRow, job)) {
+      throw new Error('Foxy SQLite indexed job metadata is corrupt; cannot safely recover this queued record as UNKNOWN.');
+    }
+    const changed = this.db.prepare(`UPDATE jobs SET
+      status='interrupted',updated_at=?,finished_at=?,owner_worker_id=NULL,cancel_requested=0,payload=?
+      WHERE id=? AND status='queued'`).run(now, now, encodeJob(job), row.id);
+    if (changed.changes !== 1) {
+      throw new Error('Foxy queued job changed during corruption recovery; retry the queue operation.');
+    }
+    return decodeJob(this.db.prepare('SELECT * FROM jobs WHERE id=?').get(row.id));
+  }
+
+  #decodeOrRecoverCorruptQueuedJobTx(row) {
+    if (!row) return null;
+    try {
+      return decodeJob(row);
+    } catch (error) {
+      // Only corrupt queued jobs are quarantined here. Running jobs remain
+      // fail-closed until stale-lease/shutdown recovery can mark them UNKNOWN;
+      // corrupt terminal rows remain an integrity error, not a fabricated pass.
+      if (row.status !== 'queued') throw error;
+      return this.#recoverCorruptQueuedJobTx(row);
+    }
+  }
+
   async #assertNoLiveLegacyLocks(directories) {
     for (const directory of directories) {
       const directoryInfo = await lstat(directory).catch((error) => error?.code === 'ENOENT' ? null : Promise.reject(error));
@@ -625,23 +678,36 @@ export class ScanJobStore {
         const existing = this.db.prepare('SELECT job_id,fingerprint FROM job_idempotency_keys WHERE idempotency_key=?')
           .get(job.idempotencyKey);
         if (existing) {
-          if (existing.fingerprint !== job.fingerprint) throw new Error('idempotency_key was already used for a different scan.');
           const prior = this.db.prepare('SELECT * FROM jobs WHERE id=?').get(existing.job_id);
           if (!prior) throw new Error('Foxy idempotency index points to a missing job; storage integrity is uncertain.');
-          return { job: decodeJob(prior), deduplicated: true };
+          const priorJob = this.#decodeOrRecoverCorruptQueuedJobTx(prior);
+          if (prior.status === 'queued' || prior.status === 'running') {
+            // A corrupt queued row is now UNKNOWN. Return that durable state;
+            // do not silently create a replacement using the same request key.
+            if (priorJob.status === 'interrupted') return { job: priorJob, deduplicated: true };
+            if (existing.fingerprint !== job.fingerprint) {
+              throw new Error('idempotency_key was already used for a different scan.');
+            }
+            return { job: priorJob, deduplicated: true };
+          }
+          // Keys are active-operation retry tokens, not a cache for completed
+          // results. Replaying a terminal result could serve stale clean output
+          // after repository contents change while this coarse fingerprint is
+          // unchanged. Require a fresh key for every new terminal scan intent.
+          throw new Error('idempotency_key belongs to a terminal scan; use a fresh idempotency_key for a new scan.');
         }
       }
       const active = this.db.prepare("SELECT * FROM jobs WHERE fingerprint=? AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 1").get(job.fingerprint);
       if (active) {
-        // Bind every supplied key to the coalesced job. Without this alias row,
-        // a key consumed by an active-fingerprint dedup could later be reused
-        // for an unrelated scan without the idempotency contract noticing.
-        if (job.idempotencyKey) {
-          this.#assertIdempotencyKeyCapacity(active.id);
-          this.db.prepare('INSERT INTO job_idempotency_keys(idempotency_key,job_id,fingerprint,created_at) VALUES(?,?,?,?)')
-            .run(job.idempotencyKey, active.id, job.fingerprint, this.now());
+        const activeJob = this.#decodeOrRecoverCorruptQueuedJobTx(active);
+        if (activeJob.status === 'queued' || activeJob.status === 'running') {
+          if (job.idempotencyKey) {
+            this.#assertIdempotencyKeyCapacity(active.id);
+            this.db.prepare('INSERT INTO job_idempotency_keys(idempotency_key,job_id,fingerprint,created_at) VALUES(?,?,?,?)')
+              .run(job.idempotencyKey, active.id, job.fingerprint, this.now());
+          }
+          return { job: activeJob, deduplicated: true };
         }
-        return { job: decodeJob(active), deduplicated: true };
       }
       const limits = this.db.prepare('SELECT MIN(max_queued) AS max_queued FROM workers').get();
       const maxQueued = limits?.max_queued ?? this.maxQueued;
@@ -688,7 +754,9 @@ export class ScanJobStore {
       const limit = this.db.prepare('SELECT MIN(concurrency) AS concurrency FROM workers').get()?.concurrency ?? this.concurrency;
       const running = this.db.prepare("SELECT COUNT(*) AS count FROM jobs WHERE status='running'").get().count;
       if (running >= limit) return null;
-      const queued = this.db.prepare("SELECT * FROM jobs WHERE status='queued'").all().map(decodeJob);
+      const queued = this.db.prepare("SELECT * FROM jobs WHERE status='queued'").all()
+        .map((row) => this.#decodeOrRecoverCorruptQueuedJobTx(row))
+        .filter((job) => job.status === 'queued');
       if (!queued.length) return null;
       queued.sort((a, b) => {
         const aScore = a.priority + Math.floor(Math.max(0, now - a.createdAt) / 15_000);
@@ -713,7 +781,8 @@ export class ScanJobStore {
     return this.#transaction(() => {
       const row = this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id);
       if (!row || row.status !== 'running' || row.owner_worker_id !== this.workerId || row.cancel_requested) return null;
-      const job = decodeJob(row);
+      const job = this.#decodeOrRecoverCorruptQueuedJobTx(row);
+      if (job.status !== 'running' || job.workerId !== this.workerId || job.cancelRequested) return null;
       job.progress = Math.max(job.progress, Math.min(99, Math.floor(Number(progress) || 0)));
       job.updatedAt = this.now();
       this.db.prepare('UPDATE jobs SET updated_at=?,payload=? WHERE id=? AND owner_worker_id=? AND status=\'running\'')
@@ -723,11 +792,25 @@ export class ScanJobStore {
   }
 
   getJob(id) {
-    return decodeJob(this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id));
+    const row = this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id);
+    if (!row) return null;
+    try {
+      return decodeJob(row);
+    } catch {
+      return this.#transaction(() => this.#decodeOrRecoverCorruptQueuedJobTx(
+        this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id),
+      ));
+    }
   }
 
   listJobs() {
-    return this.db.prepare('SELECT * FROM jobs ORDER BY created_at').all().map(decodeJob);
+    const rows = this.db.prepare('SELECT * FROM jobs ORDER BY created_at').all();
+    try {
+      return rows.map(decodeJob);
+    } catch {
+      return this.#transaction(() => this.db.prepare('SELECT * FROM jobs ORDER BY created_at').all()
+        .map((row) => this.#decodeOrRecoverCorruptQueuedJobTx(row)));
+    }
   }
 
   isCancelRequested(id) {
@@ -739,7 +822,7 @@ export class ScanJobStore {
     return this.#transaction(() => {
       const row = this.db.prepare('SELECT * FROM jobs WHERE id=?').get(id);
       if (!row) return null;
-      const job = decodeJob(row);
+      const job = this.#decodeOrRecoverCorruptQueuedJobTx(row);
       if (job.status === 'queued') {
         const now = this.now();
         job.status = 'cancelled';
