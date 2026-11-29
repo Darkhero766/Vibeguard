@@ -240,6 +240,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('confirm_github_release:'));
   assert.ok(workflow.includes('confirm_independent_security_review:'));
   assert.ok(workflow.includes('confirm_real_host_acceptance:'));
+  assert.ok(workflow.includes('confirm_tag_ruleset_no_bypass_actors:'));
+  assert.ok(workflow.includes('FOXY_CONFIRM_NO_BYPASS'));
   assert.ok(workflow.includes('default: false'));
   assert.ok(workflow.includes('refs/tags/foxy-v*'));
   assert.ok(workflow.includes('merge-base --is-ancestor'));
@@ -254,7 +256,9 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('ruleTypes.includes("deletion")'));
   assert.ok(workflow.includes('ruleTypes.includes("non_fast_forward")'));
   assert.ok(workflow.includes('bypass.length!==0'));
-  assert.ok(workflow.includes('permissions:\n      actions: read\n      administration: read\n      contents: write'));
+  assert.ok(workflow.includes('permissions:\n      actions: read\n      contents: write'));
+  assert.ok(!workflow.includes('administration: read'),
+    'GITHUB_TOKEN permissions must use only documented workflow scopes.');
   assert.ok(workflow.includes('const bypass=ruleset.bypass_actors;'),
     'The publisher must fail closed if GitHub does not expose the tag ruleset bypass list.');
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
