@@ -226,10 +226,16 @@ if (process.platform !== 'win32') {
     const curlCalls = await readFile(curlLog, 'utf8');
     assert.equal(curlCalls.trim().split(/\r?\n/).length, 2, 'Bootstrap must make one metadata call and one pinned archive download.');
     assert.doesNotMatch(curlCalls, /npm/i, 'Successful POSIX bootstrap must not invoke npm.');
+    await chmod(releaseHome, 0o777);
+    await chmod(path.join(releaseHome, 'scripts', 'vibesane.mjs'), 0o666);
     const repeat = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
       cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
     });
     assert.equal(repeat.status, 0, 'An unchanged verified installation must be idempotent: ' + repeat.stderr);
+    assert.equal((await stat(releaseHome)).mode & 0o077, 0,
+      'An idempotent reinstall must re-secure the existing release directory.');
+    assert.equal((await stat(path.join(releaseHome, 'scripts', 'vibesane.mjs'))).mode & 0o077, 0,
+      'An idempotent reinstall must re-secure previously permissive package files.');
     const cliLogBeforeTamper = await readFile(cliLog, 'utf8');
     await writeFile(path.join(releaseHome, 'scripts', 'vibesane.mjs'), 'tampered same-version package file');
     const tampered = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
