@@ -248,6 +248,14 @@ jobs:
           const stage = path.resolve('artifacts/api-server/dist/agentshield-beta-stage');
           const manifest = JSON.parse(fs.readFileSync(path.join(stage, 'package.json'), 'utf8'));
           const expectedVersion = process.env.GITHUB_REF_NAME.slice('foxy-v'.length);
+          const installerSource = fs.readFileSync('artifacts/vibeguard/public/install.sh', 'utf8');
+          const installerVersion = installerSource.match(/^readonly VERSION='([^']+)'$/m)?.[1];
+          const pageSource = fs.readFileSync('artifacts/vibeguard/src/pages/FoxyPage.tsx', 'utf8');
+          if (installerVersion !== expectedVersion
+            || !installerSource.includes('readonly TAG="foxy-v$VERSION"')
+            || !pageSource.includes('Beta ' + expectedVersion)) {
+            throw new Error('Package version, pinned curl installer and public Foxy page version must match exactly.');
+          }
           const expectedArchiveName = 'vibesane-foxy-' + expectedVersion + '.tgz';
           const requiredFiles = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt'];
           const packageEvidence = {
