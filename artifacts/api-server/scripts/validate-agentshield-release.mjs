@@ -25,6 +25,7 @@ const TEST_FILES = [
   'test-agentshield-ast.mjs',
   'test-agentshield-taint.mjs',
   'test-agentshield-release.mjs',
+  'test-agentshield-safe-git.mjs',
   'test-agentshield-models.mjs',
   'test-scan-score.mjs',
   'test-agentshield-mcp.mjs',

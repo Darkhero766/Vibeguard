@@ -163,7 +163,7 @@ for (const token of [
   'Security context for your AI agent.', 'Not extra authority.',
   'Claude Code', 'Codex CLI', 'Cursor', 'Gemini CLI', 'Roo Code', 'GitHub Copilot',
   'foxy install --agent auto', 'foxy doctor', 'curl -fsSL https://vibesane.app/install.sh | bash', 'https://vibesane.app/install.ps1 | iex',
-  'Repository files are never modified', 'Foxy maintains only its own local scan, baseline and queue state',
+  'Scanning does not modify application source files or execute project code', 'After explicit consent, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata', 'Foxy also maintains its own local scan, baseline and queue state',
   'No shell, patch, commit, or deploy tools are exposed', 'canonical Git root',
   '479 / 479', 'Regression suite', 'Windows + macOS + Ubuntu/Linux', '10 tools', '33 files',
   'real-host acceptance', 'independent security review',

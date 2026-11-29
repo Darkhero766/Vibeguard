@@ -239,3 +239,18 @@ F-01/F-03/F-04/F-05 have been exercised by the passing automated regression/conn
 GitGuardian incident 35188914 was triaged in the PR discussion as a pre-existing public Supabase anon-key event at `.replit:65` (`role=anon`, identical blob on `main` and the PR base). Verify the role in Supabase project settings and resolve/allowlist only that exact event; do not suppress unrelated service-role or secret-key findings. The earlier VibeSane Security critical signal is separate and needs its own source-level disposition.
 
 **Disposition remains:** candidate for independent human review only; not cleared for merge, public launch, external beta, npm publication or production deployment.
+
+
+## F-01R submodule clean-filter bypass — remediation implementation
+
+Claude's partial review reported that `git status` in the superproject could descend into a submodule and execute a clean filter defined only in `.git/modules/<path>/config`. A local disposable Git reproduction confirmed the behavior: ordinary status created a marker file; `git status --ignore-submodules=all` did not.
+
+The focused remediation prepared on the current PR #70 branch:
+- Adds a bounded traversal of the Git common directory's `.git/modules` metadata, including slash-separated module namespaces and nested submodule module directories. Discovered `config` and `config.worktree` files are inspected through the existing no-follow, size-bounded snapshot parser. Unsafe symlinks, unexpected metadata, excessive nesting/entries/files/bytes fail closed.
+- Extends the executable-setting denylist to cover pager commands, GPG program overrides, alternate-ref commands, editor/askpass settings, diff/merge tool commands and remote VCS helper overrides. This is additional denylist coverage, not a claim of exhaustive Git-config safety.
+- Exports a shared `gitStatusArgs()` helper that adds `--ignore-submodules=all`; the MCP server, CLI and completion gate status collectors use it.
+- Adds a synthetic submodule regression with a vulnerable positive control, an assertion that preflight rejects the submodule filter setting, a guarded-status no-marker assertion and checks that the three production status collectors use the helper. Adds five more executable-config key cases.
+- Includes `test-agentshield-safe-git.mjs` in the official release-qualification test list.
+- Corrects the website, static SEO preview and package README wording: scanning does not edit application source files, while explicit-consent setup can write Foxy-managed project MCP configuration and `.git/info/exclude` metadata.
+
+**Verification status:** the change is staged for a feature-branch commit. The Git behavior reproduction was run separately in a disposable local repository; the new regression suite and full release-qualification suite have not yet run on the candidate commit. F-01R remains an open release blocker until focused tests and exact-source qualification pass, and Claude rechecks the remediation. Do not reuse historic Beta.6 qualification results for this changed source. No npm publication, tag, merge, deployment or production operation is authorized by this remediation.

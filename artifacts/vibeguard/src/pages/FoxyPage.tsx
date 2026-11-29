@@ -33,7 +33,7 @@ const hosts = [
 ];
 
 const boundaries = [
-  'Repository files are never modified. Foxy maintains only its own local scan, baseline and queue state.',
+  'Scanning does not modify application source files or execute project code. After explicit consent, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata; Foxy also maintains its own local scan, baseline and queue state.',
   'No shell, patch, commit, or deploy tools are exposed.',
   'Only the canonical Git root selected during setup is authorized.',
   'The connector does not execute repository scripts or project code.',
@@ -66,7 +66,7 @@ export default function FoxyPage() {
     document.title = 'Foxy — Local-first MCP security for AI coding agents | VibeSane';
     const meta = document.querySelector('meta[name="description"]');
     const prior = meta?.getAttribute('content');
-    meta?.setAttribute('content', 'Foxy is a local-first, workspace-scoped MCP security integration for Claude Code, Codex, Cursor, Gemini CLI, Roo Code and GitHub Copilot. It never modifies repository files or executes project code; scan, baseline and queue operations update only Foxy-managed local state. Beta.6 passed automated Windows, macOS and Linux qualification; live host acceptance and independent security review remain open.');
+    meta?.setAttribute('content', 'Foxy is a local-first, workspace-scoped MCP security integration for Claude Code, Codex, Cursor, Gemini CLI, Roo Code and GitHub Copilot. Scanning does not modify application source files. Consent-first setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata; Foxy also maintains local scan, baseline and queue state. Automated qualification is separate from live-host acceptance and independent security review.');
     return () => {
       document.title = previousTitle;
       if (meta && prior != null) meta.setAttribute('content', prior);
@@ -103,7 +103,7 @@ export default function FoxyPage() {
                 </a>
               </div>
               <div className="mt-7 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[9px] uppercase leading-5 tracking-[.14em] text-[#87958b]">
-                <span>Beta 0.7.0-beta.6</span><span>Node.js 24.15+</span><span>Windows · macOS · Linux</span><span>No repository writes</span>
+                <span>Beta 0.7.0-beta.6</span><span>Node.js 24.15+</span><span>Windows · macOS · Linux</span><span>Source scanning leaves application files unchanged</span>
               </div>
             </div>
 
@@ -121,14 +121,14 @@ export default function FoxyPage() {
               <div className="mt-6 grid grid-cols-2 gap-3">
                 <div className="border border-white/10 bg-white/[.03] p-4">
                   <p className="font-mono text-[9px] uppercase tracking-[.14em] text-[#9eaaa1]">Access model</p>
-                  <p className="mt-2 text-lg font-bold tracking-tight text-[#c7f36a]">No repo writes</p>
+                  <p className="mt-2 text-lg font-bold tracking-tight text-[#c7f36a]">Source scan only</p>
                 </div>
                 <div className="border border-white/10 bg-white/[.03] p-4">
                   <p className="font-mono text-[9px] uppercase tracking-[.14em] text-[#9eaaa1]">Workspace scope</p>
                   <p className="mt-2 text-lg font-bold tracking-tight text-[#c7f36a]">One Git root</p>
                 </div>
               </div>
-              <p className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-6 text-[#aab5ad]">The npm package remains unpublished. The website cannot write to your computer or approve an AI host. In a local session, Foxy may update its own scan, baseline and queue state, but it never modifies repository files.</p>
+              <p className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-6 text-[#aab5ad]">The npm package remains unpublished. The website cannot write to your computer or approve an AI host. After explicit local approval, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata; scanning itself does not modify application source files.</p>
             </aside>
           </div>
         </section>
@@ -225,7 +225,7 @@ export default function FoxyPage() {
               </div>
             </div>
           </div>
-          <p className="mt-6 border-l-2 border-[#c7f36a] bg-[#111b18] px-5 py-4 text-xs leading-6 text-[#aab5ad]">MCP registration only. Foxy does not install lifecycle hooks, grant host trust, execute project code or enable completion enforcement. A website cannot modify local host configuration: the installer runs in your terminal and you approve the exact plan.</p>
+          <p className="mt-6 border-l-2 border-[#c7f36a] bg-[#111b18] px-5 py-4 text-xs leading-6 text-[#aab5ad]">MCP registration only. After you approve the exact setup plan, Foxy may update its managed project MCP configuration and .git/info/exclude metadata. It does not install lifecycle hooks, grant host trust, execute project code or enable completion enforcement. A website cannot modify local host configuration.</p>
         </section>
 
         <section id="connect" className="mx-auto max-w-[1180px] px-5 py-20 sm:px-8 sm:py-24">
@@ -235,7 +235,7 @@ export default function FoxyPage() {
               <h2 className="mt-4 font-sans text-3xl font-extrabold leading-tight tracking-[-.05em] sm:text-4xl">One connector. Six integration targets.</h2>
             </div>
             <p className="max-w-[580px] text-sm leading-7 text-[#aab5ad] lg:justify-self-end">
-              The setup command detects supported host markers and writes project-scoped MCP configuration. Choose a host explicitly when automatic detection is not appropriate.
+              The setup command detects supported host markers and, after consent, writes selected Foxy-managed project MCP configuration and .git/info/exclude metadata. Choose a host explicitly when automatic detection is not appropriate.
             </p>
           </div>
           <div className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

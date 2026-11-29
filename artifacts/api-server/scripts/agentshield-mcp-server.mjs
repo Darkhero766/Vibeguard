@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // VibeSane AgentShield MCP server.
 // Standard MCP stdio transport: one UTF-8 JSON-RPC message per line.
-// Repository data is untrusted. This server is read-only and never executes project code.
+// Repository data is untrusted. Scanning does not edit application source; Foxy-managed local state may change. This server never executes project code.
 import path from 'node:path';
-import { assertSafeGitConfiguration } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, gitStatusArgs } from './agentshield-safe-git.mjs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realpath, lstat, open, stat } from 'node:fs/promises';
@@ -87,7 +87,7 @@ export const TOOL_DEFS = [
   {
     name: 'scan_changed',
     title: 'Scan changed files',
-    description: 'Run a synchronous repository-read-only scan of supported changed files and create a local in-memory remediation baseline for immediate feedback. Its baseline is held in this process; use scan_start with scope changed when the baseline must survive an MCP server restart. Pass the same base_ref to list_findings and verify_remediation. Incomplete coverage or truncated findings is UNKNOWN, never a pass.',
+    description: 'Run a synchronous application-source-read-only scan of supported changed files and create a local in-memory remediation baseline for immediate feedback. Its baseline is held in this process; use scan_start with scope changed when the baseline must survive an MCP server restart. Pass the same base_ref to list_findings and verify_remediation. Incomplete coverage or truncated findings is UNKNOWN, never a pass.',
     inputSchema: { type: 'object', properties: { workspace: { type: 'string', minLength: 1, maxLength: 4096 }, base_ref: { type: 'string', minLength: 1, maxLength: 200 } }, required: ['workspace'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
@@ -290,7 +290,7 @@ function changedEntries(status) {
 }
 async function gitStatus(root, signal) {
   throwIfAborted(signal);
-  const result = await exec('git', gitArgs(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all']), {
+  const result = await exec('git', gitArgs(root, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all'])), {
     timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
   });
   return result.stdout;

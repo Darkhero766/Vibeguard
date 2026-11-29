@@ -4,13 +4,18 @@
 import path from 'node:path';
 import os from 'node:os';
 import { constants } from 'node:fs';
-import { open, lstat, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { open, lstat, mkdtemp, opendir, realpath, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
 const MAX_CONFIG_BYTES = 256_000;
 const MAX_GIT_POINTER_BYTES = 4096;
+const MAX_TOTAL_CONFIG_BYTES = 4 * 1024 * 1024;
+const MAX_CONFIG_FILES = 1028;
+const MAX_SUBMODULE_METADATA_DIRS = 512;
+const MAX_SUBMODULE_NAMESPACE_ENTRIES = 4096;
+const MAX_SUBMODULE_METADATA_DEPTH = 16;
 
 function executableConfigKey(key) {
   const normalized = String(key).toLowerCase();
@@ -18,18 +23,26 @@ function executableConfigKey(key) {
     || normalized.startsWith('include.')
     || normalized.startsWith('includeif.')
     || normalized.startsWith('alias.')
+    || normalized.startsWith('pager.')
     || normalized === 'diff.external'
     || /^diff\..+\.(?:command|textconv)$/.test(normalized)
+    || /^gpg(?:\..+)?\.program$/.test(normalized)
+    || /^difftool\..+\.(?:cmd|path)$/.test(normalized)
+    || /^mergetool\..+\.(?:cmd|path)$/.test(normalized)
     || [
+      'core.alternaterefscommand',
+      'core.askpass',
+      'core.editor',
       'core.fsmonitor',
       'core.hookspath',
       'core.pager',
       'core.sshcommand',
       'interactive.difffilter',
+      'sequence.editor',
     ].includes(normalized)
     || /^credential(?:\..+)?\.helper$/.test(normalized)
     || /^merge\..+\.driver$/.test(normalized)
-    || /^remote\..+\.(?:uploadpack|receivepack)$/.test(normalized)
+    || /^remote\..+\.(?:uploadpack|receivepack|vcs)$/.test(normalized)
     || /^submodule\..+\.update$/.test(normalized);
 }
 
@@ -108,6 +121,93 @@ async function gitMetadataDirectories(gitDirectory) {
   return directories;
 }
 
+function pathIsWithin(parent, candidate) {
+  const relative = path.relative(path.resolve(parent), path.resolve(candidate));
+  return relative === '' || (!path.isAbsolute(relative)
+    && relative !== '..' && !relative.startsWith('..' + path.sep));
+}
+
+async function optionalLstat(file) {
+  try {
+    return await lstat(file);
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+// Walk only Git's submodule metadata tree. Slash-separated names create
+// namespace directories (modules/deps/module/config); nested submodules live
+// in a discovered module's own modules/ directory.
+async function submoduleConfigFiles(commonDirectory) {
+  const files = [];
+  let metadataDirectories = 0;
+  let namespaceEntries = 0;
+
+  async function visit(directory, depth) {
+    if (depth > MAX_SUBMODULE_METADATA_DEPTH) {
+      throw new Error('Foxy refused Git metadata with excessive submodule nesting.');
+    }
+    const info = await optionalLstat(directory);
+    if (!info) return;
+    if (info.isSymbolicLink() || !info.isDirectory()) {
+      throw new Error('Foxy refused an unsafe submodule Git metadata directory.');
+    }
+    const resolved = await realpath(directory);
+    if (!pathIsWithin(commonDirectory, resolved)) {
+      throw new Error('Foxy refused submodule metadata outside the common Git directory.');
+    }
+
+    const headInfo = await optionalLstat(path.join(directory, 'HEAD'));
+    if (headInfo && (headInfo.isSymbolicLink() || !headInfo.isFile())) {
+      throw new Error('Foxy refused an unsafe submodule HEAD metadata entry.');
+    }
+    const configInfo = await optionalLstat(path.join(directory, 'config'));
+    const worktreeConfigInfo = await optionalLstat(path.join(directory, 'config.worktree'));
+
+    if (headInfo || configInfo || worktreeConfigInfo) {
+      metadataDirectories += 1;
+      if (metadataDirectories > MAX_SUBMODULE_METADATA_DIRS) {
+        throw new Error('Foxy refused Git metadata with too many submodules.');
+      }
+      files.push(path.join(directory, 'config'), path.join(directory, 'config.worktree'));
+      if (files.length > MAX_CONFIG_FILES) {
+        throw new Error('Foxy refused Git metadata with too many configuration files.');
+      }
+      await visit(path.join(directory, 'modules'), depth + 1);
+      return;
+    }
+
+    const dir = await opendir(directory);
+    try {
+      for await (const entry of dir) {
+        namespaceEntries += 1;
+        if (namespaceEntries > MAX_SUBMODULE_NAMESPACE_ENTRIES) {
+          throw new Error('Foxy refused Git metadata with too many submodule namespace entries.');
+        }
+        const child = path.join(directory, entry.name);
+        const childInfo = await lstat(child);
+        if (childInfo.isSymbolicLink()) {
+          throw new Error('Foxy refused a symlink inside submodule Git metadata.');
+        }
+        if (childInfo.isDirectory()) await visit(child, depth + 1);
+      }
+    } finally {
+      await dir.close().catch(() => {});
+    }
+  }
+
+  await visit(path.join(commonDirectory, 'modules'), 0);
+  return files;
+}
+
+export function gitStatusArgs(extraArgs = []) {
+  if (!Array.isArray(extraArgs) || extraArgs.some((value) => typeof value !== 'string')) {
+    throw new TypeError('Git status arguments must be an array of strings.');
+  }
+  return ['status', '--ignore-submodules=all', ...extraArgs];
+}
+
 async function keysFromConfigSnapshot(content) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vibesane-foxy-git-config-'));
   const file = path.join(directory, 'config');
@@ -142,11 +242,20 @@ export async function assertSafeGitConfiguration(worktreeRoot) {
     // Inspect worktree-specific config even when extensions.worktreeConfig is
     // currently disabled, so enabling it cannot expose an unchecked config.
     configFiles.add(path.join(directory, 'config.worktree'));
+    for (const file of await submoduleConfigFiles(directory)) configFiles.add(file);
+  }
+  if (configFiles.size > MAX_CONFIG_FILES) {
+    throw new Error('Foxy refused Git metadata with too many configuration files.');
   }
 
+  let totalConfigBytes = 0;
   for (const configFile of configFiles) {
     const content = await readRegularFile(configFile, MAX_CONFIG_BYTES, { optional: true });
     if (content === null) continue;
+    totalConfigBytes += Buffer.byteLength(content, 'utf8');
+    if (totalConfigBytes > MAX_TOTAL_CONFIG_BYTES) {
+      throw new Error('Foxy refused Git metadata exceeding the total configuration size limit.');
+    }
     const keys = await keysFromConfigSnapshot(content);
     const blocked = keys.find(executableConfigKey);
     if (blocked) {

@@ -613,7 +613,7 @@ async function main(args) {
       '  vibesane uninstall [--cwd PROJECT]',
       '  vibesane capabilities --format json|text',
       '  vibesane hybrid --changed [--enable-ast]',
-      '  vibesane-mcp                           Start read-only MCP stdio server',
+      '  vibesane-mcp                           Start local MCP STDIO server (source scan; Foxy state updates)',
       '',
       'Completion enforcement is opt-in: vibesane config --completion-gate enforce --base-ref origin/main --cwd PROJECT.',
       'Commit-aware enforcement scans the base-to-HEAD diff plus current staged, modified, and untracked files; keep the configured base ref fetched.',

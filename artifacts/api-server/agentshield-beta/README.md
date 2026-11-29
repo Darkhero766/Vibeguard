@@ -2,8 +2,8 @@
 
 **Status: unpublished and not approved for external distribution.** The npm package `@vibesane/foxy` has not been published. Do not treat this document as a public install announcement.
 
-Foxy is a local-first security scanner and MCP server for AI coding agents. It inspects supported repository files, returns actionable findings, and can verify remediation. The MCP surface does not modify repository files or execute project code. Scan, baseline, and queue operations may update Foxy-managed local state.
-No remote telemetry is collected or transmitted by the local scanner. No source code is uploaded. Foxy writes only its own local queue/baseline state and configuration explicitly approved by the operator.
+Foxy is a local-first security scanner and MCP server for AI coding agents. It inspects supported repository files, returns actionable findings, and can verify remediation. Scanning does not modify application source files or execute project code. After explicit consent, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata; Foxy also maintains its own local scan, baseline and queue state.
+No remote telemetry is collected or transmitted by the local scanner. No source code is uploaded. Consent-first setup/connect may update only the project MCP configuration and .git/info/exclude entries explicitly approved by the operator; unrelated configuration is preserved.
 
 ## Requirements and supported hosts
 
@@ -51,8 +51,8 @@ For the full install, diagnostics, upgrade, rollback, host configuration and uni
 ## What the beta includes
 
 - Standalone CLI and local scanner with JSON and SARIF output.
-- Read-only MCP tools for scanning, findings, rule explanations and remediation verification.
-- Consent-first, project-scoped installer/connect/disconnect/uninstall flows with configuration backups and verification.
+- MCP tools for scanning, findings, rule explanations and remediation verification; scan/verify may update Foxy-managed local state but do not edit application source files.
+- Consent-first, project-scoped installer/connect/disconnect/uninstall flows with configuration backups and verification. Setup writes only explicitly approved Foxy-managed project MCP entries and required .git/info/exclude metadata.
 - Optional Claude Code and Codex completion hooks, plus Cursor Stop adapter. Host-level hooks are opt-in and governed by the user's host configuration.
 - SQLite-backed asynchronous queue with idempotency, process leases, heartbeats, cancellation and crash recovery. State is scoped by host namespace and authorized-root fingerprint.
 - Offline npm archive with package-root `LICENSE`, `NOTICE` and third-party license notices.

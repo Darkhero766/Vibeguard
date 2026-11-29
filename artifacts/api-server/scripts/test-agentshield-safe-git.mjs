@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { assertSafeGitConfiguration } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, gitStatusArgs } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
 
@@ -43,6 +43,66 @@ test('rejects a repository clean filter before any worktree scan can invoke it',
   await assert.rejects(readFile(marker, 'utf8'), { code: 'ENOENT' });
 });
 
+test('rejects executable config in submodule metadata and blocks status recursion', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-submodule-filter-'));
+  const root = path.join(parent, 'repo');
+  const source = path.join(parent, 'submodule-source');
+  const marker = path.join(parent, 'submodule-filter-executed.txt');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+
+  await initRepo(root);
+  await initRepo(source);
+  await writeFile(path.join(source, '.gitattributes'), '*.txt filter=foxy-test\n');
+  await exec('git', ['-C', source, 'add', '.gitattributes']);
+  await exec('git', ['-C', source, 'commit', '-qm', 'add synthetic filter attribute']);
+  await exec('git', [
+    '-c', 'protocol.file.allow=always', '-C', root,
+    'submodule', 'add', '-q', source, 'deps/module',
+  ]);
+  await exec('git', ['-C', root, 'commit', '-qm', 'add synthetic submodule']);
+
+  const moduleConfig = path.join(root, '.git', 'modules', 'deps', 'module', 'config');
+  const payload = 'node -e "require(\\'node:fs\\').writeFileSync('
+    + JSON.stringify(marker) + ', \\'executed\\')"';
+  await exec('git', [
+    'config', '--file', moduleConfig, 'filter.foxy-test.clean', payload,
+  ]);
+
+  // Force a content check in the submodule so unguarded status demonstrates
+  // the exact clean-filter execution path in this disposable fixture.
+  await writeFile(path.join(root, 'deps', 'module', 'sample.txt'), 'modified synthetic content\n');
+  await exec('git', ['-C', root, 'status', '--porcelain=v1']);
+  assert.equal(await readFile(marker, 'utf8'), 'executed');
+  await rm(marker, { force: true });
+
+  await assert.rejects(
+    assertSafeGitConfiguration(root),
+    (error) => error?.code === 'FOXY_UNSAFE_GIT_CONFIG'
+      && error.message.includes('filter.foxy-test.clean'),
+  );
+
+  // Defense in depth: status must not descend into submodule worktrees even
+  // if malicious config appears after the preflight.
+  await exec('git', [
+    '-C', root, ...gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all']),
+  ]);
+  await assert.rejects(readFile(marker, 'utf8'), { code: 'ENOENT' });
+});
+
+test('all Foxy status collectors use the shared submodule-safe arguments', async () => {
+  assert.deepEqual(gitStatusArgs(['--porcelain=v1', '-z']), [
+    'status', '--ignore-submodules=all', '--porcelain=v1', '-z',
+  ]);
+  for (const file of [
+    'agentshield-mcp-server.mjs',
+    'agentshield-gate.mjs',
+    'agentshield-cli.mjs',
+  ]) {
+    const source = await readFile(new URL('./' + file, import.meta.url), 'utf8');
+    assert.ok(source.includes("gitStatusArgs(['--porcelain=v1'"), file + ' must use shared safe status arguments.');
+  }
+});
+
 test('rejects other executable-capable Git configuration families', async (t) => {
   const blockedKeys = [
     ['filter.foxy-test.process', 'node -e "process.exit(0)"'],
@@ -54,6 +114,11 @@ test('rejects other executable-capable Git configuration families', async (t) =>
     ['core.fsmonitor', 'node -e "process.exit(0)"'],
     ['credential.helper', '!node -e "process.exit(0)"'],
     ['merge.foxy-test.driver', 'node -e "process.exit(0)"'],
+    ['pager.status', 'node -e "process.exit(0)"'],
+    ['gpg.openpgp.program', 'node -e "process.exit(0)"'],
+    ['core.alternateRefsCommand', 'node -e "process.exit(0)"'],
+    ['core.editor', 'node -e "process.exit(0)"'],
+    ['difftool.foxy-test.cmd', 'node -e "process.exit(0)"'],
   ];
   for (const [key, value] of blockedKeys) {
     const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-config-key-'));
