@@ -34,14 +34,15 @@ The installer scripts are present in the VibeSane frontend's public asset tree, 
 foxy install --agent auto     Detect hosts and preview exact project MCP edits
 foxy doctor                   Check local runtime and host configuration
 foxy status                   Report local scan/gate status
-foxy update                   Future registry-channel update; not available for the curl preview yet
+foxy update                   Future updater; not available for the curl preview yet
 foxy scan --changed           Scan supported changed files
 foxy verify --changed         Verify the changed-file remediation state
 foxy disconnect --agent all   Remove exact managed MCP entries from supported hosts
 foxy uninstall                Remove exact workspace MCP entries plus matching
                               Claude Code and Codex hooks/skill
-npm uninstall --global @vibesane/foxy
-                              Separately remove the global CLI package
+rm -f ~/.local/bin/foxy
+rm -rf ~/.local/share/foxy/releases/<version>
+                              Remove the curl-installed user-local CLI package
 ```
 
 `foxy uninstall` intentionally preserves Foxy local scan data, baselines, SQLite queue state and per-user backups. It refuses to remove customized MCP entries or a modified Codex skill. Manually copied Cursor hooks are not silently removed by this command. The curl bootstrap does not yet provide an automatic CLI self-update or full user-local package removal command.
@@ -62,7 +63,7 @@ The website offers host selection, but local detection is still authoritative. A
 ## Release gates before enabling the website install button
 
 1. Resolve stacked PR #70 ancestry and keep the security branch independently reviewable.
-2. Run current exact-source qualification on Windows, macOS and Ubuntu/Linux. Require all syntax/build, regression, STDIO MCP smoke, curated/holdout/adversarial benchmark, and offline npm package-install checks to pass.
+2. Run current exact-source qualification on Windows, macOS and Ubuntu/Linux. Require all syntax/build, regression, STDIO MCP smoke, curated/holdout/adversarial benchmark, and offline package-archive installation and CLI/MCP smoke checks to pass.
 3. Verify the release artifact's source SHA, package content hash, file list and package manifest match on all OSes.
 4. Obtain another independent security review of the changed installer, Git config preflight, completion gate, queue, lifecycle and package contents.
 5. Obtain live host acceptance for each advertised adapter on supported OSes, including MCP discovery, host trust, scan, status, disconnect, repeat install and uninstall.
@@ -78,9 +79,9 @@ The generated Foxy distribution archive declares `Apache-2.0` and contains `LICE
 
 Before release, Md Faizal must confirm that the copyright attribution is supportable for every Foxy-authored package component and that no employer, client, contractor, co-founder or prior contributor owns or controls any included rights. A copyright notice or GitHub account name is not proof of legal ownership. Review each bundled dependency against the exact package output.
 
-## Npm trusted publisher setup (manual owner action)
+## Future npm trusted publisher setup (manual owner action)
 
-First verify that the `vibesane` npm organization exists and that the intended publishing account has owner/admin rights. Enable 2FA, restrict write/publish membership, and confirm that `@vibesane/foxy` is available to the organization. A 404 from `npm view` is not proof that the scope is unowned.
+This section is not required for the curl-first GitHub Releases channel. It applies only when the later npm-registry channel is approved. First verify that the `vibesane` npm organization exists and that the intended publishing account has owner/admin rights. Enable 2FA, restrict write/publish membership, and confirm that `@vibesane/foxy` is available to the organization. A 404 from `npm view` is not proof that the scope is unowned.
 
 An owner-gated publisher workflow is now included on draft PR #70 at `.github/workflows/foxy-publish.yml`. Its exact npm Trusted Publisher workflow filename is `foxy-publish.yml` (npm asks for the filename, not the path).
 
