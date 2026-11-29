@@ -211,8 +211,31 @@ export function gitStatusArgs(extraArgs = []) {
     'status', '--ignore-submodules=all', ...extraArgs];
 }
 
+export function safeGitEnv(baseEnv = process.env) {
+  const env = { ...baseEnv };
+  const ignoredGitEnv = new Set([
+    'GIT_CONFIG_PARAMETERS', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_COMMON_DIR',
+    'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_ALTERNATE_OBJECT_DIRECTORIES',
+    'GIT_PREFIX', 'GIT_CEILING_DIRECTORIES', 'GIT_NAMESPACE',
+    'GIT_REPLACE_REF_BASE', 'GIT_SHALLOW_FILE', 'GIT_GRAFT_FILE',
+  ]);
+  for (const key of Object.keys(env)) {
+    const upper = key.toUpperCase();
+    if (ignoredGitEnv.has(upper) || /^GIT_CONFIG_(?:KEY|VALUE)_\d+$/.test(upper)) delete env[key];
+  }
+  return {
+    ...env,
+    GIT_OPTIONAL_LOCKS: '0',
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_SYSTEM: os.devNull,
+    GIT_CONFIG_GLOBAL: os.devNull,
+    GIT_CONFIG_COUNT: '0',
+    GIT_ATTR_NOSYSTEM: '1',
+  };
+}
+
 export function gitStatusEnv(baseEnv = process.env) {
-  return { ...baseEnv, GIT_OPTIONAL_LOCKS: '0' };
+  return safeGitEnv(baseEnv);
 }
 
 // Discover the nearest repository marker using filesystem operations only.

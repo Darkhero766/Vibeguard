@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { lstat, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
 import { scanApiFiles } from '../src/lib/apiScanner.ts';
 import { scanExtendedFilesV2 } from '../src/lib/extendedScannerV2.ts';
 import { scanPythonFiles } from './agentshield-python.mjs';
@@ -46,7 +46,7 @@ async function git(cwd, args) {
   try {
     const result = await run('git', ['-c', 'core.fsmonitor=false', '-C', cwd, ...args], {
       encoding: 'utf8', timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      env: safeGitEnv(),
     });
     return result.stdout;
   } catch {
@@ -127,11 +127,9 @@ function diffChangedPaths(output) {
 async function resolveBaseCommit(cwd, baseRef) {
   if (!baseRef) return null;
   if (!validBaseRef(baseRef)) throw new Error('Invalid base reference.');
-  const checked = await run('git', ['-c', 'core.fsmonitor=false',
-    '-C', cwd, 'rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}'], {
-    encoding: 'utf8', timeout: 7000, maxBuffer: 10_000, windowsHide: true,
-  }).catch(() => { throw new Error('Base reference is unavailable locally; fetch it or configure an existing commit/ref.'); });
-  const sha = checked.stdout.trim();
+  const checked = await git(cwd, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}'])
+    .catch(() => { throw new Error('Base reference is unavailable locally; fetch it or configure an existing commit/ref.'); });
+  const sha = checked.trim();
   if (!/^[a-f0-9]{40,64}$/i.test(sha)) throw new Error('Git did not resolve the configured base to a commit.');
   const head = (await git(cwd, ['rev-parse', '--verify', 'HEAD'])).trim();
   if (sha === head) throw new Error('Base reference points to current HEAD; use a distinct target base that is an ancestor of the coding branch.');

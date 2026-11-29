@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chmod, mkdtemp, mkdir, readFile, rm, utimes, writeFile } from 'node:fs/promises';
-import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, safeGitEnv } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
 
@@ -99,7 +99,12 @@ test('all Foxy status collectors use shared hook-safe arguments', async () => {
     '--no-optional-locks', '-c', 'core.hooksPath=' + os.devNull,
     'status', '--ignore-submodules=all', '--porcelain=v1', '-z',
   ]);
-  assert.equal(gitStatusEnv({ PATH: '/usr/bin', GIT_OPTIONAL_LOCKS: '1' }).GIT_OPTIONAL_LOCKS, '0');
+  const hardened = safeGitEnv({ PATH: '/usr/bin', GIT_OPTIONAL_LOCKS: '1', GIT_CONFIG_GLOBAL: '/tmp/host.gitconfig', GIT_CONFIG_PARAMETERS: 'core.fsmonitor=true', GIT_DIR: '/tmp/other-repo', GIT_CONFIG_KEY_0: 'alias.status', GIT_CONFIG_VALUE_0: '!evil' });
+  assert.equal(hardened.GIT_OPTIONAL_LOCKS, '0');
+  assert.equal(hardened.GIT_CONFIG_GLOBAL, os.devNull);
+  assert.equal(hardened.GIT_CONFIG_NOSYSTEM, '1');
+  assert.equal(hardened.GIT_CONFIG_COUNT, '0');
+  for (const key of ['GIT_CONFIG_PARAMETERS', 'GIT_DIR', 'GIT_CONFIG_KEY_0', 'GIT_CONFIG_VALUE_0']) assert.equal(Object.hasOwn(hardened, key), false);
   for (const file of [
     'agentshield-mcp-server.mjs',
     'agentshield-gate.mjs',

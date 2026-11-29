@@ -6,7 +6,7 @@ import { lstat, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { assertSafeGitConfiguration, gitStatusArgs } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
 const SOURCE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml)$/i;
@@ -50,7 +50,7 @@ async function git(root, args) {
   const result = await exec('git', [
     '-c', 'core.fsmonitor=false', '-C', root, ...args,
   ], { timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
-    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
+    env: safeGitEnv() });
   return result.stdout;
 }
 function validBaseRef(value) {

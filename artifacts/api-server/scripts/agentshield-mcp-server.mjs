@@ -67,6 +67,11 @@ const FIXED_ENV = Object.freeze({
   TMP: temporaryDirectory,
   NODE_OPTIONS: '',
   GIT_OPTIONAL_LOCKS: '0',
+  GIT_CONFIG_NOSYSTEM: '1',
+  GIT_CONFIG_SYSTEM: os.devNull,
+  GIT_CONFIG_GLOBAL: os.devNull,
+  GIT_CONFIG_COUNT: '0',
+  GIT_ATTR_NOSYSTEM: '1',
   ...(process.platform === 'win32' ? {
     SYSTEMROOT: parentEnvValue('SYSTEMROOT') || '',
     WINDIR: parentEnvValue('WINDIR') || parentEnvValue('SYSTEMROOT') || '',
