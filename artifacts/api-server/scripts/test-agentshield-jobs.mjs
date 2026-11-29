@@ -749,7 +749,7 @@ test('two processes coalesce the same idempotency key and reject key reuse for a
         idempotency_key: 'shared-across-processes',
       });
     } catch (error) {
-      mismatchRejected = /idempotency_key was already used/.test(String(error?.message));
+      mismatchRejected = /idempotency_key (?:was already used|belongs to a terminal scan)/.test(String(error?.message));
     }
     if (!mismatchRejected) throw new Error('Reusing an idempotency key for a different scan was not rejected.');
     writeSync(1, 'DONE ' + label + '\\n');
