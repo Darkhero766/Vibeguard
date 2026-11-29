@@ -331,3 +331,43 @@ Benchmark reports now identify `metricScope: target_rule_only_per_case`. The add
 6. **PR integration:** PR #70 still targets its stacked base and reports not mergeable. Its draft state must remain unchanged until deliberate stack reconciliation and review.
 
 **Disposition:** automated three-OS qualification is complete for SHA `67ca0fdc8c6d926dd738d2f6d01aefb0d475cec0`. Foxy is a candidate for independent human review only. It is **not cleared for public release, external beta distribution, npm publication, merge or production deployment**. No production resources were modified; no tag was pushed and no package was published.
+
+
+---
+
+## F-06 / F-02 / N-01 remediation and exact-source qualification — 29 November 2026
+
+### Findings addressed in candidate source `a9f4d704821ea20abec2612600b9324f0d84d2b8`
+
+Claude's independent review reported that a repository-controlled `.git/hooks/post-index-change` could execute during Foxy's `git status` index refresh (F-06), that a denylist did not cover all Git config keys (F-02), and that CLI/gate paths did not consistently establish and preflight the expected repository root before asking Git to resolve it (N-01).
+
+The candidate now applies the following controls:
+
+- **Status hook suppression:** shared `gitStatusArgs()` places `--no-optional-locks` and `-c core.hooksPath=<null device>` before `status`. The null-device spelling is Git-platform-specific: `/dev/null` on POSIX and `NUL` on Windows. The Git subprocess environment also sets `GIT_OPTIONAL_LOCKS=0`.
+- **Global/system config isolation:** CLI and gate use a shared sanitized Git environment; MCP uses a fixed allowlisted environment. System and user-global Git config are disabled, injected `GIT_CONFIG_*` variables and repository-redirection variables are removed, and system attributes are disabled. This prevents a caller's global filter definition or inherited Git config environment from silently reintroducing execution behavior.
+- **Repository config allowlist:** the preflight still rejects known executable-capable keys first, then rejects every local/worktree/submodule config key not in an explicit allowlist. The allowlist is intentionally narrow and may reject custom Git settings that a developer normally relies on. It is not a claim that every conceivable Git feature is safe.
+- **Root preflight ordering:** CLI discovers the nearest `.git` marker using filesystem operations rather than invoking Git, inspects config before its first Git root query, and checks Git's reported root against the preflighted root. MCP now preflights before `rev-parse`; the final gate checks its supplied root before Git queries and verifies the reported root matches. `core.worktree` is explicitly rejected as unapproved.
+
+### Regression evidence
+
+New tests include a positive-control `post-index-change` marker hook (ordinary status runs it; hardened Foxy status must not), a positive-control global clean-filter mapping (ordinary status runs it; sanitized Foxy status must not), rejection of `core.worktree`, `trailer.*.command`, `uploadpack.packObjectsHook` and `gpg.ssh.defaultKeyCommand`, allowlisted ordinary remote/branch config, shared environment sanitization, repository-root discovery, and final-gate preflight.
+
+The exact source SHA above was qualified by [Actions run 46259380914](https://github.com/Darkhero766/Vibeguard/actions/runs/46259380914). Windows, macOS and Ubuntu all completed successfully on that same SHA:
+
+- Unit/integration/regression: **494/494 on each OS**, zero failures.
+- Scanner source syntax and build passed.
+- MCP STDIO integration smoke passed.
+- Curated, holdout and additional adversarial synthetic benchmarks passed.
+- Offline package install, CLI and MCP smoke passed.
+- The same 33-file package-content SHA-256 was reported on all three OSes: `fd0924f92a910b10ad663b962303951f040510566845fdbaeb9e07e581df6438`.
+- Every platform report states `validation_passed_review_required`, `candidate_for_independent_human_review`, `qualificationFailures=[]`, and `failedSteps=[]`.
+
+### Remaining independent and release gates
+
+1. **Independent replay remains required.** Claude should replay F-01R, F-06 (including the hook marker), the hostile global-filter fixture, the config allowlist cases and N-01 against this exact SHA, including the packaged CLI/MCP entry points. The automated cross-platform pass is supporting evidence, not an independent reviewer sign-off.
+2. **VibeSane Security remains unresolved.** The latest PR check reports 82/100 and one Critical finding. Its latest summary simultaneously reports 0 changed files checked and 0 security checks, with no finding annotations exposed by the check. Do not assume the Critical is a false positive or call the check healthy; inspect the actual finding and investigate the zero-files/zero-checks result.
+3. Live-host acceptance in Claude Code, Codex CLI and Cursor remains separate from CI STDIO smoke.
+4. Owner confirmation of legal ownership/third-party rights, npm package ownership and Trusted Publishing/environment protections remains outstanding.
+5. PR #70 remains draft/open/unmerged on its stacked base and reports not mergeable; stack reconciliation and formal review remain outstanding.
+
+**Disposition:** exact-source automated qualification is complete for `a9f4d704821ea20abec2612600b9324f0d84d2b8`. F-06/F-02/N-01 have implementation and regression coverage, but remain subject to independent replay and product-security disposition. Foxy is a candidate for independent human review only—not cleared for external beta distribution, public launch, merge, npm publication or production deployment. No production resources, releases, tags or npm packages were changed by this work.
