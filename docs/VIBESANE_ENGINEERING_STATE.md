@@ -1,5 +1,18 @@
 # VibeSane engineering state
 
+## 29 November 2026 — latest POSIX installer and qualification checkpoint
+
+- **Latest source commit before this documentation update:** `584e0f9434d98126a905501a243c3ce0e25b2fa9` on `feat/agentshield-cross-platform-autoconnect`. PR #70 remains open/draft/unmerged, base `feat/agentshield-beta-coding-agent-install`, and GitHub reports `mergeable=false`.
+- **Installer hardening now included:** the curl bootstrap invokes the exact `$FOXY_BIN/foxy` launcher, compares all installed regular-file paths/sizes/SHA-256 hashes against the newly downloaded verified archive before reusing a same-version install, refuses symlinks/special entries/dangling install paths, and re-applies `chmod -R go-rwx` after both first install and exact reuse.
+- **Installer regression now includes:** first-install path with a synthetic signed-metadata release; idempotent repeat install; tampered file rejection before CLI execution; and a simulated previously permissive install directory/file that must be made private by repeat install.
+- **Release workflow:** manual-only, four default-false attestations; exact tag/version/main ancestry; Windows/macOS/Ubuntu exact-source qualification; matching package manifest; single archive built from exact tag; pre-publish release asset digest readback; protected `foxy-github-release` environment with required reviewer/self-review protection; `foxy-v*` deployment policy; immutable tag ruleset. The unsupported `administration: read` workflow-token permission was removed. The no-bypass property is explicitly owner-attested if not returned by the API and rejected if a non-empty list is visible.
+- **Previous invalid workflow attempt:** run [#46296611234](https://github.com/Darkhero766/Vibeguard/actions/runs/46296611234), on `aba4087444d165205ba1ef4bf7fc387d79af57b8`, failed with zero assigned jobs and no logs available from the connector. The unsupported `administration: read` permission was subsequently identified by source inspection and removed; this is the likely cause, not a log-confirmed diagnosis.
+- **Latest qualification attempt:** [run #46297156223](https://github.com/Darkhero766/Vibeguard/actions/runs/46297156223), source `584e0f9434d98126a905501a243c3ce0e25b2fa9`, is `pending` and GitHub has not assigned any jobs yet. No exact-head tests are currently claimed as passed. The historical 479/479 qualification remains limited to source `a0651317c1cb16170d563867adcf5ddff08d5927`.
+- **Release state:** release `foxy-v0.7.0-beta.6` was not found (404); repository rulesets endpoint returned an empty list at the last read. The required environment/ruleset is not verified as configured. No GitHub release asset or npm package has been published.
+- **Remaining owner gates:** successful exact-head matrix; independent review of the exact source; real installed-host acceptance for each advertised host/OS; copyright/assignment/third-party rights confirmation; protected environment and immutable tag ruleset setup; PR #69/#70 stack reconciliation; and owner-approved website deployment. Windows one-line curl installation remains deferred; npm remains a separate unpublished path.
+- **Safety boundary:** PR #70 and #71 remain draft/unmerged. No manual workflow dispatch, release publication, npm publish, website/production deploy, production configuration/secret/Auth changes, SQL/database writes or production service operations occurred.
+
+
 ## 29 November 2026 — workflow validation correction and latest CI state
 
 - **PR #70 source before this handoff update:** `77190e393aff7e8cc1efb09dcd6ba7e34253931a`; still open/draft/unmerged, base `feat/agentshield-beta-coding-agent-install`, GitHub reports `mergeable=false`.
