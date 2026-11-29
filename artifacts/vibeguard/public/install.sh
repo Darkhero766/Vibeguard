@@ -83,13 +83,13 @@ else
 fi
 
 write_shim() {
-  local entry="$1" relative="$2" command_path="$FOXY_BIN/$1" quoted_node quoted_entry shim
+  local name="$1" entry="$2" command_path="$FOXY_BIN/$1" quoted_node quoted_entry shim
   [[ ! -L "$command_path" ]] || fail "Refusing to replace a symlinked command: $command_path"
   if [[ -e "$command_path" ]] && ! grep -q '^# FOXY_MANAGED_SHIM_V1$' "$command_path"; then
     fail "The command $command_path already exists and is not managed by Foxy."
   fi
   printf -v quoted_node '%q' "$NODE_BIN"
-  printf -v quoted_entry '%q' "$DEST/$relative"
+  printf -v quoted_entry '%q' "$DEST/$entry"
   shim="$(mktemp "$FOXY_BIN/.foxy-shim.XXXXXXXX")"
   printf '#!/bin/sh\n# FOXY_MANAGED_SHIM_V1\nexec %s %s "$@"\n' "$quoted_node" "$quoted_entry" > "$shim"
   chmod 700 "$shim"
