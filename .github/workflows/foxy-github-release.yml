@@ -18,6 +18,11 @@ on:
         required: true
         type: boolean
         default: false
+      confirm_tag_ruleset_no_bypass_actors:
+        description: "Owner verifies the foxy-v* tag ruleset has no bypass actors; GITHUB_TOKEN may not expose this field."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -320,19 +325,19 @@ jobs:
   publish-github-release:
     name: Publish verified GitHub prerelease asset
     needs: [validate-ref, qualify, build-release-archive]
-    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true }}
+    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
       name: foxy-github-release
     permissions:
       actions: read
-      administration: read
       contents: write
     steps:
       - name: Verify protected release environment and tag policy
         env:
           GH_TOKEN: ${{ github.token }}
+          FOXY_CONFIRM_NO_BYPASS: ${{ inputs.confirm_tag_ruleset_no_bypass_actors }}
         shell: bash
         run: |
           set -euo pipefail
@@ -371,6 +376,7 @@ jobs:
           const exclude=ruleset.conditions?.ref_name?.exclude||[];
           const ruleTypes=(ruleset.rules||[]).map(rule=>rule.type);
           const bypass=ruleset.bypass_actors;
+          const bypassFieldVisible=Array.isArray(bypass);
           if(ruleset.name!=="Foxy immutable beta tags"
             ||ruleset.target!=="tag"
             ||!["active","enabled"].includes(ruleset.enforcement)
@@ -378,8 +384,10 @@ jobs:
             ||exclude.length!==0
             ||!ruleTypes.includes("deletion")
             ||!ruleTypes.includes("non_fast_forward")
-            ||!Array.isArray(bypass)||bypass.length!==0) {
-            throw new Error("Foxy immutable beta tag ruleset is missing, too broad, bypassable, or incomplete.");
+            ||(bypassFieldVisible&&bypass.length!==0)
+            ||(bypass!==undefined&&!bypassFieldVisible)
+            ||process.env.FOXY_CONFIRM_NO_BYPASS!=="true") {
+            throw new Error("Foxy immutable beta tag ruleset is missing, too broad, bypassable, unreadable without owner attestation, or incomplete.");
           }
           console.log("Immutable tag ruleset verified: exact foxy-v* scope, deletion and force-update blocked, no bypass actors.");
           '
