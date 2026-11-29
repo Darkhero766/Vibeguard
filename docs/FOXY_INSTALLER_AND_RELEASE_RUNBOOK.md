@@ -45,6 +45,8 @@ Before it uploads the release asset, the workflow reads the `foxy-github-release
 
 The workflow also runs as part of the cross-platform qualification trigger when its own file changes, so changes to the release controls cannot silently bypass the qualification path.
 
+The publisher additionally requires a repository ruleset named **Foxy immutable beta tags**. It must target tags, be active, include only `refs/tags/foxy-v*`, have no exclusions or bypass actors, and enable both the `deletion` and `non_fast_forward` rules. This prevents an already-used release tag from being removed or moved after distribution. The workflow reads the ruleset back and refuses publication if any part of this contract is absent.
+
 The workflow currently exists only on draft PR #70. It cannot be dispatched from the default branch until the PR dependency stack is reviewed and safely integrated. The current PR is not mergeable. Do not create the release tag, publish the asset, or enable the website install control while the workflow is only on the draft branch.
 
 The curl-first path is macOS/Linux only. Windows PowerShell still uses the separate npm-based script and remains deferred; do not advertise a Windows one-line install for this channel. The npm Trusted Publishing workflow is independent and remains disabled.
