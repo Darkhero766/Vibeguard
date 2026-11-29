@@ -101,13 +101,17 @@ write_shim vibesane scripts/vibesane.mjs
 write_shim vibesane-mcp scripts/agentshield-mcp-stdio.mjs
 write_shim vibesane-cursor-stop scripts/agentshield-cursor-stop.mjs
 
+# Invoke the exact verified user-local launcher we just installed. Do not rely
+# on PATH being updated in the parent shell or on an inherited environment var.
+FOXY_COMMAND="$FOXY_BIN/foxy"
+
 printf 'Foxy %s installed for this user. SHA-256 verified: %s\n' "$VERSION" "$ACTUAL_DIGEST"
 if [[ ":$PATH:" != *":$FOXY_BIN:"* ]]; then
   printf 'Add to PATH: export PATH="%s:$PATH"\n' "$FOXY_BIN"
 fi
 printf 'Starting project-scoped setup. Review and approve the exact configuration plan when prompted.\n'
 if [[ -r /dev/tty && -w /dev/tty ]]; then
-  "$COMMAND" install "$@" </dev/tty
+  "$FOXY_COMMAND" install "$@" </dev/tty
 else
-  "$COMMAND" install "$@"
+  "$FOXY_COMMAND" install "$@"
 fi
