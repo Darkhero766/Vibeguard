@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile, chmod } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile, chmod, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -112,6 +113,118 @@ try {
 } finally {
   await rm(bootstrapFixture, { recursive: true, force: true });
 }
+// Exercise the complete successful POSIX path with a synthetic, signed-by-metadata
+// release fixture. This verifies checksum handling, safe extraction and every launcher
+// without publishing or contacting a real release.
+if (process.platform !== 'win32') {
+  const successFixture = await mkdtemp(path.join(os.tmpdir(), 'foxy-bootstrap-success-'));
+  try {
+    const bin = path.join(successFixture, 'bin');
+    const home = path.join(successFixture, 'home');
+    const packageRoot = path.join(successFixture, 'package');
+    const archivePath = path.join(successFixture, 'vibesane-foxy-0.7.0-beta.6.tgz');
+    const cliLog = path.join(successFixture, 'cli-args.json');
+    const curlLog = path.join(successFixture, 'curl.log');
+    await mkdir(bin, { recursive: true });
+    await mkdir(home, { recursive: true });
+    await mkdir(path.join(packageRoot, 'scripts'), { recursive: true });
+    await mkdir(path.join(packageRoot, 'dist'), { recursive: true });
+    await symlink(process.execPath, path.join(bin, 'node'));
+    await writeFile(path.join(bin, 'git'), '#!/bin/sh\nexit 0\n');
+    await chmod(path.join(bin, 'git'), 0o755);
+    await writeFile(path.join(packageRoot, 'package.json'), JSON.stringify({
+      name: '@vibesane/foxy',
+      version: '0.7.0-beta.6',
+      license: 'Apache-2.0',
+      engines: { node: '>=24.15.0' },
+      bin: {
+        foxy: './scripts/vibesane.mjs',
+        vibesane: './scripts/vibesane.mjs',
+        'vibesane-mcp': './scripts/agentshield-mcp-stdio.mjs',
+        'vibesane-cursor-stop': './scripts/agentshield-cursor-stop.mjs',
+      },
+    }));
+    await writeFile(path.join(packageRoot, 'LICENSE'), 'Apache License 2.0 fixture');
+    await writeFile(path.join(packageRoot, 'NOTICE'), 'Copyright Md Faizal');
+    await writeFile(path.join(packageRoot, 'THIRD_PARTY_NOTICES.txt'), 'Third-party notices fixture');
+    const command = "import fs from 'node:fs'; fs.writeFileSync(process.env.FOXY_TEST_CLI_LOG, JSON.stringify(process.argv.slice(2)));";
+    await writeFile(path.join(packageRoot, 'scripts', 'vibesane.mjs'), command);
+    await writeFile(path.join(packageRoot, 'scripts', 'agentshield-mcp-stdio.mjs'), command);
+    await writeFile(path.join(packageRoot, 'scripts', 'agentshield-cursor-stop.mjs'), command);
+    await writeFile(path.join(packageRoot, 'dist', 'agentshield.mjs'), 'export {};');
+    for (let index = 0; index < 24; index += 1) {
+      await writeFile(path.join(packageRoot, 'fixture-' + index + '.txt'), 'fixture ' + index);
+    }
+    const tar = spawnSync('tar', ['-czf', archivePath, '-C', successFixture, 'package'], {
+      encoding: 'utf8',
+    });
+    assert.equal(tar.status, 0, 'Synthetic Foxy package archive must build: ' + tar.stderr);
+    const digest = createHash('sha256').update(await readFile(archivePath)).digest('hex');
+    const releaseBase = 'https://github.com/Darkhero766/Vibeguard/releases/download/foxy-v0.7.0-beta.6';
+    const release = JSON.stringify({
+      tag_name: 'foxy-v0.7.0-beta.6',
+      draft: false,
+      prerelease: true,
+      assets: [{
+        name: 'vibesane-foxy-0.7.0-beta.6.tgz',
+        state: 'uploaded',
+        size: (await stat(archivePath)).size,
+        browser_download_url: releaseBase + '/vibesane-foxy-0.7.0-beta.6.tgz',
+        digest: 'sha256:' + digest,
+      }],
+    });
+    const curlStub = [
+      '#!/bin/sh',
+      'printf "%s\\n" "$*" >> "$FOXY_TEST_CURL_LOG"',
+      'url=""; output=""',
+      'while [ "$#" -gt 0 ]; do',
+      '  case "$1" in --output) output="$2"; shift 2 ;; *) url="$1"; shift ;; esac',
+      'done',
+      'case "$url" in',
+      '  *api.github.com*) printf "%s\\n" "$FOXY_TEST_RELEASE_JSON" ;;',
+      '  *vibesane-foxy-0.7.0-beta.6.tgz) cp "$FOXY_TEST_ARCHIVE" "$output" ;;',
+      '  *) exit 22 ;;',
+      'esac',
+    ].join('\n');
+    const curlPath = path.join(bin, 'curl');
+    await writeFile(curlPath, curlStub);
+    await chmod(curlPath, 0o755);
+    const env = {
+      ...process.env,
+      PATH: bin + path.delimiter + (process.env.PATH || ''),
+      HOME: home,
+      FOXY_TEST_RELEASE_JSON: release,
+      FOXY_TEST_ARCHIVE: archivePath,
+      FOXY_TEST_CLI_LOG: cliLog,
+      FOXY_TEST_CURL_LOG: curlLog,
+    };
+    const result = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
+      cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
+    });
+    assert.equal(result.status, 0, 'POSIX bootstrap success path must install and invoke Foxy: ' + result.stderr);
+    assert.match(result.stdout, /Foxy 0.7.0-beta.6 installed for this user/);
+    assert.deepEqual(JSON.parse(await readFile(cliLog, 'utf8')), ['install', '--dry-run']);
+    const launcherDir = path.join(home, '.local', 'bin');
+    for (const launcher of ['foxy', 'vibesane', 'vibesane-mcp', 'vibesane-cursor-stop']) {
+      const launcherPath = path.join(launcherDir, launcher);
+      const info = await stat(launcherPath);
+      assert.ok(info.isFile() && (info.mode & 0o111) !== 0, launcher + ' launcher must be executable.');
+    }
+    const mcpShim = await readFile(path.join(launcherDir, 'vibesane-mcp'), 'utf8');
+    const cursorShim = await readFile(path.join(launcherDir, 'vibesane-cursor-stop'), 'utf8');
+    assert.ok(mcpShim.includes('agentshield-mcp-stdio.mjs'));
+    assert.ok(cursorShim.includes('agentshield-cursor-stop.mjs'));
+    const releaseHome = path.join(home, '.local', 'share', 'foxy', 'releases', '0.7.0-beta.6');
+    assert.ok((await stat(path.join(releaseHome, 'LICENSE'))).isFile());
+    assert.ok((await stat(path.join(releaseHome, 'THIRD_PARTY_NOTICES.txt'))).isFile());
+    const curlCalls = await readFile(curlLog, 'utf8');
+    assert.equal(curlCalls.trim().split(/\r?\n/).length, 2, 'Bootstrap must make one metadata call and one pinned archive download.');
+    assert.doesNotMatch(curlCalls, /npm/i, 'Successful POSIX bootstrap must not invoke npm.');
+  } finally {
+    await rm(successFixture, { recursive: true, force: true });
+  }
+}
+
 
 if (process.platform === 'win32') {
   const escapedPath = path.join(root, 'public', 'install.ps1').replaceAll("'", "''");
