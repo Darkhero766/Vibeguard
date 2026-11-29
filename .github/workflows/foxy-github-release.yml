@@ -348,6 +348,32 @@ jobs:
           }
           console.log("Protected release environment verified: required reviewers, no self-review, and foxy-v* deployment policy.");
           '
+          rulesets_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets?per_page=100&includes_parents=true&targets=tag")"
+          ruleset_id="$(FOXY_RULESETS_JSON="$rulesets_json" node -e '
+          const rulesets=JSON.parse(process.env.FOXY_RULESETS_JSON);
+          const match=rulesets.find(item=>item.name==="Foxy immutable beta tags"&&item.enforcement==="active");
+          if(!match)throw new Error("An active tag ruleset named Foxy immutable beta tags is required.");
+          process.stdout.write(String(match.id));
+          ')"
+          ruleset_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$ruleset_id?includes_parents=true")"
+          FOXY_RULESET_JSON="$ruleset_json" node -e '
+          const ruleset=JSON.parse(process.env.FOXY_RULESET_JSON);
+          const include=ruleset.conditions?.ref_name?.include;
+          const exclude=ruleset.conditions?.ref_name?.exclude||[];
+          const ruleTypes=(ruleset.rules||[]).map(rule=>rule.type);
+          const bypass=ruleset.bypass_actors||[];
+          if(ruleset.name!=="Foxy immutable beta tags"
+            ||ruleset.target!=="tag"
+            ||ruleset.enforcement!=="active"
+            ||!Array.isArray(include)||include.length!==1||include[0]!=="refs/tags/foxy-v*"
+            ||exclude.length!==0
+            ||!ruleTypes.includes("deletion")
+            ||!ruleTypes.includes("non_fast_forward")
+            ||!Array.isArray(bypass)||bypass.length!==0) {
+            throw new Error("Foxy immutable beta tag ruleset is missing, too broad, bypassable, or incomplete.");
+          }
+          console.log("Immutable tag ruleset verified: exact foxy-v* scope, deletion and force-update blocked, no bypass actors.");
+          '
       - name: Download verified archive
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6 verified commit
         with:
