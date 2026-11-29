@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile, chmod } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile, chmod } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,13 +13,16 @@ const qualificationWorkflow = await readFile(path.resolve(root, '../..', '.githu
 assert.equal(qualificationWorkflow.split('artifacts/vibeguard/public/**').length - 1, 2,
   'Both push and pull-request qualification filters must include public bootstrap scripts.');
 assert.ok(shellInstaller.startsWith('#!/usr/bin/env bash') && shellInstaller.includes('set -Eeuo pipefail'));
-assert.ok(shellInstaller.includes('https://registry.npmjs.org') && shellInstaller.includes('npm view "${PACKAGE}@${CHANNEL}"'));
-assert.ok(shellInstaller.includes('npm install --global --ignore-scripts') && shellInstaller.includes('foxy_command" install --agent'));
-assert.ok(shellInstaller.includes('published_version_json=') && shellInstaller.includes('"${PACKAGE}@${package_version}"'));
-assert.ok(shellInstaller.includes('The official npm registry returned an invalid version'));
-assert.doesNotMatch(shellInstaller, /npm install[^\n]*\$\{PACKAGE\}@\$\{CHANNEL\}/,
-  'POSIX bootstrap must install the resolved version, never a mutable dist-tag.');
-assert.ok(shellInstaller.includes('Node.js 24.15.0 or newer') && !shellInstaller.includes('foxy install --agent "$agent" --yes'));
+assert.ok(shellInstaller.includes('https://api.github.com/repos/$REPO/releases/tags/$TAG'));
+assert.ok(shellInstaller.includes('https://github.com/$REPO/releases/download/$TAG'));
+assert.ok(shellInstaller.includes('ASSET_DIGEST=') && shellInstaller.includes('sha256:'));
+assert.ok(shellInstaller.includes('tar -tvzf') && shellInstaller.includes('Unsafe path, link or special archive entry'));
+assert.ok(shellInstaller.includes('package/LICENSE') && shellInstaller.includes('package/NOTICE')
+  && shellInstaller.includes('package/THIRD_PARTY_NOTICES.txt'));
+assert.ok(shellInstaller.includes('m.license!=="Apache-2.0"') && shellInstaller.includes('Node.js 24.15+'));
+assert.ok(shellInstaller.includes('Review and approve the exact configuration plan'));
+assert.doesNotMatch(shellInstaller, /npm\s+(?:install|view|publish)/i,
+  'The POSIX bootstrap must not depend on npm or run package lifecycle scripts.');
 assert.ok(powershellInstaller.includes("https://registry.npmjs.org")
   && powershellInstaller.includes("$NpmPath view \"$PackageName@$Channel\"")
   && powershellInstaller.includes("Get-Command 'npm.cmd'"));
@@ -29,18 +32,14 @@ assert.ok(powershellInstaller.includes('$SemverPattern') && powershellInstaller.
 assert.doesNotMatch(powershellInstaller, /install[^\n]*\$PackageName@\$Channel/,
   'PowerShell bootstrap must install the resolved version, never a mutable dist-tag.');
 assert.ok(powershellInstaller.includes('Node.js 24.15.0 or newer') && !powershellInstaller.includes('--yes'));
-const shellSemverSource = shellInstaller.match(/const semver = (\/.*\/);/)?.[1];
-assert.ok(shellSemverSource, 'POSIX bootstrap must contain a version validator.');
-const shellSemver = new RegExp(shellSemverSource.slice(1, -1));
-const powershellSemverSource = powershellInstaller.match(/\$SemverPattern = '([^']+)'/)?.[1];
+const powershellSemverSource = powershellInstaller.match(/\\$SemverPattern = '([^']+)'/)?.[1];
 assert.ok(powershellSemverSource, 'PowerShell bootstrap must contain a version validator.');
 const powershellSemver = new RegExp(powershellSemverSource);
-for (const validator of [shellSemver, powershellSemver]) {
-  assert.ok(validator.test('0.7.0-beta.6'), 'Bootstrap must accept the current valid beta version.');
-  assert.ok(validator.test('1.2.3'), 'Bootstrap must accept a valid stable semver.');
-  assert.ok(!validator.test('0.7.0-beta.6; npm install attacker-package'),
-    'Bootstrap must reject registry output that could alter the install command.');
+for (const version of ['0.7.0-beta.6', '1.2.3']) {
+  assert.ok(powershellSemver.test(version), 'PowerShell bootstrap must accept valid versions.');
 }
+assert.ok(!powershellSemver.test('0.7.0-beta.6; npm install attacker-package'),
+  'PowerShell bootstrap must reject registry output that could alter the install command.');
 
 const shellSyntax = spawnSync('bash', ['-n', path.join(root, 'public', 'install.sh')], { encoding: 'utf8' });
 if (process.platform !== 'win32') {
@@ -60,9 +59,9 @@ if (process.platform === 'win32') {
 const bootstrapFixture = await mkdtemp(path.join(os.tmpdir(), 'foxy-bootstrap-guard-'));
 try {
   const bin = path.join(bootstrapFixture, 'bin');
-  const log = path.join(bootstrapFixture, 'npm-invocations.log');
+  const log = path.join(bootstrapFixture, 'bootstrap-invocations.log');
   await mkdir(bin, { recursive: true });
-  const guardEnv = { ...process.env, PATH: bin, FOXY_TEST_LOG: log };
+  const guardEnv = { ...process.env, PATH: bin + path.delimiter + (process.env.PATH || ''), FOXY_TEST_LOG: log };
   if (process.platform === 'win32') {
     const npmCmd = path.join(bin, 'npm.cmd');
     const gitCmd = path.join(bin, 'git.cmd');
@@ -71,11 +70,7 @@ try {
     const where = spawnSync('where.exe', ['pwsh'], { encoding: 'utf8', windowsHide: true });
     const pwsh = where.status === 0 ? where.stdout.split(/\r?\n/).map(x => x.trim()).find(Boolean) : null;
     assert.ok(pwsh, 'Windows CI must provide PowerShell 7 to validate the PowerShell bootstrap.');
-    const windowsEnv = {
-      ...process.env,
-      PATH: bin + path.delimiter + (process.env.PATH || ''),
-      FOXY_TEST_LOG: log,
-    };
+    const windowsEnv = { ...process.env, PATH: bin + path.delimiter + (process.env.PATH || ''), FOXY_TEST_LOG: log };
     const result = spawnSync(pwsh, ['-NoProfile', '-File', path.join(root, 'public', 'install.ps1')], {
       cwd: bootstrapFixture, env: windowsEnv, encoding: 'utf8', windowsHide: true, timeout: 30_000,
     });
@@ -85,22 +80,29 @@ try {
     assert.match(calls, /^view @vibesane\/foxy@beta /m);
     assert.doesNotMatch(calls, /^install /m, 'PowerShell bootstrap must never install after registry lookup fails.');
   } else {
-    const nodeLink = path.join(bin, 'node');
-    await symlink(process.execPath, nodeLink);
-    const npmStub = path.join(bin, 'npm');
-    await writeFile(npmStub, '#!/bin/sh\nprintf "%s\\n" "$*" >> "$FOXY_TEST_LOG"\nif [ "$1" = "view" ]; then exit 1; fi\nexit 99\n');
-    await chmod(npmStub, 0o755);
-    const gitStub = path.join(bin, 'git');
-    await writeFile(gitStub, '#!/bin/sh\nexit 0\n');
-    await chmod(gitStub, 0o755);
-    const result = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--agent', 'claude'], {
-      cwd: bootstrapFixture, env: guardEnv, encoding: 'utf8', timeout: 30_000,
+    await symlink(process.execPath, path.join(bin, 'node'));
+    const curlStub = path.join(bin, 'curl');
+    const stub = [
+      '#!/bin/sh',
+      'printf "%s\n" "$*" >> "$FOXY_TEST_LOG"',
+      `printf '%s\n' '{"tag_name":"foxy-v0.7.0-beta.6","draft":false,"prerelease":true,"assets":[]}'`,
+      'exit 0',
+      '',
+    ].join('\n');
+    await writeFile(curlStub, stub);
+    await chmod(curlStub, 0o755);
+    const home = path.join(bootstrapFixture, 'home');
+    await mkdir(home, { recursive: true });
+    const result = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh')], {
+      cwd: bootstrapFixture, env: { ...guardEnv, HOME: home }, encoding: 'utf8', timeout: 30_000,
     });
-    assert.equal(result.status, 2, 'POSIX bootstrap must return its documented failure code when the package is unpublished.');
-    assert.match(result.stderr, /not available on the official npm registry yet/i);
+    assert.equal(result.status, 2, 'POSIX bootstrap must fail closed when the pinned release has no verified archive asset.');
+    assert.match(result.stderr, /GitHub release metadata failed verification/i);
     const calls = await readFile(log, 'utf8');
-    assert.match(calls, /^view @vibesane\/foxy@beta /m);
-    assert.doesNotMatch(calls, /^install /m, 'POSIX bootstrap must never install after registry lookup fails.');
+    assert.equal(calls.trim().split(/\r?\n/).length, 1, 'Bootstrap must stop after one release metadata request.');
+    assert.match(calls, /api\.github\.com\/repos\/Darkhero766\/Vibeguard\/releases\/tags\/foxy-v0\.7\.0-beta\.6/);
+    assert.doesNotMatch(calls, /npm|\.tgz/, 'No package download or npm install may follow an invalid release response.');
+    assert.equal((await readdir(home)).length, 0, 'A missing verified release asset must not create installation state.');
   }
 } finally {
   await rm(bootstrapFixture, { recursive: true, force: true });

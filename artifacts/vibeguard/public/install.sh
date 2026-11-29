@@ -6,7 +6,7 @@ umask 077
 readonly VERSION='0.7.0-beta.6'
 readonly TAG="foxy-v$VERSION"
 readonly REPO='Darkhero766/Vibeguard'
-readonly ARCHIVE="foxy-$VERSION.tgz"
+readonly ARCHIVE="vibesane-foxy-$VERSION.tgz"
 readonly API_URL="https://api.github.com/repos/$REPO/releases/tags/$TAG"
 readonly RELEASE_BASE="https://github.com/$REPO/releases/download/$TAG"
 
@@ -49,7 +49,7 @@ tar -tvzf "$TEMP_DIR/$ARCHIVE" > "$TEMP_DIR/details" || fail 'Could not inspect 
 node -e '
 const fs=require("node:fs"),n=fs.readFileSync(process.argv[1],"utf8").trim().split(/\r?\n/),d=fs.readFileSync(process.argv[2],"utf8").trim().split(/\r?\n/);
 if(n.length<30||n.length>100||d.length!==n.length)throw Error("Unexpected archive entry count");
-for(let i=0;i<n.length;i++){const p=n[i].replace(/\/$/,"");if(!p.startsWith("package/")||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||!["-","d"].includes(d[i][0]))throw Error("Unsafe path, link or special archive entry");}
+for(let i=0;i<n.length;i++){const p=n[i].replace(/\/$/,"");if((p!=="package"&&!p.startsWith("package/"))||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||!["-","d"].includes(d[i][0]))throw Error("Unsafe path, link or special archive entry");}
 for(const f of ["package/package.json","package/LICENSE","package/NOTICE","package/THIRD_PARTY_NOTICES.txt","package/scripts/vibesane.mjs","package/scripts/agentshield-mcp-stdio.mjs","package/dist/agentshield.mjs"])if(!n.includes(f))throw Error("Missing "+f);
 ' "$TEMP_DIR/names" "$TEMP_DIR/details" || fail 'Foxy archive safety checks failed.'
 
@@ -64,7 +64,7 @@ if(m.name!=="@vibesane/foxy"||m.version!==process.env.FOXY_VERSION||m.license!==
 
 FOXY_HOME="$HOME/.local/share/foxy"
 FOXY_BIN="$HOME/.local/bin"
-for path in "$FOXY_HOME" "$FOXY_HOME/releases" "$FOXY_BIN"; do
+for path in "$HOME/.local" "$HOME/.local/share" "$FOXY_HOME" "$FOXY_HOME/releases" "$FOXY_BIN"; do
   [[ ! -L "$path" ]] || fail "Refusing symlinked install path: $path"
 done
 mkdir -p "$FOXY_HOME/releases" "$FOXY_BIN"

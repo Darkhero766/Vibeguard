@@ -4,7 +4,7 @@ Status: implementation and release-operational guidance for the unpublished beta
 
 ## User install experience
 
-After owner-approved npm publication and website deployment, the supported bootstrap commands are:
+The first one-line channel is macOS/Linux via GitHub Releases. After the owner publishes the exact, reviewed beta archive and the website deployment includes the bootstrap script, users run:
 
 ### macOS / Linux
 
@@ -18,23 +18,15 @@ Choose one host explicitly:
 curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent codex
 ```
 
-### Windows PowerShell
+The bootstrap is pinned to Foxy `0.7.0-beta.6` and its matching GitHub prerelease tag. It requires Node.js 24.15.0 or newer, Git, curl and tar. It checks the GitHub release API for a published, non-draft prerelease, verifies the exact release asset name and GitHub SHA-256 digest, rejects unsafe archive paths and links, validates the package identity/runtime/license metadata, and installs a user-local copy under `~/.local/share/foxy` with a `~/.local/bin/foxy` command shim. It does not use npm, modify a global npm installation, run package lifecycle scripts, or execute repository code. The only project configuration changes occur later through `foxy install`, which previews the exact workspace MCP entries and requires interactive consent unless the user explicitly supplies `--yes`.
 
-```powershell
-$env:FOXY_INSTALL_AGENT='auto'; irm https://vibesane.app/install.ps1 | iex
-```
+The archive contains the Foxy-scoped Apache-2.0 `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`. That makes the package self-describing; it does not by itself establish that every contribution is legally owned or cleared for public distribution. Complete the ownership and attribution review below before publishing a public release.
 
-Set `FOXY_INSTALL_AGENT` to `claude`, `codex`, `cursor`, `gemini`, `roo` or `copilot` to target one host.
+### Windows
 
-Both bootstrap scripts:
-- require Node.js 24.15.0 or newer, npm and Git;
-- query `@vibesane/foxy@beta` from the explicit official npm registry (`https://registry.npmjs.org`);
-- stop without installing when that exact package/tag is not available;
-- install globally using npm with lifecycle scripts disabled;
-- invoke `foxy install`, which previews workspace configuration and requires consent unless the user explicitly supplies `--yes`;
-- do not send repository source, secrets or agent conversations to VibeSane Cloud.
+The Windows PowerShell bootstrap is deferred. Its current script still follows the npm-based path and is not part of this curl-first release. Do not enable a Windows one-line install button until that script has been converted and separately qualified.
 
-The fixed npm-global executable path gives MCP host configs a stable server location and avoids tying them to a transient `npx` cache. The scripts are present in the VibeSane frontend's public asset tree, but their public URLs are not considered live until the website build containing these files is deployed.
+The installer scripts are present in the VibeSane frontend's public asset tree, but the public URL is not live until an owner-approved website deployment includes the latest script. The GitHub Release asset is also not published yet, so this candidate bootstrap safely stops before installation today.
 
 ## Foxy lifecycle commands
 
@@ -42,7 +34,7 @@ The fixed npm-global executable path gives MCP host configs a stable server loca
 foxy install --agent auto     Detect hosts and preview exact project MCP edits
 foxy doctor                   Check local runtime and host configuration
 foxy status                   Report local scan/gate status
-foxy update                   Update a verified npm-global beta safely
+foxy update                   Future registry-channel update; not available for the curl preview yet
 foxy scan --changed           Scan supported changed files
 foxy verify --changed         Verify the changed-file remediation state
 foxy disconnect --agent all   Remove exact managed MCP entries from supported hosts
@@ -52,7 +44,7 @@ npm uninstall --global @vibesane/foxy
                               Separately remove the global CLI package
 ```
 
-`foxy uninstall` intentionally preserves Foxy local scan data, baselines, SQLite queue state, per-user backups and the global npm package. It refuses to remove customized MCP entries or a modified Codex skill. Manually copied Cursor hooks are not silently removed by this command.
+`foxy uninstall` intentionally preserves Foxy local scan data, baselines, SQLite queue state and per-user backups. It refuses to remove customized MCP entries or a modified Codex skill. Manually copied Cursor hooks are not silently removed by this command. The curl bootstrap does not yet provide an automatic CLI self-update or full user-local package removal command.
 
 ## Supported hosts
 

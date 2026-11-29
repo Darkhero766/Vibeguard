@@ -8,7 +8,6 @@ import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
 const FOXY_UNIX_INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';
-const FOXY_WINDOWS_INSTALL_COMMAND = (agent: InstallAgent) => "$env:FOXY_INSTALL_AGENT='" + agent + "'; irm https://vibesane.app/install.ps1 | iex";
 type InstallPlatform = 'unix' | 'windows';
 type InstallAgent = 'auto' | 'claude' | 'codex' | 'cursor' | 'gemini' | 'roo' | 'copilot';
 const installAgentOptions: Array<{ id: InstallAgent; label: string }> = [
@@ -20,7 +19,7 @@ const installAgentOptions: Array<{ id: InstallAgent; label: string }> = [
   { id: 'roo', label: 'Roo Code' },
   { id: 'copilot', label: 'GitHub Copilot' },
 ];
-// Enable only in a release build after npm publication and package provenance are verified.
+// Enable only after the pinned GitHub beta asset and website bootstrap are owner-approved and verified.
 const FOXY_BETA_INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
 
 const hosts = [
@@ -47,11 +46,12 @@ export default function FoxyPage() {
   const [selectedAgent, setSelectedAgent] = useState<InstallAgent>('auto');
   const [selectedPlatform, setSelectedPlatform] = useState<InstallPlatform>('unix');
   const installCommand = selectedPlatform === 'windows'
-    ? FOXY_WINDOWS_INSTALL_COMMAND(selectedAgent)
+    ? 'Windows PowerShell installer is coming later'
     : FOXY_UNIX_INSTALL_COMMAND + (selectedAgent === 'auto' ? '' : ' -s -- --agent ' + selectedAgent);
+  const canCopyInstallCommand = FOXY_BETA_INSTALL_ENABLED && selectedPlatform === 'unix';
 
   const copyInstallCommand = async () => {
-    if (!FOXY_BETA_INSTALL_ENABLED) return;
+    if (!canCopyInstallCommand) return;
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard access is unavailable.');
       await navigator.clipboard.writeText(installCommand);
@@ -171,7 +171,7 @@ export default function FoxyPage() {
                 className="vg-focus mt-2 w-full border border-white/15 bg-[#0b1112] px-3 py-3 text-sm text-[#f4f6f0]"
               >
                 <option value="unix">macOS / Linux (curl)</option>
-                <option value="windows">Windows PowerShell</option>
+                <option value="windows" disabled>Windows PowerShell (coming later)</option>
               </select>
               <label htmlFor="foxy-install-agent" className="mt-5 block font-mono text-[10px] uppercase tracking-[.13em] text-[#9eaaa1]">
                 Configure for
@@ -191,33 +191,33 @@ export default function FoxyPage() {
                 ))}
               </select>
               <p id="foxy-install-agent-help" className="mt-2 text-[11px] leading-5 text-[#9eaaa1]">
-                Auto-detect configures supported agents found in this project. Select one host to target it explicitly. The installer checks the official npm registry and stops safely while the beta remains unpublished.
+                Auto-detect configures supported agents found in this project. Select one host to target it explicitly. The macOS/Linux bootstrap downloads the pinned GitHub beta archive and verifies its SHA-256 before installing. Windows PowerShell installation will be added separately.
               </p>
               <pre className="mt-4 overflow-x-auto border border-white/10 bg-[#0b1112] p-4 font-mono text-[12px] leading-7 text-[#e8eee7] sm:text-[13px]"><code>{installCommand}</code></pre>
               <button
                 type="button"
                 onClick={copyInstallCommand}
-                disabled={!FOXY_BETA_INSTALL_ENABLED}
+                disabled={!canCopyInstallCommand}
                 className="vg-button vg-focus mt-4 inline-flex w-full items-center justify-center gap-2 border border-[#c7f36a] bg-[#c7f36a] px-5 py-3 text-sm font-bold text-[#0b1112] disabled:cursor-not-allowed disabled:border-white/15 disabled:bg-white/10 disabled:text-[#87958b]"
                 aria-describedby="foxy-install-status"
               >
-                {FOXY_BETA_INSTALL_ENABLED ? <><Copy size={15} aria-hidden="true" /> Copy install command</> : <><PackageCheck size={15} aria-hidden="true" /> Available after beta publication</>}
+                {FOXY_BETA_INSTALL_ENABLED ? <><Copy size={15} aria-hidden="true" /> Copy install command</> : <><PackageCheck size={15} aria-hidden="true" /> Available after GitHub beta release</>}
               </button>
               <p className="mt-2 break-all font-mono text-[10px] leading-5 text-[#9eaaa1]">
-                Windows PowerShell: $env:FOXY_INSTALL_AGENT='auto'; irm https://vibesane.app/install.ps1 | iex
+                Windows PowerShell one-line installation is coming later; this first installer targets macOS/Linux.
               </p>
               <div className="mt-3 flex flex-wrap gap-4 text-xs">
                 <a href="/install.sh" target="_blank" rel="noreferrer" className="text-[#c7f36a] underline underline-offset-4">Inspect POSIX installer</a>
-                <a href="/install.ps1" target="_blank" rel="noreferrer" className="text-[#c7f36a] underline underline-offset-4">Inspect PowerShell installer</a>
+                
               </div>
               <p id="foxy-install-status" role="status" aria-live="polite" className="mt-3 min-h-6 text-xs leading-6 text-[#aab5ad]">
                 {!FOXY_BETA_INSTALL_ENABLED
-                  ? 'The npm package is not published yet. The command is shown for transparency and cannot install until the release owner publishes the verified package.'
+                  ? 'The GitHub beta release asset is not published yet. The command is shown for transparency and stays disabled until the release and website deployment are approved.'
                   : copyState === 'copied'
                     ? 'Command copied. Paste it in the terminal opened at your project root.'
                     : copyState === 'error'
                       ? 'Clipboard access failed. Select and copy the command manually.'
-                      : 'Copy the command, open your project terminal, and run it there.'}
+                      : selectedPlatform === 'windows' ? 'Windows PowerShell install is being prepared separately.' : 'Copy the command, open your project terminal, and run it there.'}
               </p>
               <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:flex-wrap">
                 <a href="https://github.com/Darkhero766/Vibeguard/blob/feat/agentshield-cross-platform-autoconnect/docs/FOXY_UNIVERSAL_INSTALLER_PILOT.md" target="_blank" rel="noreferrer" className="vg-focus inline-flex items-center gap-2 text-sm font-semibold text-[#c7f36a] hover:underline">Local reviewer install guide <ArrowRight size={15} aria-hidden="true" /></a>
