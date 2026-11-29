@@ -231,7 +231,7 @@ if (process.platform !== 'win32') {
     });
     assert.equal(repeat.status, 0, 'An unchanged verified installation must be idempotent: ' + repeat.stderr);
     const cliLogBeforeTamper = await readFile(cliLog, 'utf8');
-    await writeFile(path.join(releaseHome, 'scripts', 'vibesane.mjs'), 'process.exit(93);\\n');
+    await writeFile(path.join(releaseHome, 'scripts', 'vibesane.mjs'), 'tampered same-version package file');
     const tampered = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
       cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
     });
