@@ -231,6 +231,32 @@ test('Foxy publication workflow is manual, version-bound, protected and OIDC-onl
   assert.ok(!workflow.split(String.fromCharCode(10)).some(line => /^  (?:push|release):$/.test(line)));
 });
 
+test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease pipeline', async () => {
+  const workflow = await read('.github/workflows/foxy-github-release.yml');
+  assert.ok(workflow.includes('workflow_dispatch:'));
+  assert.ok(workflow.includes('confirm_github_release:'));
+  assert.ok(workflow.includes('confirm_independent_security_review:'));
+  assert.ok(workflow.includes('confirm_real_host_acceptance:'));
+  assert.ok(workflow.includes('default: false'));
+  assert.ok(workflow.includes('refs/tags/foxy-v*'));
+  assert.ok(workflow.includes('merge-base --is-ancestor'));
+  assert.ok(workflow.includes('environment:') && workflow.includes('name: foxy-github-release'));
+  assert.ok(workflow.includes('permissions:\n      contents: write'));
+  assert.ok(workflow.includes('if: \u001b' + '${{ inputs.confirm_github_release == true'));
+  assert.ok(workflow.includes('gh release upload "$tag" "$FOXY_ARCHIVE"'));
+  assert.ok(workflow.includes('draft=true') && workflow.includes('prerelease=true'));
+  assert.ok(workflow.includes('draft=false'));
+  assert.ok(workflow.includes('a.digest==="sha256:"+process.env.FOXY_EXPECTED_SHA'));
+  assert.ok(workflow.includes('report.gitRevision !== sha'));
+  assert.ok(workflow.includes('report.packageFileDigests.length !== 33'));
+  assert.ok(workflow.includes('verifyPackageFileManifest'));
+  assert.ok(workflow.includes('result.published !== false'));
+  assert.ok(workflow.includes('owner-attested'));
+  assert.equal(workflow.split('ref: ${{ github.sha }}').length - 1, 3);
+  assert.ok(!workflow.includes('npm publish'));
+  assert.ok(!workflow.split(String.fromCharCode(10)).some(line => /^  (?:push|release):$/.test(line)));
+});
+
 test('all repository workflow actions are pinned to immutable 40-character commits', async () => {
   const directory = path.join(root, '.github', 'workflows');
   const files = (await readdir(directory)).filter(file => /\.ya?ml$/i.test(file)).sort();
