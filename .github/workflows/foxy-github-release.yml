@@ -319,6 +319,7 @@ jobs:
       name: foxy-github-release
     permissions:
       actions: read
+      administration: read
       contents: write
     steps:
       - name: Verify protected release environment and tag policy
@@ -361,7 +362,7 @@ jobs:
           const include=ruleset.conditions?.ref_name?.include;
           const exclude=ruleset.conditions?.ref_name?.exclude||[];
           const ruleTypes=(ruleset.rules||[]).map(rule=>rule.type);
-          const bypass=ruleset.bypass_actors||[];
+          const bypass=ruleset.bypass_actors;
           if(ruleset.name!=="Foxy immutable beta tags"
             ||ruleset.target!=="tag"
             ||!["active","enabled"].includes(ruleset.enforcement)
