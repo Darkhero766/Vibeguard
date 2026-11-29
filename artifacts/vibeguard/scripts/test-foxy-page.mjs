@@ -32,7 +32,7 @@ assert.ok(powershellInstaller.includes('$SemverPattern') && powershellInstaller.
 assert.doesNotMatch(powershellInstaller, /install[^\n]*\$PackageName@\$Channel/,
   'PowerShell bootstrap must install the resolved version, never a mutable dist-tag.');
 assert.ok(powershellInstaller.includes('Node.js 24.15.0 or newer') && !powershellInstaller.includes('--yes'));
-const powershellSemverSource = powershellInstaller.match(/\\$SemverPattern = '([^']+)'/)?.[1];
+const powershellSemverSource = powershellInstaller.match(/\$SemverPattern = '([^']+)'/)?.[1];
 assert.ok(powershellSemverSource, 'PowerShell bootstrap must contain a version validator.');
 const powershellSemver = new RegExp(powershellSemverSource);
 for (const version of ['0.7.0-beta.6', '1.2.3']) {
