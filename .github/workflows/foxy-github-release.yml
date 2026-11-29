@@ -351,8 +351,8 @@ jobs:
           rulesets_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets?per_page=100&includes_parents=true&targets=tag")"
           ruleset_id="$(FOXY_RULESETS_JSON="$rulesets_json" node -e '
           const rulesets=JSON.parse(process.env.FOXY_RULESETS_JSON);
-          const match=rulesets.find(item=>item.name==="Foxy immutable beta tags"&&item.enforcement==="active");
-          if(!match)throw new Error("An active tag ruleset named Foxy immutable beta tags is required.");
+          const match=rulesets.find(item=>item.name==="Foxy immutable beta tags");
+          if(!match)throw new Error("A tag ruleset named Foxy immutable beta tags is required.");
           process.stdout.write(String(match.id));
           ')"
           ruleset_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$ruleset_id?includes_parents=true")"
@@ -364,7 +364,7 @@ jobs:
           const bypass=ruleset.bypass_actors||[];
           if(ruleset.name!=="Foxy immutable beta tags"
             ||ruleset.target!=="tag"
-            ||ruleset.enforcement!=="active"
+            ||!["active","enabled"].includes(ruleset.enforcement)
             ||!Array.isArray(include)||include.length!==1||include[0]!=="refs/tags/foxy-v*"
             ||exclude.length!==0
             ||!ruleTypes.includes("deletion")
