@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: foxy-github-release-\${{ github.ref }}
+  group: foxy-github-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -37,7 +37,7 @@ jobs:
       - name: Checkout exact workflow event SHA
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -54,7 +54,7 @@ jobs:
             echo "Release tag must point to a commit already reachable from main." >&2
             exit 1
           fi
-          version="$(node -e "const fs=require('node:fs'); const source=fs.readFileSync('artifacts/api-server/scripts/agentshield-version.mjs','utf8'); const match=source.match(/AGENTSHIELD_VERSION\\s*=\\s*'([^']+)'/); if (!match) process.exit(1); process.stdout.write(match[1]);")"
+          version="$(node -e "const fs=require('node:fs'); const source=fs.readFileSync('artifacts/api-server/scripts/agentshield-version.mjs','utf8'); const match=source.match(/AGENTSHIELD_VERSION\s*=\s*'([^']+)'/); if (!match) process.exit(1); process.stdout.write(match[1]);")"
           expected_tag="foxy-v$version"
           if [ "$GITHUB_REF_NAME" != "$expected_tag" ]; then
             echo "Tag mismatch: expected $expected_tag, received $GITHUB_REF_NAME." >&2
@@ -63,13 +63,13 @@ jobs:
           echo "Validated $GITHUB_REF_NAME at exact source SHA $GITHUB_SHA."
 
   qualify:
-    name: Release qualification (\${{ matrix.os }})
+    name: Release qualification (${{ matrix.os }})
     needs: validate-ref
     strategy:
       fail-fast: false
       matrix:
         os: [windows-latest, macos-latest, ubuntu-latest]
-    runs-on: \${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 75
     permissions:
       contents: read
@@ -83,7 +83,7 @@ jobs:
       - name: Checkout exact release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
 
@@ -124,7 +124,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: foxy-github-release-\${{ matrix.os }}-\${{ github.sha }}
+          name: foxy-github-release-${{ matrix.os }}-${{ github.sha }}
           path: |
             artifacts/api-server/dist/agentshield-release-validation.json
             artifacts/vibeguard/dist/public/foxy/index.html
@@ -144,20 +144,20 @@ jobs:
       - name: Checkout exact release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: \${{ github.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
 
       - name: Download all exact-source qualification reports
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6 verified commit
         with:
-          pattern: foxy-github-release-*-\${{ github.sha }}
+          pattern: foxy-github-release-*-${{ github.sha }}
           path: artifacts/release-evidence
           merge-multiple: false
 
       - name: Require three passed platform reports with identical package manifests
         env:
-          FOXY_SHA: \${{ github.sha }}
+          FOXY_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -213,7 +213,7 @@ jobs:
               + regression.passed + '/' + regression.tests + ', ' + report.packageContentSha256);
           }
           const source = fs.readFileSync('artifacts/api-server/scripts/agentshield-version.mjs', 'utf8');
-          const match = source.match(/AGENTSHIELD_VERSION\\s*=\\s*'([^']+)'/);
+          const match = source.match(/AGENTSHIELD_VERSION\s*=\s*'([^']+)'/);
           if (!match || canonical.version !== match[1]) throw new Error('Package version does not match the release tag source.');
           console.log('All three exact-source reports passed and produced identical package manifests.');
           NODE
@@ -288,7 +288,7 @@ jobs:
             packageContentSha256: result.contentSha256,
             packagedFiles: result.fileCount,
             publishedByBuilder: result.published,
-          }, null, 2) + '\\n');
+          }, null, 2) + '\n');
           console.log(JSON.stringify({
             package: manifest.name, version: manifest.version, license: manifest.license,
             archiveSha256: result.sha256, packageContentSha256: result.contentSha256,
@@ -299,17 +299,17 @@ jobs:
       - name: Upload validated GitHub release archive
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: foxy-release-archive-\${{ github.sha }}
+          name: foxy-release-archive-${{ github.sha }}
           path: |
             artifacts/api-server/dist/vibesane-foxy-*.tgz
-            \${{ runner.temp }}/foxy-release-evidence.json
+            ${{ runner.temp }}/foxy-release-evidence.json
           if-no-files-found: error
           retention-days: 14
 
   publish-github-release:
     name: Publish verified GitHub prerelease asset
     needs: [validate-ref, qualify, build-release-archive]
-    if: \${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true }}
+    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -320,8 +320,8 @@ jobs:
       - name: Download verified archive
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6 verified commit
         with:
-          name: foxy-release-archive-\${{ github.sha }}
-          path: \${{ runner.temp }}/foxy-release
+          name: foxy-release-archive-${{ github.sha }}
+          path: ${{ runner.temp }}/foxy-release
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
@@ -332,8 +332,8 @@ jobs:
       - name: Verify archive and owner attestations before creating a draft release
         id: evidence
         env:
-          FOXY_SHA: \${{ github.sha }}
-          FOXY_TAG: \${{ github.ref_name }}
+          FOXY_SHA: ${{ github.sha }}
+          FOXY_TAG: ${{ github.ref_name }}
         shell: bash
         run: |
           set -euo pipefail
@@ -359,15 +359,15 @@ jobs:
             || !/^[a-f0-9]{64}$/.test(evidence.packageContentSha256 || '')) {
             throw new Error('Release evidence, archive digest, tag, or source SHA does not match.');
           }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'archive=' + archive + '\\nversion=' + evidence.version + '\\nsha256=' + digest + '\\n');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'archive=' + archive + '\nversion=' + evidence.version + '\nsha256=' + digest + '\n');
           NODE
 
       - name: Create draft prerelease and upload exact archive
         env:
-          GH_TOKEN: \${{ github.token }}
-          FOXY_ARCHIVE: \${{ steps.evidence.outputs.archive }}
-          FOXY_VERSION: \${{ steps.evidence.outputs.version }}
-          FOXY_SHA: \${{ github.sha }}
+          GH_TOKEN: ${{ github.token }}
+          FOXY_ARCHIVE: ${{ steps.evidence.outputs.archive }}
+          FOXY_VERSION: ${{ steps.evidence.outputs.version }}
+          FOXY_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -381,7 +381,7 @@ jobs:
           # VibeSane Foxy $FOXY_VERSION
 
           - Source commit: $FOXY_SHA
-          - Package archive SHA-256: \${{ steps.evidence.outputs.sha256 }}
+          - Package archive SHA-256: ${{ steps.evidence.outputs.sha256 }}
           - Automated qualification: exact-source Windows, macOS and Ubuntu/Linux matrix passed.
           - Distribution: GitHub prerelease asset. npm publication is a separate release decision.
 
@@ -392,10 +392,10 @@ jobs:
           This is an opt-in beta local static-analysis/MCP tool. Synthetic regression results do not establish real-world detection accuracy or security certification. The completion gate is cooperative, not tamper-proof. Only claim host/OS combinations covered by the attached owner-run acceptance evidence.
           Independent security review and real-host acceptance were owner-attested for this exact source SHA. The protected foxy-github-release environment approval is also required.
           EOF
-          release_id="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \\
-            -f tag_name="$tag" \\
-            -f name="Foxy $FOXY_VERSION" \\
-            -f body="$(cat "$notes_file")" \\
+          release_id="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
+            -f tag_name="$tag" \
+            -f name="Foxy $FOXY_VERSION" \
+            -f body="$(cat "$notes_file")" \
             -F draft=true -F prerelease=true --jq '.id')"
           if [[ ! "$release_id" =~ ^[0-9]+$ ]]; then
             echo "GitHub did not return a valid draft release ID." >&2
@@ -403,7 +403,7 @@ jobs:
           fi
           gh release upload "$tag" "$FOXY_ARCHIVE"
           draft_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")"
-          FOXY_RELEASE_JSON="$draft_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="\${{ steps.evidence.outputs.sha256 }}" node -e '
+          FOXY_RELEASE_JSON="$draft_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="${{ steps.evidence.outputs.sha256 }}" node -e '
           const r=JSON.parse(process.env.FOXY_RELEASE_JSON);
           const a=r.assets?.find(x=>x.name===process.env.FOXY_ARCHIVE);
           if(r.tag_name!==process.env.FOXY_TAG||r.draft!==true||r.prerelease!==true||!a||a.state!=="uploaded"
@@ -414,12 +414,12 @@ jobs:
           }'
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F draft=false >/dev/null
           published_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")"
-          FOXY_RELEASE_JSON="$published_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="\${{ steps.evidence.outputs.sha256 }}" node -e '
+          FOXY_RELEASE_JSON="$published_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="${{ steps.evidence.outputs.sha256 }}" node -e '
           const r=JSON.parse(process.env.FOXY_RELEASE_JSON);
           const a=r.assets?.find(x=>x.name===process.env.FOXY_ARCHIVE);
           if(r.tag_name!==process.env.FOXY_TAG||r.draft!==false||r.prerelease!==true||!a||a.state!=="uploaded"
             ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA) {
             throw Error("Published prerelease does not match the verified archive.");
           }
-          process.stdout.write(r.html_url+"\\n");
+          process.stdout.write(r.html_url+"\n");
           '
