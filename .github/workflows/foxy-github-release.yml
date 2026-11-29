@@ -337,7 +337,7 @@ jobs:
       - name: Verify protected release environment and tag policy
         env:
           GH_TOKEN: ${{ github.token }}
-          FOXY_CONFIRM_NO_BYPASS: ${{ inputs.confirm_tag_ruleset_no_bypass_actors }}
+          FOXY_CONFIRM_NO_BYPASS: ${{ inputs.confirm_tag_ruleset_no_bypass_actors && 'true' || 'false' }}
         shell: bash
         run: |
           set -euo pipefail
