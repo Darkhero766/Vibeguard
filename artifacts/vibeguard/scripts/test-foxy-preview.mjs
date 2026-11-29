@@ -12,7 +12,7 @@ assert.equal(html, route, 'Preview root and /foxy entrypoint must be byte-identi
 assert.ok(html.includes('Security context for your AI agent.') && html.includes('GitHub Copilot'));
 assert.ok(html.includes('Scanning does not modify application source files or execute project code'), 'Preview must state the source scanning boundary.');
 assert.ok(html.includes('After explicit consent, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata'), 'Preview must disclose consent-gated project configuration writes.');
-assert.ok(html.includes('Foxy maintains only its own local scan, baseline and queue state'), 'Preview must disclose Foxy-managed local state.');
+assert.ok(html.includes('Foxy also maintains its own local scan, baseline and queue state'), 'Preview must disclose Foxy-managed local state.');
 assert.ok(!/read-only MCP/i.test(html), 'Preview must not imply every MCP tool is side-effect free.');
 assert.ok(html.includes('479 / 479') && html.includes('Windows') && html.includes('Ubuntu / Linux'));
 assert.ok(html.includes('id="install"') && html.includes('Available after beta publication'));

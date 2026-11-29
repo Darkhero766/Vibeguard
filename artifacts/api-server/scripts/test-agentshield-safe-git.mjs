@@ -62,8 +62,8 @@ test('rejects executable config in submodule metadata and blocks status recursio
   await exec('git', ['-C', root, 'commit', '-qm', 'add synthetic submodule']);
 
   const moduleConfig = path.join(root, '.git', 'modules', 'deps', 'module', 'config');
-  const payload = 'node -e "require(\\'node:fs\\').writeFileSync('
-    + JSON.stringify(marker) + ', \\'executed\\')"';
+  const payload = 'node -e "require(\'node:fs\').writeFileSync('
+    + JSON.stringify(marker) + ', \'executed\')"';
   await exec('git', [
     'config', '--file', moduleConfig, 'filter.foxy-test.clean', payload,
   ]);
