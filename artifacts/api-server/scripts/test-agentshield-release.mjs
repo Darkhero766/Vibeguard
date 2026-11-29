@@ -263,6 +263,9 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('draft=false'));
   assert.ok(workflow.includes('a.digest==="sha256:"+process.env.FOXY_EXPECTED_SHA'));
   assert.ok(workflow.includes('report.gitRevision !== sha'));
+  assert.ok(workflow.includes('const installerVersion = installerSource.match'));
+  assert.ok(workflow.includes('public Foxy page version must match exactly'));
+  assert.ok(workflow.includes('const expectedArchiveName ='));
   assert.ok(workflow.includes('report.packageFileDigests.length !== 33'));
   assert.ok(workflow.includes('verifyPackageFileManifest'));
   assert.ok(workflow.includes('result.published !== false'));
