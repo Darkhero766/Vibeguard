@@ -31,6 +31,12 @@ html = html.replace(/<meta property=["']og:title["'] content=["'][^"']*["']\s*\/
   '<meta property="og:title" content="' + title + '" />');
 html = html.replace(/<meta property=["']og:description["'] content=["'][^"']*["']\s*\/?\s*>/i,
   '<meta property="og:description" content="' + description + '" />');
+html = html.replace(/<meta property=["']og:url["'] content=["'][^"']*["']\\s*\\/?\\s*>/i,
+  '<meta property="og:url" content="https://vibesane.app/foxy" />');
+html = html.replace(/<meta name=["']twitter:title["'] content=["'][^"']*["']\\s*\\/?\\s*>/i,
+  '<meta name="twitter:title" content="' + title + '" />');
+html = html.replace(/<meta name=["']twitter:description["'] content=["'][^"']*["']\\s*\\/?\\s*>/i,
+  '<meta name="twitter:description" content="' + description + '" />');
 
 await mkdir(targetDir, { recursive: true });
 await writeFile(targetPath, html, 'utf8');
