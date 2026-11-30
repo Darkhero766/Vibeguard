@@ -32,8 +32,12 @@ assert.ok(releasePublishJob.includes('--signer-workflow "$signer_workflow"')
   && releasePublishJob.includes('minimum_version="2.102.1"'),
   'Attestation verification must pin the signer workflow, exact source commit/ref and patched GitHub CLI floor.');
 assert.ok(releasePublishJob.includes('gh release upload "$tag" "$FOXY_ARCHIVE" "$FOXY_EVIDENCE"')
-  && releasePublishJob.includes('FOXY_EVIDENCE_SHA'),
-  'The release must publish and verify the source-matched evidence sidecar alongside the archive.');
+  && releasePublishJob.includes('FOXY_EVIDENCE_SHA')
+  && releasePublishJob.includes('Published prerelease does not match the verified archive and evidence sidecar.'),
+  'The release must publish and verify the source-matched evidence sidecar both before and after publication.');
+assert.ok(releasePublishJob.includes('Signed SLSA v1 build provenance')
+  && releasePublishJob.includes('foxy-release-evidence.json'),
+  'Published release notes must expose the provenance verification and evidence sidecar to consumers.');
 assert.ok(shellInstaller.startsWith('#!/usr/bin/env bash') && shellInstaller.includes('set -Eeuo pipefail'));
 assert.ok(shellInstaller.includes('https://api.github.com/repos/$REPO/releases/tags/$TAG'));
 assert.ok(shellInstaller.includes('https://github.com/$REPO/releases/download/$TAG'));
