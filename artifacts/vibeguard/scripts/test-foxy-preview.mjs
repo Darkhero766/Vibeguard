@@ -17,7 +17,7 @@ assert.ok(!/read-only MCP/i.test(html), 'Preview must not imply every MCP tool i
 assert.ok(html.includes('479 / 479') && html.includes('Windows') && html.includes('Ubuntu / Linux'));
 assert.ok(html.includes('id="install"') && html.includes('Available after GitHub beta release'));
 assert.ok(html.includes('curl -fsSL https://vibesane.app/install.sh | bash'));
-assert.ok(html.includes("Windows PowerShell (coming later)"));
+assert.ok(html.includes("Windows 10/11 (Git Bash)"));
 assert.ok(!html.includes("irm https://vibesane.app/install.ps1 | iex"), "The static preview must not advertise the deferred Windows installer.");
 assert.ok(html.includes('--agent codex') && html.includes('--agent copilot'), 'Static preview must document explicit host targeting.');
 assert.ok(html.includes('Beta.6 passed the three-platform automated matrix.'));
