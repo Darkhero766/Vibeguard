@@ -68,9 +68,12 @@ The GitHub installer also checks the release asset SHA-256 returned by the GitHu
 
 ## One-command local qualification
 
-From the repository root, with Node.js 24.15.0 or newer and pnpm 10.34.9 enabled, run:
+From the repository root, with Node.js 24.15.0 or newer, enable pnpm 10.34.9 and install the frozen workspace dependencies once:
 
 ```bash
+corepack enable
+corepack prepare pnpm@10.34.9 --activate
+pnpm install --frozen-lockfile
 pnpm --filter @workspace/api-server run qualify:foxy:all
 ```
 
