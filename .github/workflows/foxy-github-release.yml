@@ -28,6 +28,11 @@ on:
         required: true
         type: boolean
         default: false
+      confirm_operational_rollback:
+        description: "Owner confirms incident ownership, installer shutdown and superseding-release rollback procedures are documented."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -338,7 +343,7 @@ jobs:
   publish-github-release:
     name: Publish verified GitHub prerelease asset
     needs: [validate-ref, qualify, build-release-archive]
-    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_distribution_rights == true }}
+    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_distribution_rights == true && inputs.confirm_operational_rollback == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -503,6 +508,7 @@ jobs:
           - Signed SLSA v1 build provenance: verify the archive with `gh attestation verify` and the exact `.github/workflows/foxy-github-release.yml` signer.
           - Source-matched package evidence: attached as `foxy-release-evidence.json`.
           - Distribution rights and third-party notices were owner-confirmed for this exact package manifest.
+          - Incident ownership, installer shutdown and superseding-release rollback procedures were owner-confirmed.
           - Automated qualification: exact-source Windows, macOS and Ubuntu/Linux matrix passed.
           - Distribution: GitHub prerelease asset. npm publication is a separate release decision.
 
