@@ -32,7 +32,9 @@ The draft PR now includes `.github/workflows/foxy-github-release.yml`. This is a
 - The selected ref must be `foxy-v<package-version>`, and the exact tag commit must already be reachable from `main`. The workflow checks out the immutable event SHA in each job.
 - Windows, macOS and Ubuntu/Linux each run the complete source-matched qualification. The aggregate job rejects failed/skipped stages, mismatched SHAs, incorrect package evidence, or any difference in the 33-file canonical package manifest.
 - One archive is built from that exact tag. Its package manifest, license, archive filename, size and SHA-256 are checked before it is uploaded.
-- The publisher first creates a draft prerelease, uploads the archive, reads the release back, and verifies the asset name, size, URL, uploaded state and GitHub `digest` field against the locally computed archive SHA-256. It publishes the draft only after that comparison succeeds. The installer independently requires a non-draft prerelease and validates the digest before extraction. GitHub documents the release asset `digest` response field in its [REST API release-assets reference](https://docs.github.com/en/rest/releases/assets).
+- The archive receives a signed SLSA build-provenance attestation using the pinned `actions/attest@v4.2.2` action. The publish job verifies the signature, repository identity, exact signing workflow, source commit and tag ref before creating a release. The job requires GitHub CLI 2.102.1 or newer because earlier CLI builds had an overly broad exact-workflow identity check; the pinned release workflow fails closed on an older CLI.
+- A source-matched `foxy-release-evidence.json` sidecar is uploaded with the archive. It records the source SHA, package version, package content hash, archive SHA-256, file count and license. The workflow reads the draft release back and verifies both the archive and evidence sidecar are present before publishing.
+- The publisher first creates a draft prerelease, uploads the archive and evidence sidecar, reads the release back, and verifies the asset names, sizes, URLs, uploaded state and GitHub `digest` field against the locally computed SHA-256 values. It publishes the draft only after those comparisons succeed. The installer independently requires a non-draft prerelease and validates the archive digest before extraction. GitHub documents the release asset `digest` response field in its [REST API release-assets reference](https://docs.github.com/en/rest/releases/assets).
 - The publishing job requires all four dispatch attestations: publication approval, independent security review of the exact SHA, real-host acceptance for every host/OS combination being advertised, and confirmation that the tag ruleset has no bypass actors. These are owner attestations, not automated proof. The `foxy-github-release` environment must also be configured with required independent reviewers and self-review disabled.
 
 **Required owner setup before any release:** add a protected GitHub Environment named `foxy-github-release`; require at least one reviewer other than the initiator; restrict deployment refs to `foxy-v*`; and create a tag ruleset for `foxy-v*` that prevents updates and deletion after creation. Limit tag creation to release maintainers. Protect `main` with required reviews and checks. Preserve the written independent-review report and live-host acceptance matrix for the exact release SHA.
@@ -46,6 +48,20 @@ The publisher additionally requires a repository ruleset named **Foxy immutable 
 The workflow currently exists only on draft PR #70. It cannot be dispatched from the default branch until the PR dependency stack is reviewed and safely integrated. The current PR is not mergeable. Do not create the release tag, publish the asset, or enable the website install control while the workflow is only on the draft branch.
 
 The common Bash bootstrap supports macOS/Linux and Windows 10/11 through Git Bash. It does not run in native PowerShell or Command Prompt. The separate npm-based PowerShell script is not part of this release channel and must not be advertised. The npm Trusted Publishing workflow is independent and remains disabled.
+
+### Verifying a downloaded release independently
+
+Install GitHub CLI 2.102.1 or newer, download the `vibesane-foxy-0.7.0-beta.6.tgz` asset and the attached `foxy-release-evidence.json`, then verify the signed SLSA provenance. Replace the tag and source SHA with the exact values in the release evidence file:
+
+```bash
+gh attestation verify vibesane-foxy-0.7.0-beta.6.tgz \
+  --repo Darkhero766/Vibeguard \
+  --signer-workflow Darkhero766/Vibeguard/.github/workflows/foxy-github-release.yml \
+  --source-digest <SOURCE_COMMIT_SHA> \
+  --source-ref refs/tags/foxy-v0.7.0-beta.6
+```
+
+The GitHub installer also checks the release asset SHA-256 returned by the GitHub Releases API before extraction. The attestation command adds a separate cryptographic check that the archive was built by the expected GitHub Actions workflow from the stated source revision. Provenance establishes origin and build traceability; it does not prove the source is vulnerability-free or replace independent review.
 
 ## Foxy lifecycle commands
 
