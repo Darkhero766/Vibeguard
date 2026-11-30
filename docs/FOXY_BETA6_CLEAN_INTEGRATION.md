@@ -41,13 +41,47 @@ before MCP configuration or `.git/info/exclude` writes.
 
 ## Qualification status
 
-No exact-head qualification is claimed by this branch-creation change. Before
-merge, run the release-qualification suite on the final integration SHA and
-require matching Linux, macOS and Windows package/install results. Then obtain
-independent security review and actual-host MCP acceptance for every advertised
-client/OS combination.
+**Exact-source qualification passed on 2026-11-30.**
 
-The release workflow remains manual and gated by default-false owner
-attestations. Do not create a tag, publish an asset, enable the website install
-control, merge to `main`, or deploy production from this branch until those
-gates are satisfied.
+- Candidate SHA: `4eeac557b53dac59ccc14b56928335bb375ecf0b`
+- GitHub Actions run: [Foxy qualification #46374872465](https://github.com/Darkhero766/Vibeguard/actions/runs/46374872465)
+- Linux, macOS and Windows all passed on the same SHA.
+- Each OS passed the full 431/431 release regression suite, source-syntax checks,
+  workspace project-reference build, standalone scanner build, connector tests,
+  MCP STDIO integration smoke, curated/holdout/adversarial benchmarks and
+  offline package install/CLI/MCP smoke.
+- The 33-file package manifest produced the same SHA-256 on all three OSes:
+  `836e64bb8ae6c3a095182363c768d6dffc2420e0f2540925b917c77392c11914`.
+- The release validator reports
+  `candidate_for_independent_human_review`; this is not a publish approval or
+  a claim that the product is vulnerability-free.
+
+The corrected repository SUE workflow also passed on this candidate:
+[SUE Live Benchmark #46374872389](https://github.com/Darkhero766/Vibeguard/actions/runs/46374872389).
+Its five-site live core smoke reported 5 reachable and 5 passed. The policy
+benchmark report remains a manual-review artifact: its gold comparison is
+`pending_manual_review`, and one linked-page fetch failed. No policy precision,
+recall or legal-compliance claim is made from that output.
+
+## Remaining release gates
+
+1. Independent security review of the exact package and threat model.
+2. Real-host MCP install, discovery, read-only behavior and completion-gate
+   acceptance for every advertised client/OS combination.
+3. Owner-side verification of the final GitHub Release archive, 33-file
+   manifest, SHA-256, signed SLSA provenance and release-evidence sidecar.
+4. Configure and verify the protected GitHub Release Environment, external
+   reviewer requirement, immutable beta-tag ruleset and zero-bypass policy.
+5. Complete all six default-false owner confirmations: release authorization,
+   independent review, real-host acceptance, no tag-ruleset bypass actors,
+   distribution rights and operational rollback.
+6. Verify that the public `/install.sh` endpoint serves this exact reviewed
+   bootstrap and that its pinned GitHub Release asset is available.
+
+The first distribution path remains the curl-first Bash installer. macOS/Linux
+and Windows Git Bash are the intended paths; native PowerShell and npm
+publication are not part of this first release channel.
+
+Do not create a tag, publish an asset, enable the website install control, merge
+to `main` or deploy production until the remaining gates are independently
+evidenced. Production has not been modified by this integration work.
