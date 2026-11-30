@@ -58,7 +58,10 @@ gh attestation verify vibesane-foxy-0.7.0-beta.6.tgz \
   --repo Darkhero766/Vibeguard \
   --signer-workflow Darkhero766/Vibeguard/.github/workflows/foxy-github-release.yml \
   --source-digest <SOURCE_COMMIT_SHA> \
-  --source-ref refs/tags/foxy-v0.7.0-beta.6
+  --source-ref refs/tags/foxy-v0.7.0-beta.6 \
+  --cert-oidc-issuer https://token.actions.githubusercontent.com \
+  --deny-self-hosted-runners \
+  --predicate-type https://slsa.dev/provenance/v1
 ```
 
 The GitHub installer also checks the release asset SHA-256 returned by the GitHub Releases API before extraction. The attestation command adds a separate cryptographic check that the archive was built by the expected GitHub Actions workflow from the stated source revision. Provenance establishes origin and build traceability; it does not prove the source is vulnerability-free or replace independent review.
