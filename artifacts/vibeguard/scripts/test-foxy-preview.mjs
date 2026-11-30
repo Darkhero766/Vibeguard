@@ -16,6 +16,8 @@ assert.match(html, /name="twitter:title" content="Foxy by VibeSane/);
 assert.match(html, /<script[^>]+src=["']\/assets\//i);
 assert.doesNotMatch(html, /\/src\/main\.tsx/);
 assert.equal(metadata.product, 'Foxy');
+const expectedSourceRevision = process.env.FOXY_SOURCE_SHA || process.env.GITHUB_SHA || 'local-build';
+assert.equal(metadata.sourceRevision, expectedSourceRevision, 'The preview provenance must match the exact verified source revision.');
 assert.equal(metadata.application, 'VibeSane');
 assert.equal(metadata.installEnabled, process.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true');
 if (metadata.environment === 'staging') assert.equal(metadata.installEnabled, false);
