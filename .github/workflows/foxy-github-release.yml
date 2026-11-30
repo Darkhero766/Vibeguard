@@ -464,11 +464,11 @@ jobs:
             exit 1
           fi
           signer_workflow="$GITHUB_REPOSITORY/.github/workflows/foxy-github-release.yml"
-          gh attestation verify "$FOXY_ARCHIVE" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --signer-workflow "$signer_workflow" \\
-            --source-digest "$FOXY_SHA" \\
-            --source-ref "$FOXY_REF" \\
+          gh attestation verify "$FOXY_ARCHIVE" \
+            --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$signer_workflow" \
+            --source-digest "$FOXY_SHA" \
+            --source-ref "$FOXY_REF" \
             --cert-oidc-issuer "https://token.actions.githubusercontent.com"
 
       - name: Create draft prerelease and upload exact archive plus evidence
