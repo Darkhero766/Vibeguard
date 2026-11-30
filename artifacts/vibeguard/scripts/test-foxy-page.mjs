@@ -40,6 +40,11 @@ assert.ok(releasePublishJob.includes('gh release upload "$tag" "$FOXY_ARCHIVE" "
 assert.ok(releasePublishJob.includes('Signed SLSA v1 build provenance')
   && releasePublishJob.includes('foxy-release-evidence.json'),
   'Published release notes must expose the provenance verification and evidence sidecar to consumers.');
+assert.ok(releaseWorkflow.includes('confirm_distribution_rights:')
+  && releaseWorkflow.includes('default: false')
+  && releaseWorkflow.includes('inputs.confirm_distribution_rights == true')
+  && releasePublishJob.includes('Distribution rights and third-party notices were owner-confirmed'),
+  'Public release must require an explicit owner distribution-rights attestation and record it in release notes.');
 assert.ok(shellInstaller.startsWith('#!/usr/bin/env bash') && shellInstaller.includes('set -Eeuo pipefail'));
 assert.ok(shellInstaller.includes('https://api.github.com/repos/$REPO/releases/tags/$TAG'));
 assert.ok(shellInstaller.includes('https://github.com/$REPO/releases/download/$TAG'));
