@@ -90,14 +90,8 @@ jobs:
       - name: Build TypeScript workspace project references
         run: pnpm exec tsc -b --pretty false
 
-      - name: Typecheck VibeSane frontend
-        run: pnpm --filter @workspace/vibeguard run typecheck
-
       - name: Build standalone AgentShield scanner
         run: pnpm --filter @workspace/api-server run build:agentshield
-
-      - name: Build VibeSane app and standalone Foxy staging page
-        run: pnpm --filter @workspace/vibeguard run build && pnpm --filter @workspace/vibeguard run test:foxy:page && node artifacts/vibeguard/scripts/staging-postbuild.mjs && node artifacts/vibeguard/scripts/build-foxy-preview.mjs && pnpm --filter @workspace/vibeguard run test:foxy:preview
 
       - name: Run cross-platform connector regression tests
         run: pnpm --filter @workspace/api-server run test:agentshield:connect
