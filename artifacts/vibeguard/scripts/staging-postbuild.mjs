@@ -25,7 +25,7 @@ const metadata = {
   release: '0.7.0-beta.6',
   environment,
   installEnabled,
-  sourceRevision: process.env.GITHUB_SHA || 'local-build',
+  sourceRevision: process.env.FOXY_SOURCE_SHA || process.env.GITHUB_SHA || 'local-build',
   generatedAt: new Date().toISOString(),
 };
 await mkdir(siteDir, { recursive: true });
