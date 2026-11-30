@@ -232,7 +232,7 @@ test('Foxy publication workflow is manual, version-bound, protected and OIDC-onl
 });
 
 test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease pipeline', async () => {
-  const workflow = await read('.github/workflows/foxy-github-release.yml');
+  const workflow = (await read('.github/workflows/foxy-github-release.yml')).replace(/\r\n/g, '\n');
   const qualification = await read('.github/workflows/agentshield-cross-platform.yml');
   assert.equal(qualification.split('.github/workflows/foxy-github-release.yml').length - 1, 2,
     'Push and PR qualification filters must run when the owner-gated GitHub release workflow changes.');
