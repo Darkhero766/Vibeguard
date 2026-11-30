@@ -210,7 +210,7 @@ if (process.platform !== 'win32') {
     assert.equal(result.status, 0, 'Bash bootstrap must install without requiring a controlling terminal: ' + result.stderr);
     assert.match(result.stdout, /Foxy 0.7.0-beta.6 installed for this user/);
     assert.match(result.stdout, /No interactive terminal was detected/);
-    await assert.rejects(readFile(cliLog, 'utf8'), 'Non-interactive bootstrap must not start a consent prompt.');
+    await assert.rejects(readFile(cliLog, 'utf8'), { code: 'ENOENT' });
     const launcherDir = path.join(home, '.local', 'bin');
     for (const launcher of ['foxy', 'vibesane', 'vibesane-mcp', 'vibesane-cursor-stop']) {
       const launcherPath = path.join(launcherDir, launcher);
