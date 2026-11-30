@@ -163,7 +163,7 @@ try {
     }
 
     const nonInteractive = await runBootstrap('bootstrap-no-tty-home', archive);
-    assert.equal(nonInteractive.code, 0,
+    assert(nonInteractive.code === 0,
       'The installer must finish a verified non-interactive install without /dev/tty: ' + nonInteractive.stderr);
     assert(nonInteractive.stdout.includes('No interactive terminal was detected'),
       'A no-TTY bootstrap must install the CLI without starting project setup.');
