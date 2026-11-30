@@ -45,6 +45,10 @@ assert.ok(releaseWorkflow.includes('confirm_distribution_rights:')
   && releaseWorkflow.includes('inputs.confirm_distribution_rights == true')
   && releasePublishJob.includes('Distribution rights and third-party notices were owner-confirmed'),
   'Public release must require an explicit owner distribution-rights attestation and record it in release notes.');
+assert.ok(releaseWorkflow.includes('confirm_operational_rollback:')
+  && releaseWorkflow.includes('inputs.confirm_operational_rollback == true')
+  && releasePublishJob.includes('installer shutdown and superseding-release rollback procedures were owner-confirmed'),
+  'Public release must require an explicit owner incident and rollback-plan attestation.');
 assert.ok(shellInstaller.startsWith('#!/usr/bin/env bash') && shellInstaller.includes('set -Eeuo pipefail'));
 assert.ok(shellInstaller.includes('https://api.github.com/repos/$REPO/releases/tags/$TAG'));
 assert.ok(shellInstaller.includes('https://github.com/$REPO/releases/download/$TAG'));
