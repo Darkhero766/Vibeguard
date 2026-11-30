@@ -53,8 +53,14 @@ for (const version of ['0.7.0-beta.6', '1.2.3']) {
 assert.ok(!powershellSemver.test('0.7.0-beta.6; npm install attacker-package'),
   'PowerShell bootstrap must reject registry output that could alter the install command.');
 
-const shellSyntax = spawnSync('bash', ['-n', path.join(root, 'public', 'install.sh')], { encoding: 'utf8' });
-if (process.platform !== 'win32') {
+const shellSyntax = spawnSync('bash', ['-n', path.join(root, 'public', 'install.sh')], {
+  encoding: 'utf8', windowsHide: true,
+});
+if (process.platform === 'win32') {
+  const gitBash = spawnSync('where.exe', ['bash.exe'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(gitBash.status, 0, 'Windows qualification must provide Git Bash for the shared curl installer.');
+  assert.equal(shellSyntax.status, 0, `Windows Git Bash must parse the shared bootstrap: ${shellSyntax.stderr}`);
+} else {
   assert.equal(shellSyntax.status, 0, `POSIX bootstrap syntax must be valid: ${shellSyntax.stderr}`);
 }
 if (process.platform === 'win32') {
