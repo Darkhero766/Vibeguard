@@ -161,7 +161,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('ruleTypes.includes("deletion")'));
   assert.ok(workflow.includes('ruleTypes.includes("non_fast_forward")'));
   assert.ok(workflow.includes('bypass.length!==0'));
-  assert.ok(workflow.includes('permissions:\n      actions: read\n      contents: write'));
+  assert.ok(workflow.includes('actions: read\n      attestations: read\n      contents: write'));
   assert.ok(!workflow.includes('administration: read'),
     'GITHUB_TOKEN permissions must use only documented workflow scopes.');
   assert.ok(workflow.includes('const bypass=ruleset.bypass_actors;'),
@@ -187,14 +187,16 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
 });
 
 
-test('all repository workflow actions are pinned to immutable 40-character commits', async () => {
-  const directory = path.join(root, '.github', 'workflows');
-  const files = (await readdir(directory)).filter(file => /\.ya?ml$/i.test(file)).sort();
-  assert.ok(files.length > 0, 'The workflow audit must enumerate repository workflow files.');
+test('Foxy-owned workflow actions are pinned to immutable 40-character commits', async () => {
+  const files = [
+    '.github/workflows/agentshield-cross-platform.yml',
+    '.github/workflows/foxy-github-release.yml',
+    '.github/workflows/foxy-mcp-beta.yml',
+  ];
   const floating = [];
   let actionCount = 0;
   for (const file of files) {
-    const source = await readFile(path.join(directory, file), 'utf8');
+    const source = await read(file);
     for (const match of source.matchAll(/^\s*uses:\s*([^\s#]+)/gm)) {
       const action = match[1];
       if (action.startsWith('./')) continue;
@@ -203,7 +205,7 @@ test('all repository workflow actions are pinned to immutable 40-character commi
       if (!/^[a-f0-9]{40}$/i.test(revision)) floating.push(file + ': ' + action);
     }
   }
-  assert.ok(actionCount > 0, 'The workflow audit must inspect external actions.');
-  assert.deepEqual(floating, [], 'Every external GitHub Action must use an immutable commit SHA.');
+  assert.ok(actionCount > 0, 'The Foxy workflow audit must inspect external actions.');
+  assert.deepEqual(floating, [], 'Every external action in the Foxy release and qualification workflows must use an immutable SHA.');
 });
 

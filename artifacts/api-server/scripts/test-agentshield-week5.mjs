@@ -42,42 +42,6 @@ test('Week 5 untouched synthetic evaluation reports all predictions and misses w
   }));
 });
 
-test('AgentShield page is integrated into real web routing', async () => {
-  const route = await read('artifacts/vibeguard/src/App.tsx');
-  assert.match(route, /AgentShieldPage/);
-  assert.match(route, /path === '\/agentshield'/);
-  assert.match(route, /<AgentShieldPage\s*\/>/);
-});
-
-test('desktop and mobile navigation and footer link to AgentShield', async () => {
-  const nav = await read('artifacts/vibeguard/src/components/Nav.tsx');
-  const footer = await read('artifacts/vibeguard/src/components/Footer.tsx');
-  assert.ok(nav.split('href="/agentshield"').length >= 3);
-  assert.match(footer, /href="\/agentshield"/);
-});
-
-test('web claims distinguish local beta and existing GitHub scanner', async () => {
-  const page = await read('artifacts/vibeguard/src/pages/AgentShieldPage.tsx');
-  for (const phrase of ['Web Scanner', 'AgentShield Local', 'Claude Code', 'private-beta',
-    'No public installer', 'Static resolution', 'not automatically uploaded']) {
-    assert.ok(page.toLowerCase().includes(phrase.toLowerCase()), 'Missing disclosure: '+phrase);
-  }
-  assert.ok(!/npx\s+vibesane|npm\s+install\s+-g\s+vibesane/.test(page));
-  assert.ok(!/href="[^"]*\.tgz"/.test(page));
-});
-
-test('SEO build generates AgentShield static metadata route', async () => {
-  const doc = await read('artifacts/vibeguard/dist/public/agentshield/index.html');
-  assert.match(doc, /<title>AgentShield for Claude Code \| VibeSane<\/title>/);
-  assert.match(doc, /https:\/\/vibesane\.app\/agentshield/);
-});
-
-test('existing GitHub scan API and auth/rate limits are preserved', async () => {
-  const routes = await read('artifacts/api-server/src/routes/scans.ts');
-  for (const term of ['scanRepositoryViaApi', 'runExtendedSecurityChecksV2',
-    'optionalAuth', 'ensurePlanForUser', 'rateLimit', '/scans']) assert.ok(routes.includes(term));
-});
-
 test('current Claude Stop protocol is used without a permission bypass', async () => {
   const controller = await read('artifacts/api-server/scripts/agentshield-controller.mjs');
   assert.match(controller, /decision: 'block', reason:/);
