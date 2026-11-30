@@ -12,6 +12,7 @@ const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(scriptsDir, '..');
 const FILES = [
   'scripts/check-agentshield-source-syntax.mjs',
+  'scripts/verify-foxy-source.mjs',
   'scripts/build-agentshield.mjs',
   'scripts/test-agentshield-week2.mjs',
   'scripts/test-agentshield-week3.mjs',
