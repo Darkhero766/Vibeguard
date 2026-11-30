@@ -4,9 +4,7 @@ Status: implementation and release-operational guidance for the unpublished beta
 
 ## User install experience
 
-The first one-line channel is macOS/Linux via GitHub Releases. After the owner publishes the exact, reviewed beta archive and the website deployment includes the bootstrap script, users run:
-
-### macOS / Linux
+One Bash bootstrap is used for macOS, Linux and Windows 10/11 through Git Bash. After the owner publishes the exact, reviewed GitHub prerelease archive and the website deployment includes the bootstrap script, users run this same command from the project root:
 
 ```bash
 curl -fsSL https://vibesane.app/install.sh | bash
@@ -18,15 +16,13 @@ Choose one host explicitly:
 curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent codex
 ```
 
-The bootstrap is pinned to Foxy `0.7.0-beta.6` and its matching GitHub prerelease tag. It requires Node.js 24.15.0 or newer, Git, curl and tar. It checks the GitHub release API for a published, non-draft prerelease, verifies the exact release asset name and GitHub SHA-256 digest, rejects unsafe archive paths and links, validates the package identity/runtime/license metadata, and installs a user-local copy under `~/.local/share/foxy` with `~/.local/bin` launchers for `foxy`, `vibesane`, `vibesane-mcp` and `vibesane-cursor-stop`. It does not use npm, modify a global npm installation, run package lifecycle scripts, or execute repository code. The only project configuration changes occur later through `foxy install`, which previews the exact workspace MCP entries and requires interactive consent unless the user explicitly supplies `--yes`.
+On Windows, install Git for Windows, open Git Bash (not native PowerShell or Command Prompt), navigate to the project root, and run the same command. Git Bash supplies the Bash runtime used by the installer; Node.js, Git, curl and tar must be available there. Native PowerShell is not a supported shell for this `curl | bash` command.
+
+The bootstrap is pinned to Foxy `0.7.0-beta.6` and its matching GitHub prerelease tag. It requires Node.js 24.15.0 or newer, Git, curl and tar. It checks the GitHub release API for a published, non-draft prerelease, verifies the exact release asset name and GitHub SHA-256 digest, rejects unsafe archive paths and links, validates the package identity/runtime/license metadata, and installs a user-local copy under `~/.local/share/foxy` with `~/.local/bin` launchers for `foxy`, `vibesane`, `vibesane-mcp` and `vibesane-cursor-stop`. It does not use npm, modify a global npm installation, run package lifecycle scripts, or execute repository code. The only project configuration changes occur later through `foxy install`, which previews the exact workspace MCP entries and requires interactive consent unless the user explicitly supplies `--yes`. In a non-interactive bootstrap, the verified CLI is installed but the consent prompt is not started; the user runs `foxy install` from an interactive project terminal.
 
 The archive contains the Foxy-scoped Apache-2.0 `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`. That makes the package self-describing; it does not by itself establish that every contribution is legally owned or cleared for public distribution. Complete the ownership and attribution review below before publishing a public release.
 
-### Windows
-
-The Windows PowerShell bootstrap is deferred. Its current script still follows the npm-based path and is not part of this curl-first release. Do not enable a Windows one-line install button until that script has been converted and separately qualified.
-
-The installer scripts are present in the VibeSane frontend's public asset tree, but the public URL is not live until an owner-approved website deployment includes the latest script. The GitHub Release asset is also not published yet, so this candidate bootstrap safely stops before installation today.
+The public URL is not live until an owner-approved website deployment includes the latest script. The GitHub Release asset is also not published yet, so this candidate bootstrap safely stops before installation today.
 
 ### GitHub prerelease publishing for the curl-first channel
 
