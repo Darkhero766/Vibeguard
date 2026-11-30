@@ -843,6 +843,13 @@ test('a second MCP process can cancel a job owned by another process', async (t)
   let canceler = null;
   let workerOut = '';
   let workerErr = '';
+  // Register before awaiting the canceler. A fast worker can exit while the
+  // cancel client is shutting down; EventEmitter does not replay an earlier
+  // 'exit' event to a listener attached afterward.
+  const workerExitEvent = new Promise((resolve, reject) => {
+    worker.once('exit', (code, signal) => resolve({ code, signal }));
+    worker.once('error', reject);
+  });
   worker.stdout.on('data', (chunk) => { workerOut += chunk.toString(); });
   worker.stderr.on('data', (chunk) => { workerErr += chunk.toString(); });
   t.after(() => {
@@ -874,11 +881,17 @@ test('a second MCP process can cancel a job owned by another process', async (t)
     assert.match(cancelOut, /REQUEST running/);
 
     const workerExit = await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('Worker did not observe cross-process cancellation: ' + workerErr + workerOut)), 10_000);
-      worker.once('exit', (code) => { clearTimeout(timer); resolve(code); });
-      worker.once('error', reject);
+      const timer = setTimeout(() => reject(new Error('Worker did not finish cross-process cancellation: ' + workerErr + workerOut)), 10_000);
+      workerExitEvent.then((result) => {
+        clearTimeout(timer);
+        resolve(result);
+      }, (error) => {
+        clearTimeout(timer);
+        reject(error);
+      });
     });
-    assert.equal(workerExit, 0, workerErr);
+    assert.equal(workerExit.code, 0, workerErr);
+    assert.equal(workerExit.signal, null, workerErr);
     assert.match(workerOut, /FINAL cancelled/);
   } finally {
     await Promise.all([stopChild(worker), stopChild(canceler)]);
