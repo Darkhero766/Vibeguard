@@ -137,6 +137,8 @@ try {
     await writeFile(curlShim, curlShimSource);
     await chmod(curlShim, 0o755);
 
+    const installerTmpDir = path.join(temp, 'installer-tmp');
+    await mkdir(installerTmpDir, { recursive: true });
     async function runBootstrap(name, inputArchive) {
       const home = path.join(temp, name);
       await mkdir(home, { recursive: true });
@@ -146,6 +148,7 @@ try {
           env: {
             ...process.env,
             HOME: home,
+            TMPDIR: installerTmpDir,
             PATH: shimDir + path.delimiter + process.env.PATH,
             FOXY_TEST_ARCHIVE: inputArchive,
           },

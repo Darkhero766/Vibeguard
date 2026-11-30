@@ -35,7 +35,14 @@ if(r.tag_name!==process.env.FOXY_TAG||r.draft!==false||r.prerelease!==true||!a||
 process.stdout.write(a.digest);
 ')" || fail 'GitHub release metadata failed verification.'
 
-TEMP_DIR="$(mktemp -d /tmp/foxy-install.XXXXXXXX)" || fail 'Could not create a temporary directory.'
+TEMP_PARENT="${TMPDIR:-/tmp}"
+if [[ "${TEMP_PARENT:0:1}" != "/" || ! -d "$TEMP_PARENT" || ! -w "$TEMP_PARENT" || -L "$TEMP_PARENT" ]]; then
+  TEMP_PARENT="$HOME/.cache"
+  [[ ! -L "$TEMP_PARENT" ]] || fail 'Refusing a symlinked fallback temporary directory.'
+  mkdir -p "$TEMP_PARENT" || fail 'Could not create a private fallback temporary directory.'
+  chmod 700 "$TEMP_PARENT"
+fi
+TEMP_DIR="$(mktemp -d "$TEMP_PARENT/foxy-install.XXXXXXXX")" || fail 'Could not create a temporary directory.'
 chmod 700 "$TEMP_DIR"
 trap 'rm -rf "$TEMP_DIR"' EXIT
 curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 \
