@@ -23,6 +23,11 @@ on:
         required: true
         type: boolean
         default: false
+      confirm_distribution_rights:
+        description: "Owner confirms copyright/assignment rights and third-party licensing are cleared for this exact package manifest."
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -333,7 +338,7 @@ jobs:
   publish-github-release:
     name: Publish verified GitHub prerelease asset
     needs: [validate-ref, qualify, build-release-archive]
-    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true }}
+    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_distribution_rights == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -497,6 +502,7 @@ jobs:
           - Package archive SHA-256: ${{ steps.evidence.outputs.sha256 }}
           - Signed SLSA v1 build provenance: verify the archive with `gh attestation verify` and the exact `.github/workflows/foxy-github-release.yml` signer.
           - Source-matched package evidence: attached as `foxy-release-evidence.json`.
+          - Distribution rights and third-party notices were owner-confirmed for this exact package manifest.
           - Automated qualification: exact-source Windows, macOS and Ubuntu/Linux matrix passed.
           - Distribution: GitHub prerelease asset. npm publication is a separate release decision.
 
