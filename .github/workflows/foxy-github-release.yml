@@ -504,7 +504,7 @@ jobs:
           macOS/Linux: curl -fsSL https://vibesane.app/install.sh | bash
 
           ## Trust and scope
-          This is an opt-in beta local static-analysis/MCP tool. Synthetic regression results do not establish real-world detection accuracy or security certification. The completion gate is cooperative, not tamper-proof. Only claim host/OS combinations covered by the attached owner-run acceptance evidence.
+          This is an opt-in beta local static-analysis/MCP tool. Synthetic regression results do not establish real-world detection accuracy or security certification. The completion gate is cooperative, not tamper-proof. Do not advertise specific AI-host/OS combinations without separately recorded owner-run acceptance for those combinations.
           Independent security review and real-host acceptance were owner-attested for this exact source SHA. The protected foxy-github-release environment approval is also required.
           EOF
           release_id="$(gh api --method POST "repos/$GITHUB_REPOSITORY/releases" \
