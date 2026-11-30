@@ -207,9 +207,10 @@ if (process.platform !== 'win32') {
     const result = spawnSync('/bin/bash', [path.join(root, 'public', 'install.sh'), '--dry-run'], {
       cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
     });
-    assert.equal(result.status, 0, 'POSIX bootstrap success path must install and invoke Foxy: ' + result.stderr);
+    assert.equal(result.status, 0, 'Bash bootstrap must install without requiring a controlling terminal: ' + result.stderr);
     assert.match(result.stdout, /Foxy 0.7.0-beta.6 installed for this user/);
-    assert.deepEqual(JSON.parse(await readFile(cliLog, 'utf8')), ['install', '--dry-run']);
+    assert.match(result.stdout, /No interactive terminal was detected/);
+    await assert.rejects(readFile(cliLog, 'utf8'), 'Non-interactive bootstrap must not start a consent prompt.');
     const launcherDir = path.join(home, '.local', 'bin');
     for (const launcher of ['foxy', 'vibesane', 'vibesane-mcp', 'vibesane-cursor-stop']) {
       const launcherPath = path.join(launcherDir, launcher);
@@ -223,6 +224,11 @@ if (process.platform !== 'win32') {
     const releaseHome = path.join(home, '.local', 'share', 'foxy', 'releases', '0.7.0-beta.6');
     assert.ok((await stat(path.join(releaseHome, 'LICENSE'))).isFile());
     assert.ok((await stat(path.join(releaseHome, 'THIRD_PARTY_NOTICES.txt'))).isFile());
+    const installedCli = spawnSync(path.join(launcherDir, 'foxy'), ['install', '--dry-run'], {
+      cwd: successFixture, env, encoding: 'utf8', timeout: 30_000,
+    });
+    assert.equal(installedCli.status, 0, 'The installed CLI must remain callable after non-interactive bootstrap: ' + installedCli.stderr);
+    assert.deepEqual(JSON.parse(await readFile(cliLog, 'utf8')), ['install', '--dry-run']);
     const curlCalls = await readFile(curlLog, 'utf8');
     assert.equal(curlCalls.trim().split(/\r?\n/).length, 2, 'Bootstrap must make one metadata call and one pinned archive download.');
     assert.doesNotMatch(curlCalls, /npm/i, 'Successful POSIX bootstrap must not invoke npm.');
@@ -287,9 +293,9 @@ assert.ok(themeSource.includes('54 CHECKS. ONE SECURITY PERIMETER.') && themeSou
 assert.ok(foxyPageSource.includes("VITE_FOXY_BETA_INSTALL_ENABLED === 'true'"), 'Live beta install must require explicit publication approval flag.');
 assert.ok(foxyPageSource.includes('disabled={!canCopyInstallCommand}'), 'Install command copy control must be disabled while the package is unpublished.');
 assert.ok(foxyPageSource.includes('if (!canCopyInstallCommand) return;'), 'Clipboard action must fail closed while the beta installation flag is disabled.');
-assert.ok(foxyPageSource.includes("const FOXY_UNIX_INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';"));
-assert.ok(foxyPageSource.includes('Windows PowerShell (coming later)'));
-assert.ok(foxyPageSource.includes("FOXY_BETA_INSTALL_ENABLED && selectedPlatform === 'unix'"));
+assert.ok(foxyPageSource.includes("const FOXY_INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';"));
+assert.ok(foxyPageSource.includes('Windows 10/11 (Git Bash)'));
+assert.ok(foxyPageSource.includes('const canCopyInstallCommand = FOXY_BETA_INSTALL_ENABLED;'));
 assert.ok(foxyPageSource.includes("useState<InstallPlatform>('unix')"));
 assert.ok(foxyPageSource.includes('selectedPlatform === \'windows\''));
 assert.ok(foxyPageSource.includes('foxy-install-platform'));
@@ -308,7 +314,7 @@ for (const token of [
   '<title>Foxy — Local-First MCP Security for AI Coding Agents | VibeSane</title>',
   'Security context for your AI agent.', 'Not extra authority.',
   'Claude Code', 'Codex CLI', 'Cursor', 'Gemini CLI', 'Roo Code', 'GitHub Copilot',
-  'foxy install --agent auto', 'foxy doctor', 'curl -fsSL https://vibesane.app/install.sh | bash', 'Windows PowerShell (coming later)',
+  'foxy install --agent auto', 'foxy doctor', 'curl -fsSL https://vibesane.app/install.sh | bash', 'Windows 10/11 (Git Bash)',
   'Scanning does not modify application source files or execute project code', 'After explicit consent, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata', 'Foxy also maintains its own local scan, baseline and queue state',
   'No shell, patch, commit, or deploy tools are exposed', 'canonical Git root',
   '479 / 479', 'Regression suite', 'Windows + macOS + Ubuntu/Linux', '10 tools', '33 files',
@@ -332,7 +338,7 @@ assert.ok(html.includes('Beta.6 passed the three-platform automated matrix.'), '
 assert.ok(!html.includes('beta.5 exact-source CI pending'), 'Stale beta.5 qualification copy must not remain on the public page.');
 assert.ok(!html.includes('The current beta.5 candidate adds'), 'Stale beta.5 release copy must not remain on the public page.');
 assert.ok(html.includes('curl -fsSL https://vibesane.app/install.sh | bash'), 'The future POSIX one-command bootstrap must be shown.');
-assert.ok(html.includes('Windows PowerShell (coming later)'), 'Windows one-line bootstrap must be clearly deferred.');
+assert.ok(html.includes('Windows 10/11 (Git Bash)'), 'Static preview must document the shared Bash bootstrap for Windows.');
 assert.ok(html.includes('Available after GitHub beta release'), 'The install action must remain gated until the GitHub beta asset is approved.');
 assert.ok(html.includes('#0b1112') && html.includes('#c7f36a'), 'Static page must match the graphite/lime visual system.');
 assert.ok(!html.includes('Node.js 20+'), 'Static page must not advertise the obsolete runtime floor.');
