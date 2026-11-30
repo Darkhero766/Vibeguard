@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Accurate public capability registry. Reading a file is not equivalent to
 // performing a language-aware security assessment. No network or source input.
+import { AGENTSHIELD_VERSION } from './agentshield-version.mjs';
 export const CAPABILITIES = Object.freeze({
   schemaVersion:1,
+  packageVersion:AGENTSHIELD_VERSION,
   product:'VibeSane AgentShield',
   securityGuarantee:false,
   staticScanner:{
@@ -37,7 +39,7 @@ export const CAPABILITIES = Object.freeze({
     languages:['JavaScript','TypeScript','JSX','TSX'],
     analyses:['intra-file constructed SQL string detection','selected request-input-to-SQL-sink taint','one-hop named relative imports among selected changed files','Next.js mutation route checked-auth heuristics','SQL RLS disablement and unrestricted mutation policy heuristics'],
     excludes:['arbitrary cross-file or interprocedural flow','complete sanitizer modeling','full authorization verification','proof of exploitability'],
-    shippingNote:'Bundled in unpublished 0.7.0-beta.3 candidate; opt-in only, not in default Claude Code Stop gate.',
+    shippingNote:`Bundled in unpublished ${AGENTSHIELD_VERSION} candidate; opt-in only, not in default Claude Code Stop gate.`,
   },
   ai:{
     status:'opt_in_local_advisory_only',

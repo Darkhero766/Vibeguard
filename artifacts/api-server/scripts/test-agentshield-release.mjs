@@ -62,6 +62,9 @@ test('capability registry distinguishes supported heuristics and unimplemented l
   assert.ok(!CAPABILITIES.staticScanner.codeLanguages.some(x=>x.name==='Go'));
   assert.equal(CAPABILITIES.securityGuarantee,false);
   assert.equal(CAPABILITIES.experimentalAst.status,'opt_in_beta_package_supported');
+  assert.equal(CAPABILITIES.packageVersion, AGENTSHIELD_VERSION);
+  assert.ok(CAPABILITIES.experimentalAst.shippingNote.includes(AGENTSHIELD_VERSION));
+  assert.ok(!CAPABILITIES.experimentalAst.shippingNote.includes('0.7.0-beta.3'));
   assert.equal(CAPABILITIES.ai.status,'opt_in_local_advisory_only');
 });
 

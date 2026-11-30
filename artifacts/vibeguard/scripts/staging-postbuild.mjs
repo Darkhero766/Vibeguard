@@ -2,6 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { AGENTSHIELD_VERSION } from '../../api-server/scripts/agentshield-version.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteDir = resolve(here, '../dist/public');
@@ -9,6 +10,22 @@ const indexPath = resolve(siteDir, 'index.html');
 const metadataPath = resolve(siteDir, 'foxy-build-meta.json');
 
 const html = await readFile(indexPath, 'utf8');
+
+const sourceInstallerPath = resolve(here, '../public/install.sh');
+const builtInstallerPath = resolve(siteDir, 'install.sh');
+const [sourceInstaller, builtInstaller] = await Promise.all([
+  readFile(sourceInstallerPath, 'utf8'),
+  readFile(builtInstallerPath, 'utf8'),
+]);
+if (builtInstaller !== sourceInstaller) {
+  throw new Error('Vite output must serve the exact reviewed public/install.sh at /install.sh.');
+}
+if (!builtInstaller.startsWith('#!/usr/bin/env bash\\n')
+  || !builtInstaller.includes("readonly VERSION='" + AGENTSHIELD_VERSION + "'")
+  || !/readonly EXPECTED_PACKAGE_CONTENT_SHA256='[a-f0-9]{64}'/.test(builtInstaller)
+  || /<html[\\s>]/i.test(builtInstaller)) {
+  throw new Error('The built /install.sh must be the version-pinned Bash bootstrap, not an HTML fallback or unpinned script.');
+}
 if (!/<script[^>]+src=["']\/assets\//i.test(html)) {
   throw new Error('Vite output is missing the root-served application bundle.');
 }

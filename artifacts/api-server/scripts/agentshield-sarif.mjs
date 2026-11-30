@@ -1,5 +1,6 @@
 // SARIF 2.1.0 serialization for AgentShield findings.
 // Only normalized finding metadata is emitted; source snippets and secret values are never included.
+import { AGENTSHIELD_VERSION } from './agentshield-version.mjs';
 const LEVEL = Object.freeze({
   Critical: 'error',
   High: 'error',
@@ -99,7 +100,7 @@ export function toSarif(report = {}) {
       tool: {
         driver: {
           name: 'VibeSane AgentShield',
-          semanticVersion: '0.7.0-beta.3',
+          semanticVersion: AGENTSHIELD_VERSION,
           informationUri: 'https://vibesane.app',
           rules: [...rules.values()],
         },

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toSarif } from './agentshield-sarif.mjs';
+import { AGENTSHIELD_VERSION } from './agentshield-version.mjs';
 
 test('serializes normalized findings to SARIF 2.1.0 without source snippets', () => {
   const result = toSarif({
@@ -21,6 +22,7 @@ test('serializes normalized findings to SARIF 2.1.0 without source snippets', ()
   });
   assert.equal(result.version, '2.1.0');
   assert.equal(result.runs[0].tool.driver.name, 'VibeSane AgentShield');
+  assert.equal(result.runs[0].tool.driver.semanticVersion, AGENTSHIELD_VERSION);
   assert.equal(result.runs[0].results.length, 1);
   assert.equal(result.runs[0].results[0].level, 'error');
   assert.equal(result.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri, 'src/export.py');
