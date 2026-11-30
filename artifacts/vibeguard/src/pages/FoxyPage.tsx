@@ -126,7 +126,7 @@ export default function FoxyPage() {
                   <p className="mt-2 text-lg font-bold tracking-tight text-[#c7f36a]">One Git root</p>
                 </div>
               </div>
-              <p className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-6 text-[#aab5ad]">The npm package remains unpublished. The website cannot write to your computer or approve an AI host. After explicit local approval, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata; scanning itself does not modify application source files.</p>
+              <p className="mt-6 border-t border-white/10 pt-4 text-[11px] leading-6 text-[#aab5ad]">The GitHub beta release is {FOXY_BETA_INSTALL_ENABLED ? "available" : "not published yet"}. The website cannot write to your computer or approve an AI host. After explicit local approval, setup may write Foxy-managed project MCP configuration and .git/info/exclude metadata; scanning itself does not modify application source files.</p>
             </aside>
           </div>
         </section>
@@ -319,7 +319,7 @@ export default function FoxyPage() {
             </article>
           </div>
           <div className="mt-8 border-l-2 border-[#c7f36a] bg-[#111b18] px-5 py-4">
-            <p className="text-xs leading-6 text-[#aab5ad]">Release status: private beta / reviewer preview. The npm package is not published. The regression and benchmark suites use controlled fixtures; they are not a security certification or a claim of real-world detection accuracy. Do not use Foxy as the sole security control for production code.</p>
+            <p className="text-xs leading-6 text-[#aab5ad]">Release status: {FOXY_BETA_INSTALL_ENABLED ? "GitHub beta release available" : "private beta / reviewer preview; GitHub beta release not published"}. The regression and benchmark suites use controlled fixtures; they are not a security certification or a claim of real-world detection accuracy. Do not use Foxy as the sole security control for production code.</p>
           </div>
         </section>
 
