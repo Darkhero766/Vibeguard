@@ -14,6 +14,7 @@ const [page, app, nav, footer, installer, versionSource] = await Promise.all([
   readFile(resolve(src, 'components/Footer.tsx'), 'utf8'),
   readFile(resolve(here, '../public/install.sh'), 'utf8'),
   readFile(resolve(apiScripts, 'agentshield-version.mjs'), 'utf8'),
+  readFile(resolve(here, '../public/sitemap.xml'), 'utf8'),
 ]);
 
 const version = versionSource.match(/AGENTSHIELD_VERSION\s*=\s*'([^']+)'/)?.[1];
@@ -28,6 +29,7 @@ assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.inc
 assert.ok(app.includes("path === '/foxy'") && app.includes('FoxyPage'), 'The application router must expose /foxy.');
 assert.ok(nav.includes("href=\"/foxy\""), 'The primary navigation must link to Foxy.');
 assert.ok(footer.includes("href=\"/foxy\""), 'The footer must link to Foxy.');
+assert.ok(sitemap.includes('https://vibesane.app/foxy'), 'The sitemap must expose the Foxy product route.');
 assert.ok(!page.includes('VITE_FOXY_BETA_INSTALL_ENABLED === true'), 'The installer opt-in must use an exact string comparison.');
 
 console.log('Foxy website source contract passed.');
