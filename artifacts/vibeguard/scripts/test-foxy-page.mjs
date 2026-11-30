@@ -332,6 +332,8 @@ assert.ok(foxyPageSource.includes('if (!canCopyInstallCommand) return;'), 'Clipb
 assert.ok(foxyPageSource.includes("const FOXY_INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';"));
 assert.ok(foxyPageSource.includes('Windows 10/11 (Git Bash)'));
 assert.ok(foxyPageSource.includes('const canCopyInstallCommand = FOXY_BETA_INSTALL_ENABLED;'));
+assert.ok(foxyPageSource.includes('FOXY_BETA_INSTALL_ENABLED ? "available" : "not published yet"'), 'Foxy availability copy must follow the GitHub-release publication gate.');
+assert.ok(!foxyPageSource.includes('The npm package remains unpublished') && !foxyPageSource.includes('The npm package is not published'), 'The curl-first GitHub release page must not misstate the npm channel as its release source.');
 assert.ok(foxyPageSource.includes("useState<InstallPlatform>('unix')"));
 assert.ok(foxyPageSource.includes('selectedPlatform === \'windows\''));
 assert.ok(foxyPageSource.includes('foxy-install-platform'));
@@ -356,7 +358,7 @@ for (const token of [
   '479 / 479', 'Regression suite', 'Windows + macOS + Ubuntu/Linux', '10 tools', '33 files',
   'real-host acceptance', 'independent security review',
   'https://github.com/Darkhero766/Vibeguard/actions/runs/46169706820',
-  'https://github.com/Darkhero766/Vibeguard/pull/70', 'https://github.com/Darkhero766/Vibeguard/actions/runs/46169706820', '2a0405717fd3a8873e74eded393de73a286c70fd71a2626c24cab841cc7a95fa', 'Install MCP', 'Available after GitHub beta release', 'not published yet', 'Auto-detection is recommended', 'macOS / Linux', 'Windows PowerShell', '--agent codex', 'chat.mcp.workspaceRootConfig.enabled', '.mcp.json',
+  'https://github.com/Darkhero766/Vibeguard/pull/70', 'https://github.com/Darkhero766/Vibeguard/actions/runs/46169706820', '2a0405717fd3a8873e74eded393de73a286c70fd71a2626c24cab841cc7a95fa', 'Install MCP', 'Available after GitHub beta release', 'GitHub beta release not published', 'not published yet', 'Auto-detection is recommended', 'macOS / Linux', 'Windows PowerShell', '--agent codex', 'chat.mcp.workspaceRootConfig.enabled', '.mcp.json',
 ]) assert.ok(html.includes(token), 'Foxy SEO route is missing: ' + token);
 
 assert.ok(!/read-only MCP/i.test(html), 'Foxy page must distinguish repository read-only access from Foxy-managed local state.');
