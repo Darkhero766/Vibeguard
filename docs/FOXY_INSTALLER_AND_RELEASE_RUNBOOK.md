@@ -66,6 +66,18 @@ gh attestation verify vibesane-foxy-0.7.0-beta.6.tgz \
 
 The GitHub installer also checks the release asset SHA-256 returned by the GitHub Releases API before extraction. The attestation command adds a separate cryptographic check that the archive was built by the expected GitHub Actions workflow from the stated source revision. Provenance establishes origin and build traceability; it does not prove the source is vulnerability-free or replace independent review. GitHub's built-in artifact attestation provides SLSA v1.0 Build Level 2; this workflow does not claim Build Level 3. Level 3 would require a separately hardened reusable build workflow that isolates the build instructions from the caller. See [GitHub's SLSA level guidance](https://docs.github.com/en/actions/concepts/security/artifact-attestations#slsa-levels-for-artifact-attestations).
 
+## One-command local qualification
+
+From the repository root, with Node.js 24.15.0 or newer and pnpm 10.34.9 enabled, run:
+
+```bash
+pnpm --filter @workspace/api-server run qualify:foxy:all
+```
+
+This is a tests/build-only command. It runs workspace TypeScript project references, VibeSane and API typechecks, SUE regression tests, the Foxy website source contract, the VibeSane website build, the staging installer-disabled guard, the static `/foxy` preview build and contract, connector/installer tests, and the full Foxy release qualification. It stops on the first failure and prints a JSON summary. It does not create a release tag, publish a package, deploy a website, run database migrations, or change production. It does not replace real-host acceptance in Codex CLI, Claude Code and Cursor.
+
+The VibeSane website exposes the Foxy product page at `/foxy` in desktop/mobile navigation and the footer. The page is deliberately pre-release by default. `VITE_FOXY_BETA_INSTALL_ENABLED` must be explicitly set to the exact string `true` before the installer command is rendered; staging builds reject that setting. Do not enable it until the exact release SHA has passed independent review, live host acceptance, owner approval, and the protected release workflow.
+
 ## Foxy lifecycle commands
 
 ```text
