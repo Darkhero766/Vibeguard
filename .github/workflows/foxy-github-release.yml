@@ -138,13 +138,15 @@ jobs:
           retention-days: 14
 
   build-release-archive:
-    name: Verify matrix and build one immutable archive
+    name: Verify matrix, build archive and sign provenance
     needs: qualify
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
       actions: read
+      attestations: write
       contents: read
+      id-token: write
     steps:
       - name: Checkout exact release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -314,7 +316,13 @@ jobs:
           }));
           NODE
 
-      - name: Upload validated GitHub release archive
+      - name: Generate signed SLSA build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ${{ runner.temp }}/foxy-release-upload/vibesane-foxy-*.tgz
+          create-storage-record: false
+
+      - name: Upload validated GitHub release archive and evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: foxy-release-archive-${{ github.sha }}
@@ -332,6 +340,7 @@ jobs:
       name: foxy-github-release
     permissions:
       actions: read
+      attestations: read
       contents: write
     steps:
       - name: Verify protected release environment and tag policy
@@ -433,13 +442,38 @@ jobs:
             || !/^[a-f0-9]{64}$/.test(evidence.packageContentSha256 || '')) {
             throw new Error('Release evidence, archive digest, tag, or source SHA does not match.');
           }
-          fs.appendFileSync(process.env.GITHUB_OUTPUT, 'archive=' + archive + '\nversion=' + evidence.version + '\nsha256=' + digest + '\n');
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,
+            'archive=' + archive + '\nevidence=' + evidencePath + '\nversion=' + evidence.version + '\nsha256=' + digest + '\n');
           NODE
 
-      - name: Create draft prerelease and upload exact archive
+      - name: Verify signed SLSA provenance from the exact release workflow and source
         env:
           GH_TOKEN: ${{ github.token }}
           FOXY_ARCHIVE: ${{ steps.evidence.outputs.archive }}
+          FOXY_SHA: ${{ github.sha }}
+          FOXY_REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh_version="$(gh version | awk 'NR == 1 { print $3 }' | sed 's/^v//')"
+          minimum_version="2.102.1"
+          if [[ "$(printf '%s\\n' "$minimum_version" "$gh_version" | sort -V | head -n 1)" != "$minimum_version" ]]; then
+            echo "GitHub CLI $minimum_version or newer is required for safe exact-workflow attestation verification; found $gh_version." >&2
+            exit 1
+          fi
+          signer_workflow="$GITHUB_REPOSITORY/.github/workflows/foxy-github-release.yml"
+          gh attestation verify "$FOXY_ARCHIVE" \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --signer-workflow "$signer_workflow" \\
+            --source-digest "$FOXY_SHA" \\
+            --source-ref "$FOXY_REF" \\
+            --cert-oidc-issuer "https://token.actions.githubusercontent.com"
+
+      - name: Create draft prerelease and upload exact archive plus evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOXY_ARCHIVE: ${{ steps.evidence.outputs.archive }}
+          FOXY_EVIDENCE: ${{ steps.evidence.outputs.evidence }}
           FOXY_VERSION: ${{ steps.evidence.outputs.version }}
           FOXY_SHA: ${{ github.sha }}
         shell: bash
@@ -480,11 +514,13 @@ jobs:
           FOXY_RELEASE_JSON="$draft_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="${{ steps.evidence.outputs.sha256 }}" node -e '
           const r=JSON.parse(process.env.FOXY_RELEASE_JSON);
           const a=r.assets?.find(x=>x.name===process.env.FOXY_ARCHIVE);
+          const e=r.assets?.find(x=>x.name==="foxy-release-evidence.json");
           if(r.tag_name!==process.env.FOXY_TAG||r.draft!==true||r.prerelease!==true||!a||a.state!=="uploaded"
             ||!Number.isSafeInteger(a.size)||a.size<1||a.size>8000000
             ||a.browser_download_url!=="https://github.com/"+process.env.GITHUB_REPOSITORY+"/releases/download/"+process.env.FOXY_TAG+"/"+process.env.FOXY_ARCHIVE
-            ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA) {
-            throw Error("Draft release asset metadata or SHA-256 digest is invalid.");
+            ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA
+            ||!e||e.state!=="uploaded"||e.size<1||e.size>65536) {
+            throw Error("Draft release archive/evidence metadata or SHA-256 digest is invalid.");
           }'
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F draft=false >/dev/null
           published_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")"
