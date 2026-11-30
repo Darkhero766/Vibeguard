@@ -10,7 +10,9 @@ const html = await readFile(resolve(siteDir, 'foxy/index.html'), 'utf8');
 const metadata = JSON.parse(await readFile(resolve(siteDir, 'foxy-build-meta.json'), 'utf8'));
 
 assert.match(html, /<title>Foxy by VibeSane/);
-assert.match(html, /https:\/\/vibesane\.app\/foxy/);
+assert.match(html, /<link rel="canonical" href="https:\/\/vibesane\.app\/foxy"/);
+assert.match(html, /property="og:url" content="https:\/\/vibesane\.app\/foxy"/);
+assert.match(html, /name="twitter:title" content="Foxy by VibeSane/);
 assert.match(html, /<script[^>]+src=["']\/assets\//i);
 assert.doesNotMatch(html, /\/src\/main\.tsx/);
 assert.equal(metadata.product, 'Foxy');
