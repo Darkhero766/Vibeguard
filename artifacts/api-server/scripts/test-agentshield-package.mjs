@@ -87,6 +87,7 @@ try {
   await run(process.execPath, [path.join(scriptsDir, 'build-agentshield.mjs')]);
   const pack = await run(process.execPath, [path.join(scriptsDir, 'package-agentshield-beta.mjs')]);
   const packaged = JSON.parse(pack.stdout);
+  process.stderr.write('FOXY_PACKAGE_CONTENT_SHA256=' + packaged.contentSha256 + '\\n');
   assert(packaged.status === 'packaged_local_only' && packaged.published === false,
     'Packaging must remain local-only.');
   assert(packaged.version === '0.7.0-beta.6', 'Unexpected Foxy beta package version.');

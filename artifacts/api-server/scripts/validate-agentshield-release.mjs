@@ -304,6 +304,11 @@ async function main() {
     failedSteps: report.failedSteps,
     failedTestDetails: results.filter(item => item.status === 'failed' && item.name === 'unit-integration-regression')
       .flatMap(item => (item.failedTests || []).slice(0, 10)),
+    failedStepDetails: results.filter(item => item.status === 'failed').map(item => ({
+      name: item.name,
+      exitCode: item.exitCode,
+      output: String(item.output || '').slice(-6000),
+    })),
   };
   process.stdout.write(JSON.stringify(summary, null, 2) + '\n');
   if (report.status !== 'validation_passed_review_required') process.exitCode = 1;
