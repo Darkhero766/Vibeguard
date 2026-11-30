@@ -94,7 +94,7 @@ jobs:
 
 
       - name: Run the one-command full Foxy qualification
-        run: pnpm --filter @workspace/api-server run qualify:foxy:all
+        run: pnpm run foxy:qualify
 
       - name: Upload source-matched qualification evidence
         if: always()
