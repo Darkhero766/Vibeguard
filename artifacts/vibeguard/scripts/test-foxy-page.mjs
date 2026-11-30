@@ -11,8 +11,27 @@ const html = await readFile(path.join(root, 'dist', 'public', 'foxy', 'index.htm
 const shellInstaller = await readFile(path.join(root, 'public', 'install.sh'), 'utf8');
 const powershellInstaller = await readFile(path.join(root, 'public', 'install.ps1'), 'utf8');
 const qualificationWorkflow = await readFile(path.resolve(root, '../..', '.github', 'workflows', 'agentshield-cross-platform.yml'), 'utf8');
+const releaseWorkflow = await readFile(path.resolve(root, '../..', '.github', 'workflows', 'foxy-github-release.yml'), 'utf8');
 assert.equal(qualificationWorkflow.split('artifacts/vibeguard/public/**').length - 1, 2,
   'Both push and pull-request qualification filters must include public bootstrap scripts.');
+const releaseBuildJob = releaseWorkflow.split('  build-release-archive:\\n')[1]?.split('\\n  publish-github-release:\\n')[0] ?? '';
+const releasePublishJob = releaseWorkflow.split('  publish-github-release:\\n')[1] ?? '';
+assert.ok(releaseBuildJob.includes('id-token: write') && releaseBuildJob.includes('attestations: write'),
+  'The single release archive build must have only the permissions needed to sign its provenance.');
+assert.ok(releaseBuildJob.includes('uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6')
+  && releaseBuildJob.includes('subject-path:')
+  && releaseBuildJob.includes('create-storage-record: false'),
+  'The release archive must receive pinned, signed SLSA provenance without an unnecessary storage record.');
+assert.ok(releasePublishJob.includes('attestations: read') && releasePublishJob.includes('gh attestation verify'),
+  'Release publication must require attestation read access and cryptographic provenance verification.');
+assert.ok(releasePublishJob.includes('--signer-workflow "$signer_workflow"')
+  && releasePublishJob.includes('--source-digest "$FOXY_SHA"')
+  && releasePublishJob.includes('--source-ref "$FOXY_REF"')
+  && releasePublishJob.includes('minimum_version="2.102.1"'),
+  'Attestation verification must pin the signer workflow, exact source commit/ref and patched GitHub CLI floor.');
+assert.ok(releasePublishJob.includes('gh release upload "$tag" "$FOXY_ARCHIVE" "$FOXY_EVIDENCE"')
+  && releasePublishJob.includes('FOXY_EVIDENCE_SHA'),
+  'The release must publish and verify the source-matched evidence sidecar alongside the archive.');
 assert.ok(shellInstaller.startsWith('#!/usr/bin/env bash') && shellInstaller.includes('set -Eeuo pipefail'));
 assert.ok(shellInstaller.includes('https://api.github.com/repos/$REPO/releases/tags/$TAG'));
 assert.ok(shellInstaller.includes('https://github.com/$REPO/releases/download/$TAG'));
