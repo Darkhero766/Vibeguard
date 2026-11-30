@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, readdir, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -99,6 +99,90 @@ try {
     && installerSource.includes('records.length!==33')
     && installerSource.includes('Package content manifest does not match the independently pinned SHA-256'),
     'The bootstrap must verify all 33 extracted regular files against the pinned canonical content manifest.');
+
+  // Execute the actual public bootstrap in a detached session so /dev/tty is
+  // unavailable. The curl shim supplies local release metadata and a local
+  // archive only; no network request or registry publication occurs.
+  if (process.platform !== 'win32') {
+    const installerPath = path.resolve(root, '../vibeguard/public/install.sh');
+    const shimDir = path.join(temp, 'bootstrap-shims');
+    await mkdir(shimDir, { recursive: true });
+    const curlShim = path.join(shimDir, 'curl');
+    const curlShimSource = [
+      '#!/usr/bin/env node',
+      "const fs=require('node:fs');",
+      "const args=process.argv.slice(2);",
+      "const outputIndex=args.indexOf('--output');",
+      'if(outputIndex>=0){fs.copyFileSync(process.env.FOXY_TEST_ARCHIVE,args[outputIndex+1]);}',
+      'else {',
+      "  const archive=process.env.FOXY_TEST_ARCHIVE;",
+      "  const digest=require('node:crypto').createHash('sha256').update(fs.readFileSync(archive)).digest('hex');",
+      '  process.stdout.write(JSON.stringify({',
+      "    tag_name:'foxy-v0.7.0-beta.6',draft:false,prerelease:true,",
+      '    assets:[{',
+      "      name:'vibesane-foxy-0.7.0-beta.6.tgz',state:'uploaded',",
+      '      size:fs.statSync(archive).size,',
+      "      browser_download_url:'https://github.com/Darkhero766/Vibeguard/releases/download/foxy-v0.7.0-beta.6/vibesane-foxy-0.7.0-beta.6.tgz',",
+      "      digest:'sha256:'+digest,",
+      '    }],',
+      '  }));',
+      '}',
+      '',
+    ].join('\n');
+    await writeFile(curlShim, curlShimSource);
+    await chmod(curlShim, 0o755);
+
+    async function runBootstrap(name, inputArchive) {
+      const home = path.join(temp, name);
+      await mkdir(home, { recursive: true });
+      return new Promise((resolve, reject) => {
+        const child = spawn('bash', [installerPath], {
+          cwd: fixture,
+          env: {
+            ...process.env,
+            HOME: home,
+            PATH: shimDir + path.delimiter + process.env.PATH,
+            FOXY_TEST_ARCHIVE: inputArchive,
+          },
+          detached: true,
+          stdio: ['ignore', 'pipe', 'pipe'],
+          windowsHide: true,
+        });
+        let stdout = '';
+        let stderr = '';
+        child.stdout.setEncoding('utf8');
+        child.stderr.setEncoding('utf8');
+        child.stdout.on('data', chunk => { stdout += chunk; });
+        child.stderr.on('data', chunk => { stderr += chunk; });
+        child.once('error', reject);
+        child.once('close', code => resolve({ code, stdout, stderr, home }));
+      });
+    }
+
+    const nonInteractive = await runBootstrap('bootstrap-no-tty-home', archive);
+    assert.equal(nonInteractive.code, 0,
+      'The installer must finish a verified non-interactive install without /dev/tty: ' + nonInteractive.stderr);
+    assert(nonInteractive.stdout.includes('No interactive terminal was detected'),
+      'A no-TTY bootstrap must install the CLI without starting project setup.');
+    const noCodexConfig = await readFile(path.join(fixture, '.codex', 'config.toml'), 'utf8').catch(error =>
+      error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? '' : Promise.reject(error));
+    assert.equal(noCodexConfig, '', 'A no-TTY bootstrap must not start consent-based Codex configuration.');
+    assert((await readFile(path.join(nonInteractive.home, '.local', 'bin', 'foxy'), 'utf8')).includes('FOXY_MANAGED_SHIM_V1'),
+      'A no-TTY bootstrap must leave the verified user-local CLI installed.');
+
+    const tamperedDir = path.join(temp, 'tampered-archive');
+    await mkdir(tamperedDir, { recursive: true });
+    await run('tar', ['-xzf', archive, '-C', tamperedDir]);
+    const tamperedReadme = path.join(tamperedDir, 'package', 'README.md');
+    await writeFile(tamperedReadme, (await readFile(tamperedReadme, 'utf8')) + '\nTampered after release.\n');
+    const tamperedArchive = path.join(temp, 'tampered-foxy.tgz');
+    await run('tar', ['-czf', tamperedArchive, 'package'], { cwd: tamperedDir });
+    const tampered = await runBootstrap('bootstrap-tampered-home', tamperedArchive);
+    assert.notEqual(tampered.code, 0,
+      'The installer must reject a package whose archive digest is valid but whose canonical file manifest differs.');
+    assert(tampered.stderr.includes('Foxy package content manifest verification failed'),
+      'The independently pinned content check must reject a same-API-digest tampered archive: ' + tampered.stderr);
+  }
   const releaseValidatorSource = await readFile(path.join(scriptsDir, 'validate-agentshield-release.mjs'), 'utf8');
   assert(releaseValidatorSource.includes("import { PACKAGE_VERSION, verifyPackageFileManifest } from './package-agentshield-beta.mjs';"),
     'Release validator must derive its expected version and verify package content-manifest evidence from the package builder.');
