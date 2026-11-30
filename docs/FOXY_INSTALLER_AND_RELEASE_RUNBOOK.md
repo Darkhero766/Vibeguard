@@ -45,7 +45,7 @@ The publisher additionally requires a repository ruleset named **Foxy immutable 
 
 The workflow currently exists only on draft PR #70. It cannot be dispatched from the default branch until the PR dependency stack is reviewed and safely integrated. The current PR is not mergeable. Do not create the release tag, publish the asset, or enable the website install control while the workflow is only on the draft branch.
 
-The curl-first path is macOS/Linux only. Windows PowerShell still uses the separate npm-based script and remains deferred; do not advertise a Windows one-line install for this channel. The npm Trusted Publishing workflow is independent and remains disabled.
+The common Bash bootstrap supports macOS/Linux and Windows 10/11 through Git Bash. It does not run in native PowerShell or Command Prompt. The separate npm-based PowerShell script is not part of this release channel and must not be advertised. The npm Trusted Publishing workflow is independent and remains disabled.
 
 ## Foxy lifecycle commands
 
