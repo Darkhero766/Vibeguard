@@ -20,10 +20,10 @@ const [sourceInstaller, builtInstaller] = await Promise.all([
 if (builtInstaller !== sourceInstaller) {
   throw new Error('Vite output must serve the exact reviewed public/install.sh at /install.sh.');
 }
-if (!builtInstaller.startsWith('#!/usr/bin/env bash\\n')
+if (!builtInstaller.startsWith('#!/usr/bin/env bash' + String.fromCharCode(10))
   || !builtInstaller.includes("readonly VERSION='" + AGENTSHIELD_VERSION + "'")
   || !/readonly EXPECTED_PACKAGE_CONTENT_SHA256='[a-f0-9]{64}'/.test(builtInstaller)
-  || /<html[\\s>]/i.test(builtInstaller)) {
+  || builtInstaller.toLowerCase().includes('<html')) {
   throw new Error('The built /install.sh must be the version-pinned Bash bootstrap, not an HTML fallback or unpinned script.');
 }
 if (!/<script[^>]+src=["']\/assets\//i.test(html)) {
@@ -39,7 +39,7 @@ if (environment === 'staging' && installEnabled) {
 const metadata = {
   product: 'Foxy',
   application: 'VibeSane',
-  release: '0.7.0-beta.6',
+  release: AGENTSHIELD_VERSION,
   environment,
   installEnabled,
   sourceRevision: process.env.FOXY_SOURCE_SHA || process.env.GITHUB_SHA || 'local-build',

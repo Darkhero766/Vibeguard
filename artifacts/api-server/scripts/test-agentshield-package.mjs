@@ -97,7 +97,8 @@ try {
   const pinnedPackageHash = installerSource.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
   assert(pinnedPackageHash, 'The public bootstrap must pin an independent canonical package-content SHA-256.');
   assert(pinnedPackageHash[1] === packaged.contentSha256,
-    'The bootstrap package-content pin must match the exact package built by this qualification run.');
+    'The bootstrap package-content pin must match the exact package built by this qualification run. Expected '
+      + pinnedPackageHash[1] + ', actual build digest ' + packaged.contentSha256 + '.');
   assert(installerSource.includes('FOXY_EXPECTED_PACKAGE_CONTENT_SHA256')
     && installerSource.includes('records.length!==33')
     && installerSource.includes('Package content manifest does not match the independently pinned SHA-256'),

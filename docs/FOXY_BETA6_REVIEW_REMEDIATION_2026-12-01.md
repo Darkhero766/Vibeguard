@@ -30,7 +30,7 @@ Previous reviewed SHA: `42e474e8e4224151af66f0fdd43a2b35d011407c`
 - Actual Codex CLI, Claude Code and Cursor acceptance remains a human/real-host task; CI STDIO tests are not a substitute.
 - Confirm copyright/assignment authority and third-party distribution notices for the exact final package.
 - Decide explicitly whether the cooperative completion gate remains advisory for the beta. Do not represent it as tamper-proof; rely on protected branches and CI as the authoritative delivery control.
-- After an owner-approved deployment only, verify `curl -fsSI https://vibesane.app/install.sh` returns HTTP 200 and a non-HTML content type, then inspect the first line and version with `curl -fsSL https://vibesane.app/install.sh | head -n 5`. Run `bash -n` against a downloaded copy before executing it.
+- After an owner-approved deployment only, run `pnpm --filter @workspace/vibeguard run verify:foxy:installer`. This fetches the public HTTPS endpoint, refuses unsafe redirects/HTML responses, and requires the deployed bytes to match the reviewed `public/install.sh` exactly. Then run `bash -n` against a downloaded copy before executing the installer.
 
 ## Safety boundary
 
