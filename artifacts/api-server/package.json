@@ -48,6 +48,7 @@
     "test:agentshield:release-qualification": "node ./scripts/validate-agentshield-release.mjs",
     "test:agentshield:connect": "node --test ./scripts/test-agentshield-connect.mjs ./scripts/test-agentshield-installer.mjs",
     "qualify:foxy": "node ./scripts/run-foxy-qualification.mjs",
+    "qualify:foxy:all": "node ./scripts/run-foxy-full-qualification.mjs",
     "test:agentshield:installer": "node --test ./scripts/test-agentshield-installer.mjs"
   },
   "dependencies": {
