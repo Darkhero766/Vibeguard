@@ -527,6 +527,7 @@ jobs:
             ||a.browser_download_url!=="https://github.com/"+process.env.GITHUB_REPOSITORY+"/releases/download/"+process.env.FOXY_TAG+"/"+process.env.FOXY_ARCHIVE
             ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA
             ||!e||e.state!=="uploaded"||e.size<1||e.size>65536
+            ||e.browser_download_url!=="https://github.com/"+process.env.GITHUB_REPOSITORY+"/releases/download/"+process.env.FOXY_TAG+"/foxy-release-evidence.json"
             ||e.digest!=="sha256:"+process.env.FOXY_EVIDENCE_SHA) {
             throw Error("Draft release archive/evidence metadata or SHA-256 digest is invalid.");
           }'
@@ -538,7 +539,9 @@ jobs:
           const e=r.assets?.find(x=>x.name==="foxy-release-evidence.json");
           if(r.tag_name!==process.env.FOXY_TAG||r.draft!==false||r.prerelease!==true||!a||a.state!=="uploaded"
             ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA
-            ||!e||e.state!=="uploaded"||e.digest!=="sha256:"+process.env.FOXY_EVIDENCE_SHA) {
+            ||!e||e.state!=="uploaded"
+            ||e.browser_download_url!=="https://github.com/"+process.env.GITHUB_REPOSITORY+"/releases/download/"+process.env.FOXY_TAG+"/foxy-release-evidence.json"
+            ||e.digest!=="sha256:"+process.env.FOXY_EVIDENCE_SHA) {
             throw Error("Published prerelease does not match the verified archive and evidence sidecar.");
           }
           process.stdout.write(r.html_url+"\n");
