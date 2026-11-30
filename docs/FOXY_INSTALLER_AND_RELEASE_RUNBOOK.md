@@ -74,7 +74,7 @@ From the repository root, with Node.js 24.15.0 or newer, enable pnpm 10.34.9 and
 corepack enable
 corepack prepare pnpm@10.34.9 --activate
 pnpm install --frozen-lockfile
-pnpm --filter @workspace/api-server run qualify:foxy:all
+pnpm run foxy:qualify
 ```
 
 This is a tests/build-only command. It runs workspace TypeScript project references, VibeSane and API typechecks, SUE regression tests, the Foxy website source contract, the VibeSane website build, the staging installer-disabled guard, the static `/foxy` preview build and contract, connector/installer tests, and the full Foxy release qualification. It stops on the first failure and prints a JSON summary. It does not create a release tag, publish a package, deploy a website, run database migrations, or change production. It does not replace real-host acceptance in Codex CLI, Claude Code and Cursor.
