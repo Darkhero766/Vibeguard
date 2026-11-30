@@ -64,7 +64,7 @@ gh attestation verify vibesane-foxy-0.7.0-beta.6.tgz \
   --predicate-type https://slsa.dev/provenance/v1
 ```
 
-The GitHub installer also checks the release asset SHA-256 returned by the GitHub Releases API before extraction. The attestation command adds a separate cryptographic check that the archive was built by the expected GitHub Actions workflow from the stated source revision. Provenance establishes origin and build traceability; it does not prove the source is vulnerability-free or replace independent review.
+The GitHub installer also checks the release asset SHA-256 returned by the GitHub Releases API before extraction. The attestation command adds a separate cryptographic check that the archive was built by the expected GitHub Actions workflow from the stated source revision. Provenance establishes origin and build traceability; it does not prove the source is vulnerability-free or replace independent review. GitHub's built-in artifact attestation provides SLSA v1.0 Build Level 2; this workflow does not claim Build Level 3. Level 3 would require a separately hardened reusable build workflow that isolates the build instructions from the caller. See [GitHub's SLSA level guidance](https://docs.github.com/en/actions/concepts/security/artifact-attestations#slsa-levels-for-artifact-attestations).
 
 ## Foxy lifecycle commands
 
