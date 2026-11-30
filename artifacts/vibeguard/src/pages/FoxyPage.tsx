@@ -7,7 +7,7 @@ import {
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
-const FOXY_UNIX_INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';
+const FOXY_INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';
 type InstallPlatform = 'unix' | 'windows';
 type InstallAgent = 'auto' | 'claude' | 'codex' | 'cursor' | 'gemini' | 'roo' | 'copilot';
 const installAgentOptions: Array<{ id: InstallAgent; label: string }> = [
@@ -45,10 +45,8 @@ export default function FoxyPage() {
   const [copyState, setCopyState] = useState<'idle' | 'copied' | 'error'>('idle');
   const [selectedAgent, setSelectedAgent] = useState<InstallAgent>('auto');
   const [selectedPlatform, setSelectedPlatform] = useState<InstallPlatform>('unix');
-  const installCommand = selectedPlatform === 'windows'
-    ? 'Windows PowerShell installer is coming later'
-    : FOXY_UNIX_INSTALL_COMMAND + (selectedAgent === 'auto' ? '' : ' -s -- --agent ' + selectedAgent);
-  const canCopyInstallCommand = FOXY_BETA_INSTALL_ENABLED && selectedPlatform === 'unix';
+  const installCommand = FOXY_INSTALL_COMMAND + (selectedAgent === 'auto' ? '' : ' -s -- --agent ' + selectedAgent);
+  const canCopyInstallCommand = FOXY_BETA_INSTALL_ENABLED;
 
   const copyInstallCommand = async () => {
     if (!canCopyInstallCommand) return;
@@ -170,8 +168,8 @@ export default function FoxyPage() {
                 }}
                 className="vg-focus mt-2 w-full border border-white/15 bg-[#0b1112] px-3 py-3 text-sm text-[#f4f6f0]"
               >
-                <option value="unix">macOS / Linux (curl)</option>
-                <option value="windows" disabled>Windows PowerShell (coming later)</option>
+                <option value="unix">macOS / Linux (Bash)</option>
+                <option value="windows">Windows 10/11 (Git Bash)</option>
               </select>
               <label htmlFor="foxy-install-agent" className="mt-5 block font-mono text-[10px] uppercase tracking-[.13em] text-[#9eaaa1]">
                 Configure for
@@ -191,7 +189,7 @@ export default function FoxyPage() {
                 ))}
               </select>
               <p id="foxy-install-agent-help" className="mt-2 text-[11px] leading-5 text-[#9eaaa1]">
-                Auto-detect configures supported agents found in this project. Select one host to target it explicitly. The macOS/Linux bootstrap downloads the pinned GitHub beta archive and verifies its SHA-256 before installing. Windows PowerShell installation will be added separately.
+                Auto-detect configures supported agents found in this project. Select one host to target it explicitly. The same Bash bootstrap works on macOS, Linux and Windows 10/11 through Git Bash. It downloads the pinned GitHub beta archive and verifies its SHA-256 before installing. On Windows, open Git Bash at your project root; native PowerShell and Command Prompt are not supported by this command.
               </p>
               <pre className="mt-4 overflow-x-auto border border-white/10 bg-[#0b1112] p-4 font-mono text-[12px] leading-7 text-[#e8eee7] sm:text-[13px]"><code>{installCommand}</code></pre>
               <button
@@ -204,10 +202,10 @@ export default function FoxyPage() {
                 {FOXY_BETA_INSTALL_ENABLED ? <><Copy size={15} aria-hidden="true" /> Copy install command</> : <><PackageCheck size={15} aria-hidden="true" /> Available after GitHub beta release</>}
               </button>
               <p className="mt-2 break-all font-mono text-[10px] leading-5 text-[#9eaaa1]">
-                Windows PowerShell one-line installation is coming later; this first installer targets macOS/Linux.
+                Windows users: run this same command in Git Bash (included with Git for Windows), not native PowerShell or Command Prompt.
               </p>
               <div className="mt-3 flex flex-wrap gap-4 text-xs">
-                <a href="/install.sh" target="_blank" rel="noreferrer" className="text-[#c7f36a] underline underline-offset-4">Inspect POSIX installer</a>
+                <a href="/install.sh" target="_blank" rel="noreferrer" className="text-[#c7f36a] underline underline-offset-4">Inspect Bash installer</a>
                 
               </div>
               <p id="foxy-install-status" role="status" aria-live="polite" className="mt-3 min-h-6 text-xs leading-6 text-[#aab5ad]">
@@ -217,7 +215,7 @@ export default function FoxyPage() {
                     ? 'Command copied. Paste it in the terminal opened at your project root.'
                     : copyState === 'error'
                       ? 'Clipboard access failed. Select and copy the command manually.'
-                      : selectedPlatform === 'windows' ? 'Windows PowerShell install is being prepared separately.' : 'Copy the command, open your project terminal, and run it there.'}
+                      : selectedPlatform === 'windows' ? 'On Windows, paste this command into Git Bash, not PowerShell or Command Prompt.' : 'Copy the command, open your project terminal, and run it there.'}
               </p>
               <div className="mt-6 flex flex-col gap-3 border-t border-white/10 pt-5 sm:flex-row sm:flex-wrap">
                 <a href="https://github.com/Darkhero766/Vibeguard/blob/feat/agentshield-cross-platform-autoconnect/docs/FOXY_UNIVERSAL_INSTALLER_PILOT.md" target="_blank" rel="noreferrer" className="vg-focus inline-flex items-center gap-2 text-sm font-semibold text-[#c7f36a] hover:underline">Local reviewer install guide <ArrowRight size={15} aria-hidden="true" /></a>
