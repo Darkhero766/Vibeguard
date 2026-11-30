@@ -133,9 +133,15 @@ printf 'Foxy %s installed for this user. SHA-256 verified: %s\n' "$VERSION" "$AC
 if [[ ":$PATH:" != *":$FOXY_BIN:"* ]]; then
   printf 'Add to PATH: export PATH="%s:$PATH"\n' "$FOXY_BIN"
 fi
-printf 'Starting project-scoped setup. Review and approve the exact configuration plan when prompted.\n'
-if [[ -r /dev/tty && -w /dev/tty ]]; then
-  "$FOXY_COMMAND" install "$@" </dev/tty
+# Reopen the controlling terminal rather than probing /dev/tty with -r/-w:
+# those tests can report true in CI even when opening the device fails.
+# A non-interactive bootstrap still installs the verified CLI, but it must
+# never launch a consent prompt without a real terminal.
+if { exec 9<>/dev/tty; } 2>/dev/null; then
+  printf 'Starting project-scoped setup. Review and approve the exact configuration plan when prompted.\n'
+  "$FOXY_COMMAND" install "$@" <&9
+  exec 9>&-
 else
-  "$FOXY_COMMAND" install "$@"
+  printf 'No interactive terminal was detected; Foxy is installed but project setup was not started.\n'
+  printf 'Open your project in a terminal and run: foxy install\n'
 fi
