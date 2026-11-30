@@ -469,7 +469,9 @@ jobs:
             --signer-workflow "$signer_workflow" \
             --source-digest "$FOXY_SHA" \
             --source-ref "$FOXY_REF" \
-            --cert-oidc-issuer "https://token.actions.githubusercontent.com"
+            --cert-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --deny-self-hosted-runners \
+            --predicate-type "https://slsa.dev/provenance/v1"
 
       - name: Create draft prerelease and upload exact archive plus evidence
         env:
