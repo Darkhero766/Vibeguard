@@ -90,6 +90,15 @@ try {
   assert(packaged.status === 'packaged_local_only' && packaged.published === false,
     'Packaging must remain local-only.');
   assert(packaged.version === '0.7.0-beta.6', 'Unexpected Foxy beta package version.');
+  const installerSource = await readFile(path.resolve(root, '../vibeguard/public/install.sh'), 'utf8');
+  const pinnedPackageHash = installerSource.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
+  assert(pinnedPackageHash, 'The public bootstrap must pin an independent canonical package-content SHA-256.');
+  assert.equal(pinnedPackageHash[1], packaged.contentSha256,
+    'The bootstrap package-content pin must match the exact package built by this qualification run.');
+  assert(installerSource.includes('FOXY_EXPECTED_PACKAGE_CONTENT_SHA256')
+    && installerSource.includes('records.length!==33')
+    && installerSource.includes('Package content manifest does not match the independently pinned SHA-256'),
+    'The bootstrap must verify all 33 extracted regular files against the pinned canonical content manifest.');
   const releaseValidatorSource = await readFile(path.join(scriptsDir, 'validate-agentshield-release.mjs'), 'utf8');
   assert(releaseValidatorSource.includes("import { PACKAGE_VERSION, verifyPackageFileManifest } from './package-agentshield-beta.mjs';"),
     'Release validator must derive its expected version and verify package content-manifest evidence from the package builder.');
