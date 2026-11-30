@@ -14,8 +14,8 @@ const qualificationWorkflow = await readFile(path.resolve(root, '../..', '.githu
 const releaseWorkflow = await readFile(path.resolve(root, '../..', '.github', 'workflows', 'foxy-github-release.yml'), 'utf8');
 assert.equal(qualificationWorkflow.split('artifacts/vibeguard/public/**').length - 1, 2,
   'Both push and pull-request qualification filters must include public bootstrap scripts.');
-const releaseBuildJob = releaseWorkflow.split('  build-release-archive:\\n')[1]?.split('\\n  publish-github-release:\\n')[0] ?? '';
-const releasePublishJob = releaseWorkflow.split('  publish-github-release:\\n')[1] ?? '';
+const releaseBuildJob = releaseWorkflow.split('  build-release-archive:\n')[1]?.split('\n  publish-github-release:\n')[0] ?? '';
+const releasePublishJob = releaseWorkflow.split('  publish-github-release:\n')[1] ?? '';
 assert.ok(releaseBuildJob.includes('id-token: write') && releaseBuildJob.includes('attestations: write'),
   'The single release archive build must have only the permissions needed to sign its provenance.');
 assert.ok(releaseBuildJob.includes('uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6')
