@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, '../src');
 const apiScripts = resolve(here, '../../api-server/scripts');
-const [page, app, nav, footer, installer, versionSource] = await Promise.all([
+const [page, app, nav, footer, installer, versionSource, sitemap] = await Promise.all([
   readFile(resolve(src, 'pages/FoxyPage.tsx'), 'utf8'),
   readFile(resolve(src, 'App.tsx'), 'utf8'),
   readFile(resolve(src, 'components/Nav.tsx'), 'utf8'),
