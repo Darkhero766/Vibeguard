@@ -65,8 +65,8 @@ if (process.platform === 'win32') {
     const gitBashLog = path.join(gitBashFixture, 'curl.log');
     await mkdir(gitBashHome, { recursive: true });
     const toPosixPath = (nativePath) => {
-      const normalized = nativePath.replaceAll('\\\\', '/');
-      const match = normalized.match(/^([A-Za-z]):(\\/.*)$/);
+      const normalized = nativePath.replaceAll('\\', '/');
+      const match = normalized.match(/^([A-Za-z]):(\/.*)$/);
       assert.ok(match, 'Expected a drive-qualified Windows path for Git Bash: ' + nativePath);
       return '/' + match[1].toLowerCase() + match[2];
     };
