@@ -59,19 +59,16 @@ const shellSyntax = spawnSync('bash', ['-n', path.join(root, 'public', 'install.
 if (process.platform === 'win32') {
   const gitBash = spawnSync('where.exe', ['bash.exe'], { encoding: 'utf8', windowsHide: true });
   assert.equal(gitBash.status, 0, 'Windows qualification requires Git Bash to execute the shared curl installer.');
-  const bashExe = gitBash.stdout.split(/\\r?\\n/).map(value => value.trim()).find(Boolean);
   const gitBashFixture = await mkdtemp(path.join(os.tmpdir(), 'foxy-gitbash-'));
   try {
     const gitBashHome = path.join(gitBashFixture, 'home');
     const gitBashLog = path.join(gitBashFixture, 'curl.log');
     await mkdir(gitBashHome, { recursive: true });
     const toPosixPath = (nativePath) => {
-      const converted = spawnSync(bashExe, ['-c', 'cygpath -u "$FOXY_NATIVE_PATH"'], {
-        encoding: 'utf8', windowsHide: true,
-        env: { ...process.env, FOXY_NATIVE_PATH: nativePath },
-      });
-      assert.equal(converted.status, 0, 'Git Bash path conversion failed: ' + converted.stderr);
-      return converted.stdout.trim();
+      const normalized = nativePath.replaceAll('\\\\', '/');
+      const match = normalized.match(/^([A-Za-z]):(\\/.*)$/);
+      assert.ok(match, 'Expected a drive-qualified Windows path for Git Bash: ' + nativePath);
+      return '/' + match[1].toLowerCase() + match[2];
     };
     const curlJson = '{"tag_name":"foxy-v0.7.0-beta.6","draft":false,"prerelease":true,"assets":[]}';
     const bashCommand = [
@@ -79,7 +76,7 @@ if (process.platform === 'win32') {
       'export -f curl',
       'bash "$FOXY_INSTALL_SCRIPT"',
     ].join('; ');
-    const gitBashResult = spawnSync(bashExe, ['-c', bashCommand], {
+    const gitBashResult = spawnSync('bash', ['-c', bashCommand], {
       cwd: gitBashFixture,
       env: {
         ...process.env,
