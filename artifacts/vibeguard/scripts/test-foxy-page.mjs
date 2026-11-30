@@ -27,6 +27,8 @@ assert.ok(releasePublishJob.includes('attestations: read') && releasePublishJob.
 assert.ok(releasePublishJob.includes('--signer-workflow "$signer_workflow"')
   && releasePublishJob.includes('--source-digest "$FOXY_SHA"')
   && releasePublishJob.includes('--source-ref "$FOXY_REF"')
+  && releasePublishJob.includes('--deny-self-hosted-runners')
+  && releasePublishJob.includes('--predicate-type "https://slsa.dev/provenance/v1"')
   && releasePublishJob.includes('minimum_version="2.102.1"'),
   'Attestation verification must pin the signer workflow, exact source commit/ref and patched GitHub CLI floor.');
 assert.ok(releasePublishJob.includes('gh release upload "$tag" "$FOXY_ARCHIVE" "$FOXY_EVIDENCE"')
