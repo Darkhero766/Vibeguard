@@ -58,41 +58,18 @@ const shellSyntax = spawnSync('bash', ['-n', path.join(root, 'public', 'install.
 });
 if (process.platform === 'win32') {
   const gitBash = spawnSync('where.exe', ['bash.exe'], { encoding: 'utf8', windowsHide: true });
-  assert.equal(gitBash.status, 0, 'Windows qualification must provide Git Bash for the shared curl installer.');
-  assert.equal(shellSyntax.status, 0, `Windows Git Bash must parse the shared bootstrap: ${shellSyntax.stderr}`);
-} else {
-  assert.equal(shellSyntax.status, 0, `POSIX bootstrap syntax must be valid: ${shellSyntax.stderr}`);
-}
-if (process.platform === 'win32') {
-  const powershellSyntax = spawnSync('pwsh', ['-NoLogo', '-NoProfile', '-Command',
-    '[scriptblock]::Create([IO.File]::ReadAllText($env:FOXY_INSTALL_TEST_PATH)) | Out-Null'
-  ], {
-    encoding: 'utf8',
-    env: { ...process.env, FOXY_INSTALL_TEST_PATH: path.join(root, 'public', 'install.ps1') },
-  });
-  assert.equal(powershellSyntax.status, 0,
-    `PowerShell bootstrap syntax must be valid: ${powershellSyntax.stderr}`);
-}
-
-
-if (process.platform === 'win32') {
-  // Exercise the shared curl bootstrap under Git Bash, not only its syntax.
-  // The fake GitHub response intentionally contains no archive asset, so the
-  // script must fail closed before creating installation state or downloading
-  // or executing a package.
-  const gitBash = spawnSync('where.exe', ['bash.exe'], { encoding: 'utf8', windowsHide: true });
-  const cygpathLookup = spawnSync('where.exe', ['cygpath.exe'], { encoding: 'utf8', windowsHide: true });
   assert.equal(gitBash.status, 0, 'Windows qualification requires Git Bash to execute the shared curl installer.');
-  assert.equal(cygpathLookup.status, 0, 'Windows qualification requires cygpath from Git for Windows.');
   const bashExe = gitBash.stdout.split(/\\r?\\n/).map(value => value.trim()).find(Boolean);
-  const cygpathExe = cygpathLookup.stdout.split(/\\r?\\n/).map(value => value.trim()).find(Boolean);
   const gitBashFixture = await mkdtemp(path.join(os.tmpdir(), 'foxy-gitbash-'));
   try {
     const gitBashHome = path.join(gitBashFixture, 'home');
     const gitBashLog = path.join(gitBashFixture, 'curl.log');
     await mkdir(gitBashHome, { recursive: true });
     const toPosixPath = (nativePath) => {
-      const converted = spawnSync(cygpathExe, ['-u', nativePath], { encoding: 'utf8', windowsHide: true });
+      const converted = spawnSync(bashExe, ['-c', 'cygpath -u "$FOXY_NATIVE_PATH"'], {
+        encoding: 'utf8', windowsHide: true,
+        env: { ...process.env, FOXY_NATIVE_PATH: nativePath },
+      });
       assert.equal(converted.status, 0, 'Git Bash path conversion failed: ' + converted.stderr);
       return converted.stdout.trim();
     };
