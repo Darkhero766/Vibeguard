@@ -4,6 +4,7 @@ umask 077
 
 # Pinned, self-contained GitHub Release bootstrap. No npm registry is used.
 readonly VERSION='0.7.0-beta.6'
+readonly EXPECTED_PACKAGE_CONTENT_SHA256='836e64bb8ae6c3a095182363c768d6dffc2420e0f2540925b917c77392c11914'
 readonly TAG="foxy-v$VERSION"
 readonly REPO='Darkhero766/Vibeguard'
 readonly ARCHIVE="vibesane-foxy-$VERSION.tgz"
@@ -56,6 +57,40 @@ for(const f of ["package/package.json","package/LICENSE","package/NOTICE","packa
 mkdir "$TEMP_DIR/unpack"
 tar -xzf "$TEMP_DIR/$ARCHIVE" -C "$TEMP_DIR/unpack" || fail 'Could not extract the verified Foxy package.'
 PACKAGE_DIR="$TEMP_DIR/unpack/package"
+FOXY_PACKAGE_DIR="$PACKAGE_DIR" FOXY_EXPECTED_PACKAGE_CONTENT_SHA256="$EXPECTED_PACKAGE_CONTENT_SHA256" node -e '
+const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+const root=process.env.FOXY_PACKAGE_DIR;
+const rootInfo=fs.lstatSync(root);
+if(!rootInfo.isDirectory()||rootInfo.isSymbolicLink())throw Error("Package root is not a real directory");
+const records=[];
+function walk(directory,relative) {
+  const names=fs.readdirSync(directory).sort();
+  for(const name of names) {
+    if(!name||name==="."||name===".."||name.includes("/")||name.includes("\\\\"))throw Error("Unsafe package entry name");
+    const target=path.join(directory,name);
+    const itemPath=relative?relative+"/"+name:name;
+    const info=fs.lstatSync(target);
+    if(info.isSymbolicLink())throw Error("Package content contains a symlink");
+    if(info.isDirectory())walk(target,itemPath);
+    else if(info.isFile()) {
+      const bytes=fs.readFileSync(target);
+      records.push({path:itemPath,bytes:bytes.length,sha256:crypto.createHash("sha256").update(bytes).digest("hex")});
+    } else throw Error("Package content contains a special filesystem entry");
+  }
+}
+walk(root,"");
+records.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
+if(records.length!==33)throw Error("Expected exactly 33 regular package files");
+const aggregate=crypto.createHash("sha256");
+let previous="";
+for(const file of records) {
+  if(!file.path||file.path.startsWith("/")||file.path.includes("\\\\")||file.path.split("/").some(part=>!part||part==="."||part==="..")||(previous&&previous>=file.path))throw Error("Invalid package manifest path ordering");
+  previous=file.path;
+  aggregate.update(file.path).update("\\0").update(String(file.bytes)).update("\\0").update(file.sha256).update("\\0");
+}
+const actual=aggregate.digest("hex");
+if(actual!==process.env.FOXY_EXPECTED_PACKAGE_CONTENT_SHA256)throw Error("Package content manifest does not match the independently pinned SHA-256");
+' || fail 'Foxy package content manifest verification failed.'
 FOXY_PACKAGE_DIR="$PACKAGE_DIR" FOXY_VERSION="$VERSION" node -e '
 const fs=require("node:fs"),p=process.env.FOXY_PACKAGE_DIR,m=JSON.parse(fs.readFileSync(p+"/package.json","utf8"));
 if(m.name!=="@vibesane/foxy"||m.version!==process.env.FOXY_VERSION||m.license!=="Apache-2.0"
