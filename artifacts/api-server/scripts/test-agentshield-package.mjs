@@ -90,6 +90,9 @@ try {
   assert(packaged.status === 'packaged_local_only' && packaged.published === false,
     'Packaging must remain local-only.');
   assert(packaged.version === '0.7.0-beta.6', 'Unexpected Foxy beta package version.');
+  assert(typeof packaged.archive === 'string' && typeof packaged.sha256 === 'string',
+    'Packaging did not return an archive path and SHA-256.');
+  archive = packaged.archive;
   const installerSource = await readFile(path.resolve(root, '../vibeguard/public/install.sh'), 'utf8');
   const pinnedPackageHash = installerSource.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
   assert(pinnedPackageHash, 'The public bootstrap must pin an independent canonical package-content SHA-256.');
@@ -137,7 +140,7 @@ try {
       await mkdir(home, { recursive: true });
       return new Promise((resolve, reject) => {
         const child = spawn('bash', [installerPath], {
-          cwd: fixture,
+          cwd: temp,
           env: {
             ...process.env,
             HOME: home,
@@ -164,7 +167,7 @@ try {
       'The installer must finish a verified non-interactive install without /dev/tty: ' + nonInteractive.stderr);
     assert(nonInteractive.stdout.includes('No interactive terminal was detected'),
       'A no-TTY bootstrap must install the CLI without starting project setup.');
-    const noCodexConfig = await readFile(path.join(fixture, '.codex', 'config.toml'), 'utf8').catch(error =>
+    const noCodexConfig = await readFile(path.join(temp, '.codex', 'config.toml'), 'utf8').catch(error =>
       error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? '' : Promise.reject(error));
     assert.equal(noCodexConfig, '', 'A no-TTY bootstrap must not start consent-based Codex configuration.');
     assert((await readFile(path.join(nonInteractive.home, '.local', 'bin', 'foxy'), 'utf8')).includes('FOXY_MANAGED_SHIM_V1'),
@@ -188,9 +191,6 @@ try {
     'Release validator must derive its expected version and verify package content-manifest evidence from the package builder.');
   assert(!releaseValidatorSource.includes('0.7.0-beta.4'),
     'Release validator must not retain a stale beta.4 version gate.');
-  assert(typeof packaged.archive === 'string' && typeof packaged.sha256 === 'string',
-    'Packaging did not return an archive path and SHA-256.');
-  archive = packaged.archive;
   const packagedReadme = await run('tar', ['-xOf', archive, 'package/README.md']);
   const requiredReadmeText = [
     'vibesane connect', '--completion-gate enforce', '--base-ref origin/main',
