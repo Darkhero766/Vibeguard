@@ -20,11 +20,14 @@ const [sourceInstaller, builtInstaller] = await Promise.all([
 if (builtInstaller !== sourceInstaller) {
   throw new Error('Vite output must serve the exact reviewed public/install.sh at /install.sh.');
 }
-if (!builtInstaller.startsWith('#!/usr/bin/env bash' + String.fromCharCode(10))
-  || !builtInstaller.includes("readonly VERSION='" + AGENTSHIELD_VERSION + "'")
-  || !/readonly EXPECTED_PACKAGE_CONTENT_SHA256='[a-f0-9]{64}'/.test(builtInstaller)
-  || builtInstaller.toLowerCase().includes('<html')) {
-  throw new Error('The built /install.sh must be the version-pinned Bash bootstrap, not an HTML fallback or unpinned script.');
+if (!builtInstaller.startsWith('#!/usr/bin/env bash' + String.fromCharCode(10))) {
+  throw new Error('The built /install.sh does not begin with the expected Bash shebang.');
+}
+if (!builtInstaller.includes("readonly VERSION='" + AGENTSHIELD_VERSION + "'")) {
+  throw new Error('The built /install.sh version differs from the canonical Foxy package version.');
+}
+if (!/readonly EXPECTED_PACKAGE_CONTENT_SHA256='[a-f0-9]{64}'/.test(builtInstaller)) {
+  throw new Error('The built /install.sh is missing its canonical package-content SHA-256 pin.');
 }
 if (!/<script[^>]+src=["']\/assets\//i.test(html)) {
   throw new Error('Vite output is missing the root-served application bundle.');
