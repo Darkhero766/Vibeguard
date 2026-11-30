@@ -266,7 +266,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('gh release upload "$tag" "$FOXY_ARCHIVE"'));
   assert.ok(workflow.includes('draft=true') && workflow.includes('prerelease=true'));
   assert.ok(workflow.includes('draft=false'));
-  assert.ok(workflow.includes('a.digest==="sha256:"+process.env.FOXY_EXPECTED_SHA'));
+  assert.ok(workflow.includes('a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA'),
+    'Release publishing must reject an asset whose GitHub SHA-256 digest differs from the verified archive.');
   assert.ok(workflow.includes('report.gitRevision !== sha'));
   assert.ok(workflow.includes('const installerVersion = installerSource.match'));
   assert.ok(workflow.includes('public Foxy page version must match exactly'));
