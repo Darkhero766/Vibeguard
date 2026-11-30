@@ -43,25 +43,29 @@ before MCP configuration or `.git/info/exclude` writes.
 
 **Exact-source qualification passed on 2026-11-30.**
 
-- Candidate SHA: `4eeac557b53dac59ccc14b56928335bb375ecf0b`
-- GitHub Actions run: [Foxy qualification #46374872465](https://github.com/Darkhero766/Vibeguard/actions/runs/46374872465)
+- Foxy code candidate SHA:
+  `c472bc8cb63ba1f64518c7d7697e545f2be724b2`
+- GitHub Actions: [Foxy qualification #46377475437](https://github.com/Darkhero766/Vibeguard/actions/runs/46377475437)
 - Linux, macOS and Windows all passed on the same SHA.
-- Each OS passed the full 431/431 release regression suite, source-syntax checks,
-  workspace project-reference build, standalone scanner build, connector tests,
-  MCP STDIO integration smoke, curated/holdout/adversarial benchmarks and
-  offline package install/CLI/MCP smoke.
-- The 33-file package manifest produced the same SHA-256 on all three OSes:
+- Each OS passed 431/431 release regression tests with zero failures,
+  source-syntax checks, workspace project-reference build, standalone scanner
+  build, connector tests, MCP STDIO integration smoke,
+  curated/holdout/additional-adversarial benchmarks and offline package
+  install/CLI/MCP smoke.
+- The 33-file package produced the same canonical SHA-256 on all three OSes:
   `836e64bb8ae6c3a095182363c768d6dffc2420e0f2540925b917c77392c11914`.
-- The release validator reports
-  `candidate_for_independent_human_review`; this is not a publish approval or
-  a claim that the product is vulnerability-free.
+- The cross-process cancellation regression registers its worker exit listener
+  immediately after spawn and still requires a normal exit and final
+  `cancelled` state.
+- The validator reports `candidate_for_independent_human_review`, not publish
+  approval or a claim that Foxy is vulnerability-free.
 
-The corrected repository SUE workflow also passed on this candidate:
-[SUE Live Benchmark #46374872389](https://github.com/Darkhero766/Vibeguard/actions/runs/46374872389).
-Its five-site live core smoke reported 5 reachable and 5 passed. The policy
-benchmark report remains a manual-review artifact: its gold comparison is
-`pending_manual_review`, and one linked-page fetch failed. No policy precision,
-recall or legal-compliance claim is made from that output.
+The SUE workflow also passed on the same code SHA:
+[SUE Live Benchmark #46377475433](https://github.com/Darkhero766/Vibeguard/actions/runs/46377475433).
+The five-site live core smoke reported 5 reachable and 5 passed. The policy
+benchmark remains a manual-review artifact: gold comparison is
+`pending_manual_review`, and one linked-page fetch failed. No policy
+precision/recall or legal-compliance claim is made.
 
 ## Remaining release gates
 
@@ -78,10 +82,9 @@ recall or legal-compliance claim is made from that output.
 6. Verify that the public `/install.sh` endpoint serves this exact reviewed
    bootstrap and that its pinned GitHub Release asset is available.
 
-The first distribution path remains the curl-first Bash installer. macOS/Linux
-and Windows Git Bash are the intended paths; native PowerShell and npm
-publication are not part of this first release channel.
-
-Do not create a tag, publish an asset, enable the website install control, merge
-to `main` or deploy production until the remaining gates are independently
-evidenced. Production has not been modified by this integration work.
+The first distribution path remains the curl-first Bash installer.
+macOS/Linux and Windows Git Bash are the intended paths; native PowerShell and
+npm publication are not part of this first release channel. Do not create a
+tag, publish an asset, enable the website install control, merge to `main`, or
+deploy production until the remaining gates are independently evidenced.
+Production has not been modified by this integration work.

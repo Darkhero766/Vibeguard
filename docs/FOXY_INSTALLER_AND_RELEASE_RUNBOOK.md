@@ -100,7 +100,7 @@ The website offers host selection, but local detection is still authoritative. A
 
 ## Release gates before enabling the website install button
 
-1. Resolve stacked PR #70 ancestry and keep the security branch independently reviewable.
+1. Review the focused PR #72 integration from `main`; keep the PR draft until independent security and host-acceptance reviews are recorded.
 2. Run current exact-source qualification on Windows, macOS and Ubuntu/Linux. Require all syntax/build, regression, STDIO MCP smoke, curated/holdout/adversarial benchmark, and offline package-archive installation and CLI/MCP smoke checks to pass.
 3. Verify the release artifact's source SHA, package content hash, file list and package manifest match on all OSes.
 4. Obtain another independent security review of the changed installer, Git config preflight, completion gate, queue, lifecycle and package contents.
@@ -117,26 +117,20 @@ The generated Foxy distribution archive declares `Apache-2.0` and contains `LICE
 
 Before release, Md Faizal must confirm that the copyright attribution is supportable for every Foxy-authored package component and that no employer, client, contractor, co-founder or prior contributor owns or controls any included rights. A copyright notice or GitHub account name is not proof of legal ownership. Review each bundled dependency against the exact package output.
 
-## Future npm trusted publisher setup (manual owner action)
+## Deferred npm registry channel
 
-This section is not required for the curl-first GitHub Releases channel. It applies only when the later npm-registry channel is approved. First verify that the `vibesane` npm organization exists and that the intended publishing account has owner/admin rights. Enable 2FA, restrict write/publish membership, and confirm that `@vibesane/foxy` is available to the organization. A 404 from `npm view` is not proof that the scope is unowned.
+PR #72 deliberately ships only the GitHub Release plus curl-first Bash
+bootstrap. It does **not** include an npm publication workflow, an npm Trusted
+Publisher configuration, or a native PowerShell bootstrap. The reference
+`foxy-publish.yml` is not implemented in this branch.
 
-An owner-gated publisher workflow is now included on draft PR #70 at `.github/workflows/foxy-publish.yml`. Its exact npm Trusted Publisher workflow filename is `foxy-publish.yml` (npm asks for the filename, not the path).
-
-The workflow is manual-only and has no push or release trigger. Its `confirm_publication` input defaults to `false`; a false run performs validation and the three-OS qualification without publishing. It rejects non-`foxy-v<package-version>` tags and tags that do not point to a commit already reachable from `main`. The publish job can run only after Windows, macOS and Ubuntu/Linux qualification succeeds, only when the owner explicitly sets `confirm_publication=true`, and only after the protected `npm-release` environment's review gate. It uses npm OIDC/provenance and does not use a long-lived npm token. The job also verifies the package name, exact version, Apache-2.0 metadata, required notice files and archive SHA-256 before invoking npm.
-
-Configure npm Trusted Publishing for:
-- package: `@vibesane/foxy`;
-- GitHub owner: `Darkhero766`;
-- repository: `Vibeguard`;
-- workflow filename: `foxy-publish.yml`;
-- GitHub environment: `npm-release`.
-
-The workflow currently exists only on draft PR #70 and is not runnable from the default branch until the PR stack is reviewed and safely integrated. No npm Trusted Publisher has been configured and no package has been published. Do not create a long-lived npm token or set `confirm_publication=true` until package ownership, legal rights and independent security gates are complete.
-
-The workflow must use GitHub-hosted runners (self-hosted runners are not currently supported), grant only `id-token: write` plus `contents: read`, and use npm CLI 11.5.1+ with Node.js 22.14.0+ (the Foxy runtime requirement of Node.js 24.15.0 already exceeds this). Use current, full-SHA-pinned GitHub Actions; configure `actions/setup-node` with `registry-url: https://registry.npmjs.org` and disable package-manager caching in the publish job. The `repository.url` in the generated package must exactly match `https://github.com/Darkhero766/Vibeguard.git`. npm validates the exact trusted-publisher workflow filename and, when configured, environment name; verify spelling and case. For a public package from this public repository, npm Trusted Publishing automatically generates provenance. Provenance provides cryptographic workflow/source traceability; it is not a security certification. These requirements are separate from the read-only qualification workflow.
-
-No Trusted Publisher has been configured by this work, and no publish workflow has been run.
+Do not configure npm Trusted Publishing, create a long-lived npm token, or
+publish `@vibesane/foxy` from this PR. A separate, independently reviewed
+change is required before an npm channel is implemented. That later work must
+verify npm organization ownership, legal rights to every packaged component,
+the exact package manifest, OIDC identity and protected environment, and
+version-bound cross-platform release evidence. npm publication is not required
+for the first curl-first GitHub Release channel.
 
 ## VibeSane Cloud boundary
 
@@ -147,15 +141,42 @@ Foxy remains local-first and account-independent. Clerk is an optional VibeSane 
 - The completion gate is cooperative, not tamper-proof against the same OS user. Use required CI, protected branches and human review as authoritative external enforcement.
 - Benchmark fixtures are controlled and synthetic; passing benchmarks do not establish real-world false-positive/false-negative rates.
 - Automated CI does not replace live validation in each advertised AI host.
-- This runbook does not configure Clerk/Supabase/Render production services, publish npm, deploy the website or merge either draft PR.
+- This runbook does not configure Clerk/Supabase/Render production services, publish npm, deploy the website or merge PR #72.
 
  
 ## Final qualification evidence — 30 November 2026
 
-The clean integration candidate `e16a9e733ee2b31d2911a1f62acb6a3f2895b5ae` passed [Foxy PR qualification run #46375580438](https://github.com/Darkhero766/Vibeguard/actions/runs/46375580438) on Windows x64, macOS and Ubuntu/Linux with Node.js 24.15.0. Each operating system reports 431/431 release regression tests passed, zero failures, source-syntax checks passed, standalone scanner build passed, connector/installer regressions passed, MCP STDIO integration smoke passed, curated/holdout/additional-adversarial benchmarks passed, and offline package install/CLI/MCP smoke passed. All three reports contain the exact same source SHA and return `candidate_for_independent_human_review` rather than publication approval.
+The Foxy code candidate `c472bc8cb63ba1f64518c7d7697e545f2be724b2`
+passed [Foxy PR qualification run #46377475437](https://github.com/Darkhero766/Vibeguard/actions/runs/46377475437)
+on Windows x64, macOS and Ubuntu/Linux with Node.js 24.15.0. Every platform
+reported 431/431 release regression tests passed and zero failures. Source
+syntax, workspace project-reference build, standalone scanner build,
+connector/installer regressions, MCP STDIO integration smoke,
+curated/holdout/additional-adversarial benchmarks, and offline package
+install/CLI/MCP smoke all passed. The cross-process cancellation test captures
+the worker exit event before awaiting the cancel client, while still requiring
+a normal exit and a persisted `cancelled` state.
 
-The package is `@vibesane/foxy@0.7.0-beta.6`, 33 files. The canonical extracted-package content SHA-256 matches across all three operating systems: `836e64bb8ae6c3a095182363c768d6dffc2420e0f2540925b917c77392c11914`. The GitHub Release asset and evidence sidecar have not been created or published.
+All three platform reports carry that same source revision, the same 33-file
+package manifest and canonical extracted-package SHA-256:
+`836e64bb8ae6c3a095182363c768d6dffc2420e0f2540925b917c77392c11914`.
+The validator returns `candidate_for_independent_human_review`; this is not
+publication approval or a security certification.
 
-The repository SUE workflow also passed on the same exact SHA in [run #46375580310](https://github.com/Darkhero766/Vibeguard/actions/runs/46375580310). Its five-site live core smoke reported 5 reachable and 5 passed. The policy-crawl report is still an informational/manual-review artifact: gold comparison is pending manual review and one linked-page fetch failed, so no policy precision/recall or legal-compliance claim is made.
+The repository SUE workflow also passed on that source revision in
+[SUE Live Benchmark run #46377475433](https://github.com/Darkhero766/Vibeguard/actions/runs/46377475433).
+Its five-site live core smoke reported 5 reachable and 5 passed. The policy
+crawl remains an informational/manual-review artifact: gold comparison is
+pending manual review and one linked-page fetch failed. No policy
+precision/recall or legal-compliance claim is made.
 
-The owner-gated publisher contains a separate `verify-cross-platform-package` job. It downloads all three exact-source artifacts and checks the revision, release decision, all-stage pass state, regression pass counts, package smoke, benchmark evidence and identical version/file manifest/content hash. The optional publish job depends on this aggregate gate and all three OS jobs. The workflow remains manual-only and owner confirmations remain false; it has not been dispatched. The npm package remains unpublished.
+The publisher workflow is manual-only and has six default-false owner
+confirmations. It has not been dispatched. The repository currently has no
+rulesets, and the `foxy-v0.7.0-beta.6` tag/release does not exist. The public
+install endpoint and release asset have not been verified as live. Configure
+and independently verify the protected release environment, zero-bypass
+immutable tag ruleset, distribution rights, incident rollback, real-host
+acceptance and public installer delivery before any tag or publication.
+
+The npm registry channel is deferred. No npm publication workflow or Trusted
+Publisher is part of PR #72. Production has not been modified by this integration.
