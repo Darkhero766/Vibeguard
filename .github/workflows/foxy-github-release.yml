@@ -495,6 +495,8 @@ jobs:
 
           - Source commit: $FOXY_SHA
           - Package archive SHA-256: ${{ steps.evidence.outputs.sha256 }}
+          - Signed SLSA v1 build provenance: verify the archive with `gh attestation verify` and the exact `.github/workflows/foxy-github-release.yml` signer.
+          - Source-matched package evidence: attached as `foxy-release-evidence.json`.
           - Automated qualification: exact-source Windows, macOS and Ubuntu/Linux matrix passed.
           - Distribution: GitHub prerelease asset. npm publication is a separate release decision.
 
@@ -530,12 +532,14 @@ jobs:
           }'
           gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" -F draft=false >/dev/null
           published_release="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id")"
-          FOXY_RELEASE_JSON="$published_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="${{ steps.evidence.outputs.sha256 }}" node -e '
+          FOXY_RELEASE_JSON="$published_release" FOXY_TAG="$tag" FOXY_ARCHIVE="$(basename "$FOXY_ARCHIVE")" FOXY_EXPECTED_SHA="${{ steps.evidence.outputs.sha256 }}" FOXY_EVIDENCE_SHA="$FOXY_EVIDENCE_SHA" node -e '
           const r=JSON.parse(process.env.FOXY_RELEASE_JSON);
           const a=r.assets?.find(x=>x.name===process.env.FOXY_ARCHIVE);
+          const e=r.assets?.find(x=>x.name==="foxy-release-evidence.json");
           if(r.tag_name!==process.env.FOXY_TAG||r.draft!==false||r.prerelease!==true||!a||a.state!=="uploaded"
-            ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA) {
-            throw Error("Published prerelease does not match the verified archive.");
+            ||a.digest!=="sha256:"+process.env.FOXY_EXPECTED_SHA
+            ||!e||e.state!=="uploaded"||e.digest!=="sha256:"+process.env.FOXY_EVIDENCE_SHA) {
+            throw Error("Published prerelease does not match the verified archive and evidence sidecar.");
           }
           process.stdout.write(r.html_url+"\n");
           '
