@@ -44,7 +44,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: foxy-qualification-v3-${{ github.ref }}
+  group: foxy-qualification-v4-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
