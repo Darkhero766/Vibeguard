@@ -33,6 +33,8 @@ assert.ok(releasePublishJob.includes('--signer-workflow "$signer_workflow"')
   'Attestation verification must pin the signer workflow, exact source commit/ref and patched GitHub CLI floor.');
 assert.ok(releasePublishJob.includes('gh release upload "$tag" "$FOXY_ARCHIVE" "$FOXY_EVIDENCE"')
   && releasePublishJob.includes('FOXY_EVIDENCE_SHA')
+  && releasePublishJob.includes('foxy-release-evidence.json')
+  && releasePublishJob.includes('browser_download_url')
   && releasePublishJob.includes('Published prerelease does not match the verified archive and evidence sidecar.'),
   'The release must publish and verify the source-matched evidence sidecar both before and after publication.');
 assert.ok(releasePublishJob.includes('Signed SLSA v1 build provenance')
