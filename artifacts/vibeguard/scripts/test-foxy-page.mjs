@@ -16,6 +16,21 @@ assert.equal(qualificationWorkflow.split('artifacts/vibeguard/public/**').length
   'Both push and pull-request qualification filters must include public bootstrap scripts.');
 const releaseBuildJob = releaseWorkflow.split('  build-release-archive:\n')[1]?.split('\n  publish-github-release:\n')[0] ?? '';
 const releasePublishJob = releaseWorkflow.split('  publish-github-release:\n')[1] ?? '';
+const requiredReleaseAttestations = [
+  'inputs.confirm_github_release == true',
+  'inputs.confirm_independent_security_review == true',
+  'inputs.confirm_real_host_acceptance == true',
+  'inputs.confirm_tag_ruleset_no_bypass_actors == true',
+  'inputs.confirm_distribution_rights == true',
+  'inputs.confirm_operational_rollback == true',
+];
+assert.equal((releaseWorkflow.match(/type: boolean/g) || []).length, requiredReleaseAttestations.length,
+  'The release workflow must expose exactly six explicit owner attestation inputs.');
+assert.equal((releaseWorkflow.match(/default: false/g) || []).length, requiredReleaseAttestations.length,
+  'Every owner attestation must remain default-false.');
+for (const input of requiredReleaseAttestations) {
+  assert.ok(releasePublishJob.includes(input), 'The publish job must require ' + input + '.');
+}
 assert.ok(releaseBuildJob.includes('id-token: write') && releaseBuildJob.includes('attestations: write'),
   'The single release archive build must have only the permissions needed to sign its provenance.');
 assert.ok(releaseBuildJob.includes('uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6')
