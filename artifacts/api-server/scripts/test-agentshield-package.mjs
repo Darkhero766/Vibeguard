@@ -96,7 +96,7 @@ try {
   const installerSource = await readFile(path.resolve(root, '../vibeguard/public/install.sh'), 'utf8');
   const pinnedPackageHash = installerSource.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
   assert(pinnedPackageHash, 'The public bootstrap must pin an independent canonical package-content SHA-256.');
-  assert.equal(pinnedPackageHash[1], packaged.contentSha256,
+  assert(pinnedPackageHash[1] === packaged.contentSha256,
     'The bootstrap package-content pin must match the exact package built by this qualification run.');
   assert(installerSource.includes('FOXY_EXPECTED_PACKAGE_CONTENT_SHA256')
     && installerSource.includes('records.length!==33')
@@ -169,7 +169,7 @@ try {
       'A no-TTY bootstrap must install the CLI without starting project setup.');
     const noCodexConfig = await readFile(path.join(temp, '.codex', 'config.toml'), 'utf8').catch(error =>
       error?.code === 'ENOENT' || error?.code === 'ENOTDIR' ? '' : Promise.reject(error));
-    assert.equal(noCodexConfig, '', 'A no-TTY bootstrap must not start consent-based Codex configuration.');
+    assert(noCodexConfig === '', 'A no-TTY bootstrap must not start consent-based Codex configuration.');
     assert((await readFile(path.join(nonInteractive.home, '.local', 'bin', 'foxy'), 'utf8')).includes('FOXY_MANAGED_SHIM_V1'),
       'A no-TTY bootstrap must leave the verified user-local CLI installed.');
 
@@ -181,7 +181,7 @@ try {
     const tamperedArchive = path.join(temp, 'tampered-foxy.tgz');
     await run('tar', ['-czf', tamperedArchive, 'package'], { cwd: tamperedDir });
     const tampered = await runBootstrap('bootstrap-tampered-home', tamperedArchive);
-    assert.notEqual(tampered.code, 0,
+    assert(tampered.code !== 0,
       'The installer must reject a package whose archive digest is valid but whose canonical file manifest differs.');
     assert(tampered.stderr.includes('Foxy package content manifest verification failed'),
       'The independently pinned content check must reject a same-API-digest tampered archive: ' + tampered.stderr);
