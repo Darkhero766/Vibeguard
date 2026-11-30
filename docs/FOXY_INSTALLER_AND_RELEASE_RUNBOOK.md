@@ -26,9 +26,9 @@ The public URL is not live until an owner-approved website deployment includes t
 
 ### GitHub prerelease publishing for the curl-first channel
 
-The draft PR now includes `.github/workflows/foxy-github-release.yml`. This is a separate distribution path from npm and is the workflow that creates the GitHub Release asset expected by `install.sh`.
+Draft PR #72 (`integration/foxy-beta6`) contains `.github/workflows/foxy-github-release.yml` on a clean branch based directly on `main`. The PR remains draft and unmerged. This is a separate distribution path from npm and is the workflow that creates the GitHub Release asset expected by `install.sh`.
 
-- The workflow is `workflow_dispatch` only. It has no automatic push, tag, or release trigger; the release confirmation and three owner-attestation inputs all default to `false`.
+- The workflow is `workflow_dispatch` only. It has no automatic push, tag, or release trigger; all six release/owner confirmation inputs default to `false`.
 - The selected ref must be `foxy-v<package-version>`, and the exact tag commit must already be reachable from `main`. The workflow checks out the immutable event SHA in each job.
 - Windows, macOS and Ubuntu/Linux each run the complete source-matched qualification. The aggregate job rejects failed/skipped stages, mismatched SHAs, incorrect package evidence, or any difference in the 33-file canonical package manifest.
 - One archive is built from that exact tag. Its package manifest, license, archive filename, size and SHA-256 are checked before it is uploaded.
@@ -45,7 +45,7 @@ The workflow also runs as part of the cross-platform qualification trigger when 
 
 The publisher additionally requires a repository ruleset named **Foxy immutable beta tags**. It must target tags, be active, include only `refs/tags/foxy-v*`, have no exclusions or bypass actors, and enable both the `deletion` and `non_fast_forward` rules. This prevents an already-used release tag from being removed or moved after distribution. The workflow reads the ruleset back and refuses publication if any part of this contract is absent. When the GitHub workflow token cannot read the `bypass_actors` field, the fourth default-false dispatch input `confirm_tag_ruleset_no_bypass_actors` requires the release owner to explicitly attest that the configured ruleset has no bypass actors; if the API does expose the list, it must be present and empty.
 
-The workflow currently exists only on draft PR #70. It cannot be dispatched from the default branch until the PR dependency stack is reviewed and safely integrated. The current PR is not mergeable. Do not create the release tag, publish the asset, or enable the website install control while the workflow is only on the draft branch.
+The workflow currently exists only on draft PR #72; it is not present on the default branch and cannot be dispatched there yet. PR #72 is technically mergeable as a Git diff but remains draft and unmerged pending independent review and owner acceptance. A read-only repository check found no configured repository rulesets and no `foxy-v0.7.0-beta.6` tag or release. The publisher therefore cannot pass its immutable-tag gate yet. Do not create the release tag, publish the asset, or enable the website install control until the required ruleset and protected environment are configured and all owner gates are satisfied.
 
 The common Bash bootstrap supports macOS/Linux and Windows 10/11 through Git Bash. It does not run in native PowerShell or Command Prompt. The separate npm-based PowerShell script is not part of this release channel and must not be advertised. The npm Trusted Publishing workflow is independent and remains disabled.
 
@@ -150,10 +150,12 @@ Foxy remains local-first and account-independent. Clerk is an optional VibeSane 
 - This runbook does not configure Clerk/Supabase/Render production services, publish npm, deploy the website or merge either draft PR.
 
  
-## Final qualification evidence — 28 November 2026
+## Final qualification evidence — 30 November 2026
 
-The latest exact code/workflow candidate `e6ab2fcfd373f3473bc6d282eabebfcc105db2c6` passed [Actions run #46167652859](https://github.com/Darkhero766/Vibeguard/actions/runs/46167652859) on Windows x64, macOS arm64 and Ubuntu/Linux x64, Node.js 24.15.0. Each OS reports 477/477 regression tests, all required qualification steps passed, no skipped/failed stages, successful MCP STDIO smoke and successful offline package-install/CLI/MCP smoke.
+The clean integration candidate `e16a9e733ee2b31d2911a1f62acb6a3f2895b5ae` passed [Foxy PR qualification run #46375580438](https://github.com/Darkhero766/Vibeguard/actions/runs/46375580438) on Windows x64, macOS and Ubuntu/Linux with Node.js 24.15.0. Each operating system reports 431/431 release regression tests passed, zero failures, source-syntax checks passed, standalone scanner build passed, connector/installer regressions passed, MCP STDIO integration smoke passed, curated/holdout/additional-adversarial benchmarks passed, and offline package install/CLI/MCP smoke passed. All three reports contain the exact same source SHA and return `candidate_for_independent_human_review` rather than publication approval.
 
-The package is `@vibesane/foxy@0.7.0-beta.6`, 33 files. The full per-file manifest and canonical package-content SHA-256 match across all three operating systems: `39bb5a4893f49c2a035454bb9ac063eb09e41b5a05a826621558bd2280818b98`. The outer `.tgz` wrapper hash can differ by OS archive representation; the 33 extracted package files and their hashes match.
+The package is `@vibesane/foxy@0.7.0-beta.6`, 33 files. The canonical extracted-package content SHA-256 matches across all three operating systems: `836e64bb8ae6c3a095182363c768d6dffc2420e0f2540925b917c77392c11914`. The GitHub Release asset and evidence sidecar have not been created or published.
 
-The owner-gated publisher now contains a separate `verify-cross-platform-package` job. It downloads all three exact-source artifacts and checks the revision, release decision, production untouched flag, all-stage pass state, regression pass counts, package smoke, benchmark evidence and identical version/file manifest/content hash. The optional publish job depends on this aggregate gate as well as all three OS jobs. This workflow has not been dispatched and is not runnable from the default branch until the PR stack is safely integrated. The npm package remains unpublished.
+The repository SUE workflow also passed on the same exact SHA in [run #46375580310](https://github.com/Darkhero766/Vibeguard/actions/runs/46375580310). Its five-site live core smoke reported 5 reachable and 5 passed. The policy-crawl report is still an informational/manual-review artifact: gold comparison is pending manual review and one linked-page fetch failed, so no policy precision/recall or legal-compliance claim is made.
+
+The owner-gated publisher contains a separate `verify-cross-platform-package` job. It downloads all three exact-source artifacts and checks the revision, release decision, all-stage pass state, regression pass counts, package smoke, benchmark evidence and identical version/file manifest/content hash. The optional publish job depends on this aggregate gate and all three OS jobs. The workflow remains manual-only and owner confirmations remain false; it has not been dispatched. The npm package remains unpublished.
