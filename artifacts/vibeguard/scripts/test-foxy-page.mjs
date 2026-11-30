@@ -117,11 +117,11 @@ if (process.platform === 'win32') {
         + gitBashResult.stderr);
     assert.match(gitBashResult.stderr, /GitHub release metadata failed verification/i);
     const gitBashCalls = await readFile(gitBashLog, 'utf8');
-    assert.equal(gitBashCalls.trim().split(/\\r?\\n/).length, 1,
+    assert.equal(gitBashCalls.trim().split(/\r?\n/).length, 1,
       'Windows Git Bash bootstrap must stop after one invalid release metadata request.');
     assert.match(gitBashCalls,
-      /api\\.github\\.com\\/repos\\/Darkhero766\\/Vibeguard\\/releases\\/tags\\/foxy-v0\\.7\\.0-beta\\.6/);
-    assert.doesNotMatch(gitBashCalls, /\\.tgz|npm/i,
+      /api\.github\.com\/repos\/Darkhero766\/Vibeguard\/releases\/tags\/foxy-v0\.7\.0-beta\.6/);
+    assert.doesNotMatch(gitBashCalls, /\.tgz|npm/i,
       'Windows Git Bash bootstrap must not download a package or invoke npm after invalid metadata.');
     assert.equal((await readdir(gitBashHome)).length, 0,
       'Windows Git Bash bootstrap must not create installation state when release metadata is invalid.');
