@@ -74,6 +74,62 @@ if (process.platform === 'win32') {
     `PowerShell bootstrap syntax must be valid: ${powershellSyntax.stderr}`);
 }
 
+
+if (process.platform === 'win32') {
+  // Exercise the shared curl bootstrap under Git Bash, not only its syntax.
+  // The fake GitHub response intentionally contains no archive asset, so the
+  // script must fail closed before creating installation state or downloading
+  // or executing a package.
+  const gitBash = spawnSync('where.exe', ['bash.exe'], { encoding: 'utf8', windowsHide: true });
+  const cygpathLookup = spawnSync('where.exe', ['cygpath.exe'], { encoding: 'utf8', windowsHide: true });
+  assert.equal(gitBash.status, 0, 'Windows qualification requires Git Bash to execute the shared curl installer.');
+  assert.equal(cygpathLookup.status, 0, 'Windows qualification requires cygpath from Git for Windows.');
+  const bashExe = gitBash.stdout.split(/\\r?\\n/).map(value => value.trim()).find(Boolean);
+  const cygpathExe = cygpathLookup.stdout.split(/\\r?\\n/).map(value => value.trim()).find(Boolean);
+  const gitBashFixture = await mkdtemp(path.join(os.tmpdir(), 'foxy-gitbash-'));
+  try {
+    const gitBashHome = path.join(gitBashFixture, 'home');
+    const gitBashLog = path.join(gitBashFixture, 'curl.log');
+    await mkdir(gitBashHome, { recursive: true });
+    const toPosixPath = (nativePath) => {
+      const converted = spawnSync(cygpathExe, ['-u', nativePath], { encoding: 'utf8', windowsHide: true });
+      assert.equal(converted.status, 0, 'Git Bash path conversion failed: ' + converted.stderr);
+      return converted.stdout.trim();
+    };
+    const curlJson = '{"tag_name":"foxy-v0.7.0-beta.6","draft":false,"prerelease":true,"assets":[]}';
+    const bashCommand = [
+      `function curl() { printf '%s\\n' "$*" >> "$FOXY_TEST_LOG"; printf '%s\\n' '${curlJson}'; }`,
+      'export -f curl',
+      'bash "$FOXY_INSTALL_SCRIPT"',
+    ].join('; ');
+    const gitBashResult = spawnSync(bashExe, ['-c', bashCommand], {
+      cwd: gitBashFixture,
+      env: {
+        ...process.env,
+        HOME: toPosixPath(gitBashHome),
+        FOXY_TEST_LOG: toPosixPath(gitBashLog),
+        FOXY_INSTALL_SCRIPT: toPosixPath(path.join(root, 'public', 'install.sh')),
+      },
+      encoding: 'utf8', windowsHide: true, timeout: 30_000,
+    });
+    assert.equal(gitBashResult.status, 2,
+      'Windows Git Bash must execute the curl bootstrap and fail closed on missing verified release asset: '
+        + gitBashResult.stderr);
+    assert.match(gitBashResult.stderr, /GitHub release metadata failed verification/i);
+    const gitBashCalls = await readFile(gitBashLog, 'utf8');
+    assert.equal(gitBashCalls.trim().split(/\\r?\\n/).length, 1,
+      'Windows Git Bash bootstrap must stop after one invalid release metadata request.');
+    assert.match(gitBashCalls,
+      /api\\.github\\.com\\/repos\\/Darkhero766\\/Vibeguard\\/releases\\/tags\\/foxy-v0\\.7\\.0-beta\\.6/);
+    assert.doesNotMatch(gitBashCalls, /\\.tgz|npm/i,
+      'Windows Git Bash bootstrap must not download a package or invoke npm after invalid metadata.');
+    assert.equal((await readdir(gitBashHome)).length, 0,
+      'Windows Git Bash bootstrap must not create installation state when release metadata is invalid.');
+  } finally {
+    await rm(gitBashFixture, { recursive: true, force: true });
+  }
+}
+
 const bootstrapFixture = await mkdtemp(path.join(os.tmpdir(), 'foxy-bootstrap-guard-'));
 try {
   const bin = path.join(bootstrapFixture, 'bin');
