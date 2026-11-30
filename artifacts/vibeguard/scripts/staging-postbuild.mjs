@@ -20,7 +20,10 @@ const [sourceInstaller, builtInstaller] = await Promise.all([
 if (builtInstaller !== sourceInstaller) {
   throw new Error('Vite output must serve the exact reviewed public/install.sh at /install.sh.');
 }
-if (!/^#!\/usr\/bin\/env bash\r?\n/.test(builtInstaller)) {
+if (builtInstaller.includes('\r')) {
+  throw new Error('The reviewed public Bash installer must use LF line endings on every platform.');
+}
+if (!builtInstaller.startsWith('#!/usr/bin/env bash' + String.fromCharCode(10))) {
   throw new Error('The built /install.sh does not begin with the expected Bash shebang.');
 }
 if (!builtInstaller.includes("readonly VERSION='" + AGENTSHIELD_VERSION + "'")) {

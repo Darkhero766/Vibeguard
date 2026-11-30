@@ -12,7 +12,8 @@ const source = await readFile(sourcePath);
 const sourceText = source.toString('utf8');
 const expectedVersion = "readonly VERSION='" + AGENTSHIELD_VERSION + "'";
 const expectedPin = sourceText.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
-assert.ok(/^#!\/usr\/bin\/env bash\r?\n/.test(sourceText), 'Reviewed source must be a Bash installer.');
+assert.ok(!sourceText.includes('\r') && sourceText.startsWith('#!/usr/bin/env bash\n'),
+  'Reviewed source must be an LF-only Bash installer.');
 assert.ok(sourceText.includes(expectedVersion), 'Installer version must match the canonical package version.');
 assert.ok(expectedPin, 'Installer must carry a 64-character canonical package-content SHA-256 pin.');
 
