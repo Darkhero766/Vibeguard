@@ -22,7 +22,7 @@ assert.ok(page.includes('Beta ' + version), 'The website beta version must match
 assert.ok(installer.includes("readonly VERSION='" + version + "'"), 'The curl installer must pin the same package version.');
 assert.ok(page.includes("VITE_FOXY_BETA_INSTALL_ENABLED === 'true'"), 'Public installation must require an explicit build-time opt-in.');
 assert.ok(page.includes('Public installer not available yet'), 'The page must state when installation is unavailable.');
-assert.ok(page.includes('read-only'), 'The page must explain the read-only MCP boundary.');
+assert.match(page, /read-only/i, 'The page must explain the read-only MCP boundary.');
 assert.ok(page.includes('cooperative'), 'The page must disclose the cooperative completion-gate limitation.');
 assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.includes('Cursor'), 'The target host integrations must be visible.');
 assert.ok(app.includes("path === '/foxy'") && app.includes('FoxyPage'), 'The application router must expose /foxy.');
