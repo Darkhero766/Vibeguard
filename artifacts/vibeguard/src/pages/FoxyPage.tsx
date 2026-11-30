@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { ArrowRight, Check, Clipboard, Code2, Eye, Github, Lock, ShieldCheck, Terminal, Workflow } from 'lucide-react';
+import { ArrowRight, Check, Clipboard, Eye, Github, Lock, ShieldCheck, Terminal, Workflow } from 'lucide-react';
 import { Link } from 'wouter';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
-const FOXY_VERSION = '0.7.0-beta.6';
 const INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';
 const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
 
@@ -97,7 +96,7 @@ export default function FoxyPage() {
               </div>
               <div className="mt-6 flex items-baseline justify-between gap-3">
                 <span className="text-[36px] font-semibold tracking-[-0.05em]">Foxy</span>
-                <span className="font-mono text-[10px] text-[#a8ada5]">Beta {FOXY_VERSION}</span>
+                <span className="font-mono text-[10px] text-[#a8ada5]">Beta 0.7.0-beta.6</span>
               </div>
               <p className="mt-2 text-[13px] leading-6 text-[#c2c6be]">The candidate is undergoing independent security and real-host acceptance review. Public installation is intentionally disabled until those gates are complete.</p>
               <div className="mt-6 border border-[#495047] bg-[#101311] p-4">
