@@ -66,7 +66,7 @@ const records=[];
 function walk(directory,relative) {
   const names=fs.readdirSync(directory).sort();
   for(const name of names) {
-    if(!name||name==="."||name===".."||name.includes("/")||name.includes("\\\\"))throw Error("Unsafe package entry name");
+    if(!name||name==="."||name===".."||name.includes("/")||name.includes("\\"))throw Error("Unsafe package entry name");
     const target=path.join(directory,name);
     const itemPath=relative?relative+"/"+name:name;
     const info=fs.lstatSync(target);
@@ -84,9 +84,9 @@ if(records.length!==33)throw Error("Expected exactly 33 regular package files");
 const aggregate=crypto.createHash("sha256");
 let previous="";
 for(const file of records) {
-  if(!file.path||file.path.startsWith("/")||file.path.includes("\\\\")||file.path.split("/").some(part=>!part||part==="."||part==="..")||(previous&&previous>=file.path))throw Error("Invalid package manifest path ordering");
+  if(!file.path||file.path.startsWith("/")||file.path.includes("\\")||file.path.split("/").some(part=>!part||part==="."||part==="..")||(previous&&previous>=file.path))throw Error("Invalid package manifest path ordering");
   previous=file.path;
-  aggregate.update(file.path).update("\\0").update(String(file.bytes)).update("\\0").update(file.sha256).update("\\0");
+  aggregate.update(file.path).update("\0").update(String(file.bytes)).update("\0").update(file.sha256).update("\0");
 }
 const actual=aggregate.digest("hex");
 if(actual!==process.env.FOXY_EXPECTED_PACKAGE_CONTENT_SHA256)throw Error("Package content manifest does not match the independently pinned SHA-256");
