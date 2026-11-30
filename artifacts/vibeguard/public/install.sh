@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+umask 077
+
+# Pinned, self-contained GitHub Release bootstrap. No npm registry is used.
+readonly VERSION='0.7.0-beta.6'
+readonly TAG="foxy-v$VERSION"
+readonly REPO='Darkhero766/Vibeguard'
+readonly ARCHIVE="vibesane-foxy-$VERSION.tgz"
+readonly API_URL="https://api.github.com/repos/$REPO/releases/tags/$TAG"
+readonly RELEASE_BASE="https://github.com/$REPO/releases/download/$TAG"
+
+fail() { printf 'Foxy installer: %s\n' "$1" >&2; exit 2; }
+for command_name in node git curl tar; do
+  command -v "$command_name" >/dev/null 2>&1 || fail "Install Node.js 24.15+, Git, curl and tar first (missing $command_name)."
+done
+NODE_BIN="$(command -v node)"
+node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a<24||(a===24&&b<15))throw Error("Node.js 24.15+ is required")' || fail 'Unsupported Node.js version.'
+[[ -n "$HOME" && "$HOME" = /* ]] || fail 'HOME must be an absolute path.'
+
+RELEASE_JSON="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 \
+  -H 'Accept: application/vnd.github+json' -H 'X-GitHub-Api-Version: 2022-11-28' "$API_URL")" \
+  || fail "Foxy $VERSION is not published as a GitHub beta release yet; nothing was installed."
+
+ASSET_DIGEST="$(FOXY_RELEASE_JSON="$RELEASE_JSON" FOXY_TAG="$TAG" FOXY_ARCHIVE="$ARCHIVE" FOXY_BASE="$RELEASE_BASE" node -e '
+const r=JSON.parse(process.env.FOXY_RELEASE_JSON);
+const a=r.assets?.find(x=>x.name===process.env.FOXY_ARCHIVE);
+if(r.tag_name!==process.env.FOXY_TAG||r.draft!==false||r.prerelease!==true||!a||a.state!=="uploaded"
+ || !Number.isSafeInteger(a.size)||a.size<1||a.size>8000000
+ || a.browser_download_url!==process.env.FOXY_BASE+"/"+process.env.FOXY_ARCHIVE
+ || typeof a.digest!=="string"||!/^sha256:[a-f0-9]{64}$/.test(a.digest)) {
+ throw Error("The pinned prerelease or its SHA-256 asset metadata is invalid.");
+}
+process.stdout.write(a.digest);
+')" || fail 'GitHub release metadata failed verification.'
+
+TEMP_DIR="$(mktemp -d /tmp/foxy-install.XXXXXXXX)" || fail 'Could not create a temporary directory.'
+chmod 700 "$TEMP_DIR"
+trap 'rm -rf "$TEMP_DIR"' EXIT
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 \
+  "$RELEASE_BASE/$ARCHIVE" --output "$TEMP_DIR/$ARCHIVE" || fail 'Foxy archive download failed.'
+
+ACTUAL_DIGEST="$(node -e 'const fs=require("node:fs"),c=require("node:crypto");process.stdout.write("sha256:"+c.createHash("sha256").update(fs.readFileSync(process.argv[1])).digest("hex"))' "$TEMP_DIR/$ARCHIVE")" \
+  || fail 'Could not calculate package SHA-256.'
+[[ "$ACTUAL_DIGEST" == "$ASSET_DIGEST" ]] || fail 'Package SHA-256 does not match GitHub release metadata.'
+
+tar -tzf "$TEMP_DIR/$ARCHIVE" > "$TEMP_DIR/names" || fail 'The downloaded package is not a valid gzip tar archive.'
+tar -tvzf "$TEMP_DIR/$ARCHIVE" > "$TEMP_DIR/details" || fail 'Could not inspect package archive entries.'
+node -e '
+const fs=require("node:fs"),n=fs.readFileSync(process.argv[1],"utf8").trim().split(/\r?\n/),d=fs.readFileSync(process.argv[2],"utf8").trim().split(/\r?\n/);
+if(n.length<30||n.length>100||d.length!==n.length)throw Error("Unexpected archive entry count");
+for(let i=0;i<n.length;i++){const p=n[i].replace(/\/$/,"");if((p!=="package"&&!p.startsWith("package/"))||p.includes("\\")||p.split("/").some(x=>!x||x==="."||x==="..")||!["-","d"].includes(d[i][0]))throw Error("Unsafe path, link or special archive entry");}
+for(const f of ["package/package.json","package/LICENSE","package/NOTICE","package/THIRD_PARTY_NOTICES.txt","package/scripts/vibesane.mjs","package/scripts/agentshield-mcp-stdio.mjs","package/scripts/agentshield-cursor-stop.mjs","package/dist/agentshield.mjs"])if(!n.includes(f))throw Error("Missing "+f);
+' "$TEMP_DIR/names" "$TEMP_DIR/details" || fail 'Foxy archive safety checks failed.'
+
+mkdir "$TEMP_DIR/unpack"
+tar -xzf "$TEMP_DIR/$ARCHIVE" -C "$TEMP_DIR/unpack" || fail 'Could not extract the verified Foxy package.'
+PACKAGE_DIR="$TEMP_DIR/unpack/package"
+FOXY_PACKAGE_DIR="$PACKAGE_DIR" FOXY_VERSION="$VERSION" node -e '
+const fs=require("node:fs"),p=process.env.FOXY_PACKAGE_DIR,m=JSON.parse(fs.readFileSync(p+"/package.json","utf8"));
+if(m.name!=="@vibesane/foxy"||m.version!==process.env.FOXY_VERSION||m.license!=="Apache-2.0"
+ ||m.engines?.node!==">=24.15.0"||m.bin?.foxy!=="./scripts/vibesane.mjs"
+ ||m.bin?.vibesane!=="./scripts/vibesane.mjs"
+ ||m.bin?.["vibesane-mcp"]!=="./scripts/agentshield-mcp-stdio.mjs"
+ ||m.bin?.["vibesane-cursor-stop"]!=="./scripts/agentshield-cursor-stop.mjs")throw Error("Package identity, license or runtime mismatch");
+' || fail 'Foxy package manifest validation failed.'
+
+FOXY_HOME="$HOME/.local/share/foxy"
+FOXY_BIN="$HOME/.local/bin"
+for path in "$HOME/.local" "$HOME/.local/share" "$FOXY_HOME" "$FOXY_HOME/releases" "$FOXY_BIN"; do
+  [[ ! -L "$path" ]] || fail "Refusing symlinked install path: $path"
+done
+mkdir -p "$FOXY_HOME/releases" "$FOXY_BIN"
+chmod 700 "$FOXY_HOME" "$FOXY_HOME/releases" "$FOXY_BIN"
+DEST="$FOXY_HOME/releases/$VERSION"
+if [[ -e "$DEST" || -L "$DEST" ]]; then
+  [[ -d "$DEST" && ! -L "$DEST" ]] || fail 'Existing Foxy version path is unsafe.'
+  FOXY_EXPECTED_DIR="$PACKAGE_DIR" FOXY_EXISTING_DIR="$DEST" node -e '
+const fs=require("node:fs"),path=require("node:path"),crypto=require("node:crypto");
+function manifest(root) {
+  const records=[];
+  function visit(directory,relative) {
+    for (const name of fs.readdirSync(directory)) {
+      const target=path.join(directory,name);
+      const itemRelative=relative ? relative+"/"+name : name;
+      const info=fs.lstatSync(target);
+      if (info.isSymbolicLink()) throw new Error("Symlinks are not permitted in an installed Foxy release.");
+      if (info.isDirectory()) visit(target,itemRelative);
+      else if (info.isFile()) {
+        const bytes=fs.readFileSync(target);
+        records.push([itemRelative,bytes.length,crypto.createHash("sha256").update(bytes).digest("hex")]);
+      } else throw new Error("Unsupported installed Foxy filesystem entry.");
+    }
+  }
+  visit(root,"");
+  records.sort((a,b)=>a[0]<b[0]?-1:a[0]>b[0]?1:0);
+  return JSON.stringify(records);
+}
+if (manifest(process.env.FOXY_EXPECTED_DIR)!==manifest(process.env.FOXY_EXISTING_DIR)) {
+  throw new Error("Existing Foxy release content differs from the verified download.");
+}
+' || fail 'Existing Foxy release content does not match the verified archive; refusing to execute or overwrite it.'
+else
+  mv "$PACKAGE_DIR" "$DEST"
+fi
+# Re-assert private permissions on both fresh and previously verified installs.
+chmod -R go-rwx "$DEST"
+
+write_shim() {
+  local name="$1" entry="$2" command_path="$FOXY_BIN/$1" quoted_node quoted_entry shim
+  [[ ! -L "$command_path" ]] || fail "Refusing to replace a symlinked command: $command_path"
+  if [[ -e "$command_path" ]] && ! grep -q '^# FOXY_MANAGED_SHIM_V1$' "$command_path"; then
+    fail "The command $command_path already exists and is not managed by Foxy."
+  fi
+  printf -v quoted_node '%q' "$NODE_BIN"
+  printf -v quoted_entry '%q' "$DEST/$entry"
+  shim="$(mktemp "$FOXY_BIN/.foxy-shim.XXXXXXXX")"
+  printf '#!/bin/sh\n# FOXY_MANAGED_SHIM_V1\nexec %s %s "$@"\n' "$quoted_node" "$quoted_entry" > "$shim"
+  chmod 700 "$shim"
+  mv -f "$shim" "$command_path"
+}
+
+write_shim foxy scripts/vibesane.mjs
+write_shim vibesane scripts/vibesane.mjs
+write_shim vibesane-mcp scripts/agentshield-mcp-stdio.mjs
+write_shim vibesane-cursor-stop scripts/agentshield-cursor-stop.mjs
+
+# Invoke the exact verified user-local launcher we just installed. Do not rely
+# on PATH being updated in the parent shell or on an inherited environment var.
+FOXY_COMMAND="$FOXY_BIN/foxy"
+
+printf 'Foxy %s installed for this user. SHA-256 verified: %s\n' "$VERSION" "$ACTUAL_DIGEST"
+if [[ ":$PATH:" != *":$FOXY_BIN:"* ]]; then
+  printf 'Add to PATH: export PATH="%s:$PATH"\n' "$FOXY_BIN"
+fi
+# Reopen the controlling terminal rather than probing /dev/tty with -r/-w:
+# those tests can report true in CI even when opening the device fails.
+# A non-interactive bootstrap still installs the verified CLI, but it must
+# never launch a consent prompt without a real terminal.
+if { exec 9<>/dev/tty; } 2>/dev/null; then
+  printf 'Starting project-scoped setup. Review and approve the exact configuration plan when prompted.\n'
+  "$FOXY_COMMAND" install "$@" <&9
+  exec 9>&-
+else
+  printf 'No interactive terminal was detected; Foxy is installed but project setup was not started.\n'
+  printf 'Open your project in a terminal and run: foxy install\n'
+fi
