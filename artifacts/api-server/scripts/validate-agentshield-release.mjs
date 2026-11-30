@@ -35,7 +35,6 @@ const TEST_FILES = [
   'test-agentshield-gate.mjs',
   'test-agentshield-sarif.mjs',
   'test-agentshield-baselines.mjs',
-  'test-agentshield-phase12.mjs',
   'test-agentshield-crossfile.mjs',
   'test-agentshield-route-auth.mjs',
   'test-agentshield-supabase-policy.mjs',

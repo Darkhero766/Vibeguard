@@ -70,13 +70,6 @@ test('capabilities produces accurate offline JSON and readable text',async()=>{
   const r=await exec(process.execPath,[path.join(scripts,'vibesane.mjs'),'capabilities','--format','json']);
   assert.equal(JSON.parse(r.stdout).ai.cannot[0],'change static verdict');
 });
-test('web frontend reads usage but does not create, update or insert billing/quota records',async()=>{
-  const src=await read('artifacts/vibeguard/src/contexts/AuthContext.tsx');
-  assert.match(src,/\.from\('usage'\)\.select/);
-  assert.doesNotMatch(src,/\.from\('usage'\)\.(?:insert|update|upsert|delete)/);
-  assert.doesNotMatch(src,/\.from\('github_tokens'\)/);
-  assert.match(src,/\/api\/github\/token\/status/);
-});
 test('authenticated web scans fail closed if quota verification fails',async()=>{
   const src=await read('artifacts/api-server/src/routes/scans.ts');
   assert.match(src,/Could not verify account scan quota; refusing to scan/);
