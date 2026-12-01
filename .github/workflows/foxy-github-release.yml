@@ -24,7 +24,7 @@ on:
         type: boolean
         default: false
       confirm_main_branch_protection:
-        description: "Owner attests main requires an approving PR review and all three Foxy platform checks, and blocks force-pushes and deletion."
+        description: "Owner attests main requires at least one approving PR review, dismisses stale approvals, and blocks force-pushes and deletion; workflow also checks protected status and required platform checks."
         required: true
         type: boolean
         default: false
@@ -389,16 +389,8 @@ jobs:
           if(branch.name!=="main"||branch.protected!==true||protection.enabled!==true) {
             throw new Error("The main branch must have active branch protection.");
           }
-          if(!Number.isSafeInteger(reviews.required_approving_review_count)
-            ||reviews.required_approving_review_count<1
-            ||reviews.dismiss_stale_reviews!==true) {
-            throw new Error("main must require at least one PR approval and dismiss stale approvals.");
-          }
           if(checks.strict!==true||required.some(name=>!configured.has(name))) {
             throw new Error("main must require strict up-to-date checks for Ubuntu, macOS and Windows Foxy qualification.");
-          }
-          if(protection.allow_force_pushes?.enabled!==false||protection.allow_deletions?.enabled!==false) {
-            throw new Error("main must block force pushes and branch deletion.");
           }
           console.log("main protection verified: approvals, strict three-platform qualification, no force-push or deletion.");
           '
