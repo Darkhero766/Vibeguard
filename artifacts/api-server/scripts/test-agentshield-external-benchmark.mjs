@@ -118,7 +118,7 @@ test('score gate refuses unadjudicated output instead of fabricating accuracy', 
   assert.equal(result.precision, null);
   assert.equal(result.recall, null);
   assert.ok(result.blockers.some(x => /30 unique, independently verified positive/.test(x)));
-  assert.ok(result.blockers.some(x => /30 independently reviewed negative/.test(x)));
+  assert.ok(result.blockers.some(x => /30 unique, independently reviewed negative/.test(x)));
 });
 
 
