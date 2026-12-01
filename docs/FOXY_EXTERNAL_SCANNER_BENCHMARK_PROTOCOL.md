@@ -33,7 +33,7 @@ Workflow artifact files:
 - `external-benchmark-report.sha256`: checksum of the exact report bytes.
 - `external-benchmark-adjudication.template.json`: one row per alert with two independent reviewer slots, adjudicator slot, plus empty known-vulnerability and negative-control registers.
 
-Two independent reviewers must classify every alert as TP, FP, uncertain or duplicate and provide rationale plus evidence references. Disagreements require a third independent adjudicator. Duplicate alerts must reference a canonical alert. Reviewers must also add verified known-vulnerability records for FN measurement and reviewed negative controls. Do not infer clean/negative status from absence of an alert or repository reputation.
+Two independent reviewers must classify every alert as TP, FP, uncertain or duplicate and provide rationale plus evidence references. Disagreements require a third independent adjudicator. Duplicate alerts must reference a canonical alert. Reviewers must also add verified known-vulnerability records for FN measurement and reviewed negative controls. Each known-vulnerability and negative-control record must bind to a project ID, the exact frozen commit, and a file path in that project's `scannedPaths`; known-vulnerability records require two distinct reviewers, and false-negative labels are valid only for source paths that were actually scanned. Do not infer clean/negative status from absence of an alert or repository reputation.
 
 After adjudication, run:
 

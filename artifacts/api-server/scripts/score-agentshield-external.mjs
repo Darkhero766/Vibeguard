@@ -120,6 +120,8 @@ export function scoreExternalBenchmark(report, adjudication) {
     if (label === 'duplicate') add(project, 'duplicates');
   }
 
+  const projectById = new Map((report.projects || []).map(project => [project.id, project]));
+  if (projectById.size !== (report.projects || []).length) blockers.push('External report contains duplicate project IDs.');
   const knownVulnerabilities = Array.isArray(adjudication.knownVulnerabilities)
     ? adjudication.knownVulnerabilities : [];
   const knownIds = new Set();
@@ -129,13 +131,27 @@ export function scoreExternalBenchmark(report, adjudication) {
       continue;
     }
     knownIds.add(vulnerability.id);
-    if (vulnerability.verified !== true || !vulnerability.projectId || !vulnerability.commit
-      || !vulnerability.ruleId || !vulnerability.severity || !vulnerability.path
-      || !vulnerability.evidenceRef || !vulnerability.reviewerId) {
-      blockers.push('Known vulnerability ' + vulnerability.id + ' lacks independent evidence or review metadata.');
+    const project = projectById.get(vulnerability.projectId);
+    const reviewersValid = vulnerability.reviewer1Id && vulnerability.reviewer2Id
+      && vulnerability.reviewer1Id !== vulnerability.reviewer2Id;
+    if (vulnerability.verified !== true || !project || !vulnerability.commit
+      || project.commit !== vulnerability.commit || !vulnerability.ruleId
+      || !vulnerability.severity || !vulnerability.path || !vulnerability.evidenceRef
+      || !reviewersValid || !Array.isArray(project.scannedPaths)
+      || !project.scannedPaths.includes(vulnerability.path)) {
+      blockers.push('Known vulnerability ' + vulnerability.id
+        + ' must bind to a pinned, actually scanned path and have two distinct reviewers plus source evidence.');
       continue;
     }
     if (vulnerability.scanDetected === false) {
+      const conflicting = findings.some(f => f.projectId === vulnerability.projectId
+        && f.commit === vulnerability.commit && f.ruleId === vulnerability.ruleId
+        && f.path === vulnerability.path
+        && adjudicatedById.get(f.alertId) === 'TP');
+      if (conflicting) {
+        blockers.push('Known vulnerability ' + vulnerability.id + ' is marked missed but has a TP alert at the same path/rule.');
+        continue;
+      }
       add(totals, 'fn');
       const rule = perRule[vulnerability.ruleId] ||= { tp: 0, fp: 0, fn: 0 };
       const severity = perSeverity[vulnerability.severity] ||= { tp: 0, fp: 0, fn: 0 };
@@ -146,8 +162,10 @@ export function scoreExternalBenchmark(report, adjudication) {
       const matched = findingById.get(vulnerability.matchedAlertId);
       if (!matched || matched.projectId !== vulnerability.projectId
         || matched.commit !== vulnerability.commit || matched.ruleId !== vulnerability.ruleId
+        || matched.path !== vulnerability.path || matched.severity !== vulnerability.severity
         || adjudicatedById.get(vulnerability.matchedAlertId) !== 'TP') {
-        blockers.push('Detected known vulnerability ' + vulnerability.id + ' must map to an independently adjudicated TP alert.');
+        blockers.push('Detected known vulnerability ' + vulnerability.id
+          + ' must map to a same-path, same-rule, same-severity independently adjudicated TP alert.');
       }
     } else {
       blockers.push('Known vulnerability ' + vulnerability.id + ' requires scanDetected true or false.');
@@ -161,10 +179,14 @@ export function scoreExternalBenchmark(report, adjudication) {
   for (const control of negativeControls) {
     if (!control.id || negativeIds.has(control.id)) { blockers.push('Negative-control entries require unique IDs.'); continue; }
     negativeIds.add(control.id);
-    if (control.verified !== true || control.expectedNoFinding !== true || !control.projectId
-      || !control.commit || !control.ruleId || !control.path || !control.evidenceRef
-      || !control.reviewer1Id || !control.reviewer2Id || control.reviewer1Id === control.reviewer2Id) {
-      blockers.push('Negative control ' + control.id + ' requires two independent reviewers and evidence.');
+    const project = projectById.get(control.projectId);
+    if (control.verified !== true || control.expectedNoFinding !== true || !project
+      || !control.commit || project.commit !== control.commit || !control.ruleId
+      || !control.path || !control.evidenceRef || !control.reviewer1Id || !control.reviewer2Id
+      || control.reviewer1Id === control.reviewer2Id
+      || !Array.isArray(project.scannedPaths) || !project.scannedPaths.includes(control.path)) {
+      blockers.push('Negative control ' + control.id
+        + ' must bind to a pinned, actually scanned path and have two distinct reviewers plus source evidence.');
       continue;
     }
     const matches = findings.filter(f => f.projectId === control.projectId

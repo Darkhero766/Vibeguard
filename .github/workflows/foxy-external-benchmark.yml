@@ -29,8 +29,10 @@ jobs:
       npm_config_audit: "false"
       npm_config_fund: "false"
       npm_config_update_notifier: "false"
-      FOXY_EXTERNAL_BENCHMARK_OUTPUT: ${{ runner.temp }}/foxy-external-benchmark
     steps:
+      - name: Prepare benchmark output directory
+        run: echo "FOXY_EXTERNAL_BENCHMARK_OUTPUT=$RUNNER_TEMP/foxy-external-benchmark" >> "$GITHUB_ENV"
+
       - name: Checkout exact scanner revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -57,6 +59,8 @@ jobs:
         run: pnpm --filter @workspace/api-server run build:agentshield
 
       - name: Scan 30 immutable public repository revisions without executing project code
+        env:
+          FOXY_BENCHMARK_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm --filter @workspace/api-server run benchmark:agentshield:external
 
       - name: Upload scan and blank adjudication evidence

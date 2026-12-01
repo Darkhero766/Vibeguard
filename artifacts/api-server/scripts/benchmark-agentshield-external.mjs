@@ -106,8 +106,10 @@ export function stableFindingId(projectId, commit, finding) {
 }
 
 function gitEnv(home) {
+  const env = { ...process.env };
+  delete env.FOXY_BENCHMARK_GITHUB_TOKEN;
   return {
-    ...process.env,
+    ...env,
     HOME: home,
     GIT_CONFIG_NOSYSTEM: '1',
     GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig-empty'),
@@ -168,22 +170,35 @@ async function readBlobsBatch(repoPath, entries, env) {
   return blobs;
 }
 
-async function fetchTree(project) {
-  const url = 'https://api.github.com/repos/' + project.repository + '/git/trees/' + project.commit + '?recursive=1';
+async function githubJson(url, description) {
   const response = await fetch(url, {
     headers: {
       Accept: 'application/vnd.github+json',
       'X-GitHub-Api-Version': '2022-11-28',
       'User-Agent': 'Foxy-External-Benchmark/1.0',
+      ...(process.env.FOXY_BENCHMARK_GITHUB_TOKEN
+        ? { Authorization: 'Bearer ' + process.env.FOXY_BENCHMARK_GITHUB_TOKEN }
+        : {}),
     },
     signal: AbortSignal.timeout(45000),
   });
-  if (!response.ok) throw new Error('GitHub tree API returned HTTP ' + response.status);
-  const tree = await response.json();
-  if (!Array.isArray(tree.tree) || tree.sha !== project.commit) {
-    throw new Error('GitHub returned an unexpected tree for the pinned commit.');
+  if (!response.ok) throw new Error('GitHub ' + description + ' API returned HTTP ' + response.status);
+  return response.json();
+}
+
+export async function fetchTree(project) {
+  // Git Trees API expects a tree SHA, not a commit SHA. Resolve the exact
+  // pinned commit first and then request its root tree recursively.
+  const base = 'https://api.github.com/repos/' + project.repository;
+  const commitData = await githubJson(base + '/git/commits/' + project.commit, 'commit');
+  if (commitData.sha !== project.commit || !/^[a-f0-9]{40}$/i.test(commitData.tree?.sha || '')) {
+    throw new Error('GitHub returned commit metadata that does not match the frozen SHA.');
   }
-  return tree;
+  const tree = await githubJson(base + '/git/trees/' + commitData.tree.sha + '?recursive=1', 'tree');
+  if (!Array.isArray(tree.tree) || tree.sha !== commitData.tree.sha) {
+    throw new Error('GitHub returned an unexpected root tree for the pinned commit.');
+  }
+  return { ...tree, pinnedCommitSha: commitData.sha };
 }
 
 async function scanProject(project, tempRoot, manifest) {
@@ -201,7 +216,7 @@ async function scanProject(project, tempRoot, manifest) {
 
   const tree = await fetchTree(project);
   const treeSelection = selectSourceEntries(tree.tree);
-  const licenseFile = tree.tree.find(entry => entry.type === 'blob'
+  const licenseFile = tree.tree.find(entry => entry.type === 'blob' && entry.mode !== '120000'
     && !entry.path.includes('/') && /^(license|licence|copying)(\..*)?$/i.test(entry.path));
   await git(['init', '--quiet'], objectRoot, env);
   await git(['remote', 'add', 'origin', repoUrl], objectRoot, env);
@@ -276,7 +291,8 @@ async function scanProject(project, tempRoot, manifest) {
   const skippedSourceCount = treeSelection.candidates.length - safeFiles.length;
   const scannerComplete = scannerStatus === 'complete';
   const sampleComplete = !tree.truncated && skippedSourceCount === 0
-    && treeSelection.unsupported.length === 0 && scannerComplete;
+    && treeSelection.unsupported.length === 0 && treeSelection.symlinks.length === 0
+    && treeSelection.ignored.length === 0 && scannerComplete;
   const status = scanError ? 'failed'
     : scannerStatus === 'no_supported_source_files' ? 'no_supported_source_files'
       : sampleComplete ? 'complete' : 'partial_coverage';
@@ -299,6 +315,7 @@ async function scanProject(project, tempRoot, manifest) {
     supportedCandidateBytes: treeSelection.candidateBytes,
     selectedFileCount: treeSelection.selected.length,
     scannedFileCount: safeFiles.length,
+    scannedPaths: safeFiles.map(file => file.path),
     scannedBytes: selectedByteCount,
     scannedLines: safeFiles.reduce((sum, file) => sum + file.lines, 0),
     fileCoverageRatio: treeSelection.candidates.length
@@ -308,13 +325,18 @@ async function scanProject(project, tempRoot, manifest) {
     unsupportedSourceFileCount: treeSelection.unsupported.length,
     ignoredSourceFileCount: treeSelection.ignored.length,
     symlinkSourceFileCount: treeSelection.symlinks.length,
+    sourceExclusions: {
+      unsupported: { total: treeSelection.unsupported.length, paths: treeSelection.unsupported.slice(0, 500), truncated: treeSelection.unsupported.length > 500 },
+      ignored: { total: treeSelection.ignored.length, paths: treeSelection.ignored.slice(0, 500), truncated: treeSelection.ignored.length > 500 },
+      symlinks: { total: treeSelection.symlinks.length, paths: treeSelection.symlinks.slice(0, 500), truncated: treeSelection.symlinks.length > 500 },
+    },
     skipped: {
-      fileLimit: treeSelection.skipped.fileLimit.length,
-      fileTooLarge: treeSelection.skipped.fileTooLarge.length,
-      byteLimit: treeSelection.skipped.byteLimit.length,
-      missingSize: treeSelection.skipped.missingSize.length,
-      lfsPointers: skippedAfterFetch.lfsPointers.length,
-      invalidUtf8: skippedAfterFetch.invalidUtf8.length,
+      fileLimit: { total: treeSelection.skipped.fileLimit.length, paths: treeSelection.skipped.fileLimit.slice(0, 500), truncated: treeSelection.skipped.fileLimit.length > 500 },
+      fileTooLarge: { total: treeSelection.skipped.fileTooLarge.length, paths: treeSelection.skipped.fileTooLarge.slice(0, 500), truncated: treeSelection.skipped.fileTooLarge.length > 500 },
+      byteLimit: { total: treeSelection.skipped.byteLimit.length, paths: treeSelection.skipped.byteLimit.slice(0, 500), truncated: treeSelection.skipped.byteLimit.length > 500 },
+      missingSize: { total: treeSelection.skipped.missingSize.length, paths: treeSelection.skipped.missingSize.slice(0, 500), truncated: treeSelection.skipped.missingSize.length > 500 },
+      lfsPointers: { total: skippedAfterFetch.lfsPointers.length, paths: skippedAfterFetch.lfsPointers.slice(0, 500), truncated: skippedAfterFetch.lfsPointers.length > 500 },
+      invalidUtf8: { total: skippedAfterFetch.invalidUtf8.length, paths: skippedAfterFetch.invalidUtf8.slice(0, 500), truncated: skippedAfterFetch.invalidUtf8.length > 500 },
     },
     scannerStatus,
     status,
@@ -356,11 +378,12 @@ async function main() {
       throw new Error('Invalid or unpinned project in frozen manifest: ' + String(project.id));
     }
   }
-  const scannerStat = await readFile(scannerPath).catch(() => null);
-  if (!scannerStat) throw new Error('Build AgentShield before running the external benchmark.');
+  const scannerBytes = await readFile(scannerPath).catch(() => null);
+  if (!scannerBytes) throw new Error('Build AgentShield before running the external benchmark.');
+  const scannerBinarySha256 = createHash('sha256').update(scannerBytes).digest('hex');
   const manifestBytes = await readFile(manifestPath);
   const manifestSha256 = createHash('sha256').update(manifestBytes).digest('hex');
-  const scannerRevision = process.env.GITHUB_SHA || (await exec('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })).stdout.trim();
+  const scannerRevision = process.env.GITHUB_SHA || (await exec('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, env: { ...process.env, FOXY_BENCHMARK_GITHUB_TOKEN: '' } })).stdout.trim();
   const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'foxy-external-'));
   const outputDir = process.env.FOXY_EXTERNAL_BENCHMARK_OUTPUT
     ? path.resolve(process.env.FOXY_EXTERNAL_BENCHMARK_OUTPUT)
@@ -397,6 +420,7 @@ async function main() {
       frozenAt: manifest.frozenAt,
       datasetManifestSha256: manifestSha256,
       scannerRevision,
+      scannerBinarySha256,
       scannerPath: 'artifacts/api-server/dist/agentshield.mjs',
       startedAt: runStartedAt,
       projectCount: projects.length,
@@ -430,9 +454,10 @@ async function main() {
       datasetId: manifest.datasetId,
       datasetManifestSha256: manifestSha256,
       scannerRevision,
+      scannerBinarySha256,
       reportSha256,
       status: 'template_only_unreviewed',
-      reviewerInstructions: 'Two independent reviewers label every alert TP, FP, uncertain or duplicate. Disagreements require a third adjudicator. Add independently verified known vulnerabilities for FN measurement and reviewed negative controls. Do not fill labels using scanner output alone.',
+      reviewerInstructions: 'Two independent reviewers label every alert TP, FP, uncertain or duplicate. Disagreements require a third adjudicator. Known vulnerabilities and negative controls must bind to a project ID, exact pinned commit and a path in that project scannedPaths. Each known vulnerability requires two distinct reviewers, evidenceRef and scanDetected true/false; a missed case is an FN only when that exact path was scanned. Do not fill labels using scanner output alone.',
       alerts: alerts.map(alert => ({
         alertId: alert.alertId, projectId: alert.projectId, repository: alert.repository,
         commit: alert.commit, ruleId: alert.ruleId, severity: alert.severity,

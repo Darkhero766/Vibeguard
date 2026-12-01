@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId,
+  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree,
 } from './benchmark-agentshield-external.mjs';
 import { wilsonInterval, scoreExternalBenchmark } from './score-agentshield-external.mjs';
 
@@ -88,4 +88,103 @@ test('score gate refuses unadjudicated output instead of fabricating accuracy', 
   assert.equal(result.recall, null);
   assert.ok(result.blockers.some(x => /30 independently verified positive/.test(x)));
   assert.ok(result.blockers.some(x => /30 independently reviewed negative/.test(x)));
+});
+
+
+test('GitHub API commit-to-tree resolution requests the exact pinned root tree SHA', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  const commitSha = 'a'.repeat(40);
+  const treeSha = 'b'.repeat(40);
+  globalThis.fetch = async url => {
+    calls.push(String(url));
+    const payload = calls.length === 1
+      ? { sha: commitSha, tree: { sha: treeSha } }
+      : { sha: treeSha, tree: [] };
+    return new Response(JSON.stringify(payload), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    });
+  };
+  try {
+    const result = await fetchTree({ repository: 'example/project', commit: commitSha });
+    assert.equal(result.sha, treeSha);
+    assert.equal(result.pinnedCommitSha, commitSha);
+    assert.match(calls[0], new RegExp('/git/commits/' + commitSha + '$'));
+    assert.match(calls[1], new RegExp('/git/trees/' + treeSha + '\\?recursive=1$'));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('scoring accepts complete path-bound evidence but rejects a false-negative label outside scanned paths', () => {
+  const commit = 'a'.repeat(40);
+  const paths = [
+    ...Array.from({ length: 30 }, (_, i) => 'src/vuln-' + String(i + 1) + '.ts'),
+    ...Array.from({ length: 30 }, (_, i) => 'src/negative-' + String(i + 1) + '.ts'),
+  ];
+  const projects = Array.from({ length: 30 }, (_, i) => ({
+    id: 'P' + String(i + 1).padStart(2, '0'),
+    repository: 'example/project-' + (i + 1),
+    commit,
+    status: 'complete',
+    scannedPaths: i === 0 ? paths : [],
+    scannedFileCount: i === 0 ? paths.length : 0,
+    supportedCandidateFileCount: i === 0 ? paths.length : 0,
+    scannedBytes: 6000,
+    supportedCandidateBytes: 6000,
+    scannedLines: 1000,
+    scanDurationMs: 100,
+  }));
+  const finding = {
+    alertId: 'alert-1', projectId: 'P01', repository: 'example/project-1',
+    commit, ruleId: 'rule-x', severity: 'High', path: 'src/vuln-1.ts',
+  };
+  const report = {
+    benchmarkType: 'pinned_external_project_alert_discovery_not_adjudicated_accuracy',
+    projects, alerts: [finding], datasetId: 'external-v1',
+    datasetManifestSha256: 'b'.repeat(64), scannerRevision: 'c'.repeat(40),
+  };
+  const adjudication = {
+    datasetId: report.datasetId,
+    datasetManifestSha256: report.datasetManifestSha256,
+    scannerRevision: report.scannerRevision,
+    alerts: [{
+      alertId: 'alert-1',
+      reviewer1: { reviewerId: 'reviewer-a', label: 'TP', rationale: 'Confirmed source evidence', evidenceRef: 'source://p01/line1' },
+      reviewer2: { reviewerId: 'reviewer-b', label: 'TP', rationale: 'Independent confirmation', evidenceRef: 'source://p01/line1' },
+    }],
+    knownVulnerabilities: Array.from({ length: 30 }, (_, i) => ({
+      id: 'V' + String(i + 1).padStart(2, '0'),
+      projectId: 'P01', commit, ruleId: 'rule-x', severity: 'High',
+      path: paths[i], evidenceRef: 'source://p01/vuln-' + (i + 1),
+      reviewer1Id: 'reviewer-a', reviewer2Id: 'reviewer-b',
+      verified: true, scanDetected: i === 0,
+      ...(i === 0 ? { matchedAlertId: 'alert-1' } : {}),
+    })),
+    negativeControls: Array.from({ length: 30 }, (_, i) => ({
+      id: 'N' + String(i + 1).padStart(2, '0'),
+      projectId: 'P01', commit, ruleId: 'rule-x', path: paths[30 + i],
+      evidenceRef: 'source://p01/negative-' + (i + 1),
+      reviewer1Id: 'reviewer-a', reviewer2Id: 'reviewer-b',
+      verified: true, expectedNoFinding: true,
+    })),
+    reviewerSignoff: {
+      approved: true, reviewers: ['reviewer-a', 'reviewer-b'],
+      signedAt: '2026-12-01T00:00:00.000Z',
+      noReproducibleFalsePositiveFloods: true,
+    },
+  };
+  const accepted = scoreExternalBenchmark(report, adjudication);
+  assert.equal(accepted.releaseEvidenceReadyForHumanDecision, true);
+  assert.equal(accepted.totals.tp, 1);
+  assert.equal(accepted.totals.fn, 29);
+  assert.equal(accepted.totals.fp, 0);
+  assert.equal(accepted.precision, 1);
+  assert.equal(accepted.recall, 1 / 30);
+
+  const tampered = structuredClone(adjudication);
+  tampered.knownVulnerabilities[1].path = 'src/not-scanned.ts';
+  const rejected = scoreExternalBenchmark(report, tampered);
+  assert.equal(rejected.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(rejected.blockers.some(blocker => /actually scanned path/.test(blocker)));
 });
