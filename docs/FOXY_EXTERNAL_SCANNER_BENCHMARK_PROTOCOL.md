@@ -1,44 +1,65 @@
-# External scanner benchmark protocol (Issue #62)
+# Foxy scanner external benchmark — operational protocol
 
-Status: **protocol/scaffold only**. No external-project scan, label, adjudication or accuracy result is claimed by this document. This protocol is intended to prevent the synthetic target-rule benchmarks from being misrepresented as external scanner accuracy.
+Status: engineering harness added; actual external scan and independent adjudication still pending. This document does not claim accuracy results.
 
-## 1. Dataset selection and pinning
+## Frozen candidate sample
 
-Select 30 public projects or deliberately vulnerable fixtures with documented license/permission and a pinned immutable commit SHA. Selection must be documented before scoring. Include clean/negative examples and vulnerable/positive examples across supported JS, TS, Next.js, Supabase SQL and configuration surfaces. Do not include unsupported-language cases in the accuracy denominator; report those separately as coverage limitations.
+The frozen dataset is `benchmark-external-projects.v1.json` (30 entries with immutable 40-character commit pins and SPDX metadata inspected on 1 December 2026):
+- 3 intentionally vulnerable learning applications: OWASP NodeGoat, OWASP Juice Shop and DVNA.
+- 27 natural public reference projects spanning JavaScript/TypeScript web frameworks, auth libraries, Supabase and example applications.
 
-For each project record: dataset ID, upstream URL, commit SHA, license, selection rationale, language/framework, expected supported checks, scan scope, scanner version/commit, corpus/ruleset version, scan date, files/bytes analyzed, ignored files, unsupported files, failures, duration, and report artifact hash. Never execute arbitrary fixture-project code; use source-only scanning in a disposable, network-restricted runner. Do not log or retain real secrets discovered in public projects; redact them in evidence.
+The 27 reference projects are **unlabeled natural samples**, not presumed secure or clean negative examples. The intentionally vulnerable cohort establishes known-vulnerable project context, not ground truth for every scanner rule. A human reviewer must identify specific vulnerable code paths and map them to supported rule IDs before recall can be measured.
 
-## 2. Multi-label adjudication
+## Execution
 
-Treat all scanner output as candidate alerts, not verdicts. Each alert must be independently reviewed by two reviewers where feasible, with disagreements resolved by a third adjudicator. Labels: TP, FP, uncertain, duplicate. Reviewers must record rule ID, severity, location, evidence, rationale, exploitability context, and whether the check is within declared scanner coverage. Duplicates must reference the canonical alert. Uncertain cases are reported separately and excluded from point estimates with sensitivity bounds documented.
+The dedicated workflow is `.github/workflows/foxy-external-benchmark.yml`. It runs on push to `integration/foxy-beta6` when benchmark code/manifest changes, or by manual dispatch after the workflow exists on an authorized branch.
 
-To measure false negatives, create a separately curated and pinned set of supported, known-vulnerable cases with source evidence and expected detector families. Do not use scanner output to define ground truth. Preserve the holdout set from tuning and document any contamination.
+The runner:
+1. Verifies all 30 entries have unique IDs, fixed commit SHAs and SPDX metadata.
+2. Reads the recursive GitHub tree for each exact commit and records file sizes, unsupported/ignored paths, symlinks and truncated trees.
+3. Performs a shallow partial Git fetch of the exact SHA and retrieves only selected blob objects.
+4. Uses deterministic lexical path order and the scanner's bounded limits (100 supported files, 1 MB/file, 8 MB/project).
+5. Places selected source files in a temporary isolated Git worktree and runs only the built AgentShield scanner.
+6. Does not run repository code, project package managers, install project dependencies, run tests, fetch submodules or enable Git LFS.
+7. Removes the temporary source tree and emits reports with source paths and finding metadata only; raw source and secret values are not included.
+8. Generates a hash-bound blank adjudication template.
 
-## 3. Metrics
+The runner is a source-only static scan. Its output is candidate alerts, not verdicts. Any project with truncated tree metadata, unsupported/ignored files, symlinks, LFS pointers, oversized files, file/byte limits, failed scans or incomplete scanner status is marked partial/failed; it cannot be described as a clean scan.
 
-Report multi-label results across all adjudicated alerts and known vulnerable cases, plus per-rule and per-severity results. Report TP, FP, FN, uncertain, duplicates, precision, recall (only when a meaningful labeled positive denominator exists), alerts per 1,000 analyzed lines, duplicate rate, p50/p95 scan duration, scan failure rate, and coverage (files/bytes). Report confidence intervals and sampling limitations. Also retain the existing synthetic target-rule benchmark as a distinct regression metric.
+## Artifacts and independent scoring
 
-Do not count a repository as clean when scan coverage is incomplete, failed, unsupported or unknown. Never infer recall from an unlabeled repository or a corpus consisting only of scanner findings.
+Workflow artifact files:
+- `external-benchmark-report.json`: pinned revision, file/byte coverage, per-project scan status, alerts and limitations.
+- `external-benchmark-report.sha256`: checksum of the exact report bytes.
+- `external-benchmark-adjudication.template.json`: one row per alert with two independent reviewer slots, adjudicator slot, plus empty known-vulnerability and negative-control registers.
 
-## 4. Dataset-selection safeguards
+Two independent reviewers must classify every alert as TP, FP, uncertain or duplicate and provide rationale plus evidence references. Disagreements require a third independent adjudicator. Duplicate alerts must reference a canonical alert. Reviewers must also add verified known-vulnerability records for FN measurement and reviewed negative controls. Do not infer clean/negative status from absence of an alert or repository reputation.
 
-- Selection criteria and dataset list are frozen before results are inspected.
-- Prefer diverse, maintained, licensed repositories and purpose-built vulnerable fixtures with clear source-level evidence.
-- Record license and commit pin for every source. Review redistribution rights before publishing source or excerpts.
-- Keep a separate tuning set and holdout; do not tune on the final holdout.
-- Avoid oversampling examples for rules that already perform well; disclose stratification.
-- Document exclusions, reasons, and any failed scans. Do not silently drop difficult cases.
-- Use source-only scan and prohibit execution of repository scripts or tests.
-- Redact credentials and sensitive personal data from public benchmark reports.
+After adjudication, run:
 
-## 5. Acceptance targets and release disposition
+```bash
+node artifacts/api-server/scripts/score-agentshield-external.mjs \
+  external-benchmark-report.json \
+  external-benchmark-adjudication.json
+```
 
-Issue #62 proposes Critical/High precision >= 90% in adjudicated supported-rule cases and no reproducible false-positive floods. These are proposed release targets, not achieved results. Recall and coverage must be reported transparently; no blanket scanner accuracy claim is authorized by this protocol. A human reviewer must sign the final report and decide whether evidence meets release criteria.
+The scorer checks the exact report hash, scanner revision, dataset hash, distinct reviewer identities, evidence references, disagreement resolution, duplicate references, known vulnerabilities and negative controls. It reports aggregate, per-rule and per-severity TP/FP/FN, precision/recall with Wilson 95% intervals, negative-control specificity, alerts per 1,000 analyzed lines, duplicate rate, p50/p95 scan duration, scan failure rate and file/byte coverage. It fails closed if review evidence is incomplete.
 
-## 6. Files and report schema
+## Issue #62 closure conditions
 
-Use `benchmark-projects.template.json` for project records and `benchmark-adjudication.template.json` for alert-level review. Store actual results as a versioned report artifact; do not replace templates with fabricated labels. The report must include dataset and scanner revisions, source hashes, methodology, exclusions, aggregate/per-rule/per-severity metrics, uncertainty, coverage, performance, failures, and reviewer signoff.
+Issue #62 remains open until all of the following are supported by actual artifacts and human review:
+- 30 pinned sources are scanned with failures and partial coverage accurately reported.
+- License metadata and root license-file presence are checked; redistribution/legal clearance is separately reviewed.
+- Every emitted alert is independently adjudicated.
+- At least 30 independently verified positive vulnerability cases are entered for recall/FN analysis.
+- At least 30 independently reviewed negative controls are entered.
+- Critical/High precision is at least 90% on the adjudicated supported-rule cases.
+- No reproducible false-positive floods remain, with explicit reviewer disposition.
+- Recall, confidence intervals, coverage gaps, exclusions and scan failures are reported honestly.
+- Independent human signoff is recorded.
 
-## 7. Safety boundary
+The score gate cannot close Issue #62 by itself. A human must assess the benchmark report, limitations and reviewer evidence. Synthetic challenge-corpus results remain separate regression metrics and must not be represented as this external benchmark.
 
-This protocol does not authorize production deployment, production DB/Auth/billing changes, migrations, automated remediation, executing external project code, or closing Issue #62. The issue remains open until actual evidence is gathered, independently adjudicated, and human-approved.
+## Safety and release boundaries
+
+No production database/Auth/billing/configuration/secret changes, deployment, migration, automatic remediation, PR merge, tag or release are authorized by this benchmark workflow. Keep PR #72 draft and unmerged until its independent security, host-acceptance, ownership and repository-governance gates are separately satisfied.

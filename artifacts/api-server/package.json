@@ -49,7 +49,10 @@
     "test:agentshield:connect": "node --test ./scripts/test-agentshield-connect.mjs ./scripts/test-agentshield-installer.mjs",
     "qualify:foxy": "node ./scripts/run-foxy-qualification.mjs",
     "qualify:foxy:all": "node ./scripts/run-foxy-full-qualification.mjs",
-    "test:agentshield:installer": "node --test ./scripts/test-agentshield-installer.mjs"
+    "test:agentshield:installer": "node --test ./scripts/test-agentshield-installer.mjs",
+    "benchmark:agentshield:external": "node ./scripts/benchmark-agentshield-external.mjs",
+    "benchmark:agentshield:external:score": "node ./scripts/score-agentshield-external.mjs",
+    "test:agentshield:external-benchmark": "node --test ./scripts/test-agentshield-external-benchmark.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",

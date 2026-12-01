@@ -1,0 +1,286 @@
+#!/usr/bin/env node
+// Scores only independently adjudicated, hash-bound external benchmark evidence.
+import { createHash } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const LABELS = new Set(['TP', 'FP', 'uncertain', 'duplicate']);
+
+export function wilsonInterval(successes, total, z = 1.959963984540054) {
+  if (!Number.isInteger(successes) || !Number.isInteger(total) || total < 0
+    || successes < 0 || successes > total || total === 0) return null;
+  const p = successes / total;
+  const z2 = z * z;
+  const denominator = 1 + z2 / total;
+  const center = (p + z2 / (2 * total)) / denominator;
+  const margin = z * Math.sqrt((p * (1 - p) / total) + (z2 / (4 * total * total))) / denominator;
+  return { lower: Math.max(0, center - margin), upper: Math.min(1, center + margin), confidence: 0.95 };
+}
+
+function rate(counts) {
+  const precisionDenominator = counts.tp + counts.fp;
+  const recallDenominator = counts.tp + counts.fn;
+  return {
+    ...counts,
+    precision: precisionDenominator ? counts.tp / precisionDenominator : null,
+    precision95CI: wilsonInterval(counts.tp, precisionDenominator),
+    recall: recallDenominator ? counts.tp / recallDenominator : null,
+    recall95CI: wilsonInterval(counts.tp, recallDenominator),
+  };
+}
+
+function percentile(values, p) {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const rank = Math.max(0, Math.min(sorted.length - 1, Math.ceil(p * sorted.length) - 1));
+  return sorted[rank];
+}
+
+function add(target, field) { target[field] = (target[field] || 0) + 1; }
+function groupKey(ruleId, severity) { return String(ruleId) + '|' + String(severity); }
+
+export function scoreExternalBenchmark(report, adjudication) {
+  const blockers = [];
+  if (report?.benchmarkType !== 'pinned_external_project_alert_discovery_not_adjudicated_accuracy') {
+    blockers.push('Unexpected benchmark report type.');
+  }
+  if (!Array.isArray(report.projects) || report.projects.length !== 30) blockers.push('Expected exactly 30 pinned projects.');
+  if (adjudication?.datasetId !== report.datasetId
+    || adjudication?.datasetManifestSha256 !== report.datasetManifestSha256
+    || adjudication?.scannerRevision !== report.scannerRevision) {
+    blockers.push('Adjudication does not bind to this dataset manifest and scanner revision.');
+  }
+
+  const findings = Array.isArray(report.alerts) ? report.alerts : [];
+  const findingById = new Map(findings.map(f => [f.alertId, f]));
+  const adjudicatedById = new Map();
+  const totals = { tp: 0, fp: 0, fn: 0, uncertain: 0, duplicates: 0 };
+  const perRule = {};
+  const perSeverity = {};
+  const perRuleSeverity = {};
+  const perProject = {};
+  const labelFor = (record, id) => {
+    const first = record.reviewer1 || {};
+    const second = record.reviewer2 || {};
+    if (!first.reviewerId || !second.reviewerId || first.reviewerId === second.reviewerId) {
+      blockers.push('Alert ' + id + ' requires two distinct reviewer identities.');
+      return null;
+    }
+    if (!LABELS.has(first.label) || !LABELS.has(second.label)) {
+      blockers.push('Alert ' + id + ' has an incomplete or invalid reviewer label.');
+      return null;
+    }
+    if (!first.evidenceRef || !second.evidenceRef || !first.rationale || !second.rationale) {
+      blockers.push('Alert ' + id + ' requires evidence references and rationale from both reviewers.');
+      return null;
+    }
+    if (first.label === second.label) return first.label;
+    const third = record.adjudicator || {};
+    if (!third.reviewerId || third.reviewerId === first.reviewerId || third.reviewerId === second.reviewerId
+      || !LABELS.has(third.label) || !third.evidenceRef || !third.rationale) {
+      blockers.push('Disagreement for alert ' + id + ' requires a third independent adjudicator.');
+      return null;
+    }
+    return third.label;
+  };
+
+  const reviewRecords = Array.isArray(adjudication.alerts) ? adjudication.alerts : [];
+  if (reviewRecords.length !== findings.length) blockers.push('Every emitted alert must have exactly one adjudication record.');
+  for (const record of reviewRecords) {
+    const id = record.alertId;
+    const finding = findingById.get(id);
+    if (!finding) { blockers.push('Adjudication references an unknown alert: ' + String(id)); continue; }
+    if (adjudicatedById.has(id)) { blockers.push('Duplicate adjudication record for alert: ' + id); continue; }
+    const label = labelFor(record, id);
+    if (!label) continue;
+    if (label === 'duplicate') {
+      if (!record.canonicalAlertId || record.canonicalAlertId === id || !findingById.has(record.canonicalAlertId)) {
+        blockers.push('Duplicate alert ' + id + ' must reference an existing canonical alert.');
+        continue;
+      }
+      add(totals, 'duplicates');
+    } else {
+      add(totals, label.toLowerCase());
+      const rule = perRule[finding.ruleId] ||= { tp: 0, fp: 0, fn: 0 };
+      const severity = perSeverity[finding.severity] ||= { tp: 0, fp: 0, fn: 0 };
+      const group = groupKey(finding.ruleId, finding.severity);
+      const combined = perRuleSeverity[group] ||= { tp: 0, fp: 0, fn: 0 };
+      if (label === 'TP') { add(rule, 'tp'); add(severity, 'tp'); add(combined, 'tp'); }
+      if (label === 'FP') { add(rule, 'fp'); add(severity, 'fp'); add(combined, 'fp'); }
+      if (label === 'uncertain') {
+        const project = perProject[finding.projectId] ||= { tp: 0, fp: 0, uncertain: 0, duplicates: 0 };
+        add(project, 'uncertain');
+      }
+    }
+    adjudicatedById.set(id, label);
+    const project = perProject[finding.projectId] ||= { tp: 0, fp: 0, uncertain: 0, duplicates: 0 };
+    if (label === 'TP') add(project, 'tp');
+    if (label === 'FP') add(project, 'fp');
+    if (label === 'duplicate') add(project, 'duplicates');
+  }
+
+  const knownVulnerabilities = Array.isArray(adjudication.knownVulnerabilities)
+    ? adjudication.knownVulnerabilities : [];
+  const knownIds = new Set();
+  for (const vulnerability of knownVulnerabilities) {
+    if (!vulnerability.id || knownIds.has(vulnerability.id)) {
+      blockers.push('Known-vulnerability entries require unique IDs.');
+      continue;
+    }
+    knownIds.add(vulnerability.id);
+    if (vulnerability.verified !== true || !vulnerability.projectId || !vulnerability.commit
+      || !vulnerability.ruleId || !vulnerability.severity || !vulnerability.path
+      || !vulnerability.evidenceRef || !vulnerability.reviewerId) {
+      blockers.push('Known vulnerability ' + vulnerability.id + ' lacks independent evidence or review metadata.');
+      continue;
+    }
+    if (vulnerability.scanDetected === false) {
+      add(totals, 'fn');
+      const rule = perRule[vulnerability.ruleId] ||= { tp: 0, fp: 0, fn: 0 };
+      const severity = perSeverity[vulnerability.severity] ||= { tp: 0, fp: 0, fn: 0 };
+      const group = groupKey(vulnerability.ruleId, vulnerability.severity);
+      const combined = perRuleSeverity[group] ||= { tp: 0, fp: 0, fn: 0 };
+      add(rule, 'fn'); add(severity, 'fn'); add(combined, 'fn');
+    } else if (vulnerability.scanDetected === true) {
+      const matched = findingById.get(vulnerability.matchedAlertId);
+      if (!matched || matched.projectId !== vulnerability.projectId
+        || matched.commit !== vulnerability.commit || matched.ruleId !== vulnerability.ruleId
+        || adjudicatedById.get(vulnerability.matchedAlertId) !== 'TP') {
+        blockers.push('Detected known vulnerability ' + vulnerability.id + ' must map to an independently adjudicated TP alert.');
+      }
+    } else {
+      blockers.push('Known vulnerability ' + vulnerability.id + ' requires scanDetected true or false.');
+    }
+  }
+
+  const negativeControls = Array.isArray(adjudication.negativeControls) ? adjudication.negativeControls : [];
+  const negativeIds = new Set();
+  let trueNegativeControls = 0;
+  let matchedNegativeControls = 0;
+  for (const control of negativeControls) {
+    if (!control.id || negativeIds.has(control.id)) { blockers.push('Negative-control entries require unique IDs.'); continue; }
+    negativeIds.add(control.id);
+    if (control.verified !== true || control.expectedNoFinding !== true || !control.projectId
+      || !control.commit || !control.ruleId || !control.path || !control.evidenceRef
+      || !control.reviewer1Id || !control.reviewer2Id || control.reviewer1Id === control.reviewer2Id) {
+      blockers.push('Negative control ' + control.id + ' requires two independent reviewers and evidence.');
+      continue;
+    }
+    const matches = findings.filter(f => f.projectId === control.projectId
+      && f.commit === control.commit && f.ruleId === control.ruleId && f.path === control.path);
+    if (!matches.length) trueNegativeControls += 1;
+    else {
+      matchedNegativeControls += 1;
+      if (matches.some(f => adjudicatedById.get(f.alertId) !== 'FP')) {
+        blockers.push('A finding matching negative control ' + control.id + ' must be adjudicated FP.');
+      }
+    }
+  }
+
+  const signoff = adjudication.reviewerSignoff || {};
+  const signoffReviewers = Array.isArray(signoff.reviewers) ? signoff.reviewers : [];
+  if (signoff.approved !== true || signoffReviewers.length < 2
+    || new Set(signoffReviewers).size !== signoffReviewers.length
+    || !signoff.signedAt || !signoff.noReproducibleFalsePositiveFloods) {
+    blockers.push('Final human signoff requires two reviewers, timestamp, and explicit false-positive-flood disposition.');
+  }
+
+  const scanDurations = (report.projects || []).map(p => p.scanDurationMs).filter(Number.isFinite);
+  const scanFiles = (report.projects || []).reduce((sum, p) => sum + (p.scannedFileCount || 0), 0);
+  const scanLines = (report.projects || []).reduce((sum, p) => sum + (p.scannedLines || 0), 0);
+  const candidateFiles = (report.projects || []).reduce((sum, p) => sum + (p.supportedCandidateFileCount || 0), 0);
+  const scannedBytes = (report.projects || []).reduce((sum, p) => sum + (p.scannedBytes || 0), 0);
+  const candidateBytes = (report.projects || []).reduce((sum, p) => sum + (p.supportedCandidateBytes || 0), 0);
+  const failedProjects = (report.projects || []).filter(p => p.status === 'failed').length;
+  const coverage = {
+    scannedFiles: scanFiles, supportedCandidateFiles: candidateFiles,
+    fileRatio: candidateFiles ? scanFiles / candidateFiles : null,
+    scannedBytes, supportedCandidateBytes: candidateBytes,
+    byteRatio: candidateBytes ? scannedBytes / candidateBytes : null,
+    projectStatuses: {
+      complete: (report.projects || []).filter(p => p.status === 'complete').length,
+      partial: (report.projects || []).filter(p => p.status === 'partial_coverage').length,
+      failed: failedProjects,
+      noSupportedFiles: (report.projects || []).filter(p => p.status === 'no_supported_source_files').length,
+    },
+    treeTruncatedProjects: (report.projects || []).filter(p => p.treeTruncated).length,
+  };
+  const result = {
+    schemaVersion: 1,
+    benchmarkType: 'independently_adjudicated_external_project_accuracy',
+    datasetId: report.datasetId,
+    datasetManifestSha256: report.datasetManifestSha256,
+    scannerRevision: report.scannerRevision,
+    sourceReportSha256: adjudication.reportSha256,
+    generatedAt: new Date().toISOString(),
+    totals,
+    precision: totals.tp + totals.fp ? totals.tp / (totals.tp + totals.fp) : null,
+    precision95CI: wilsonInterval(totals.tp, totals.tp + totals.fp),
+    recall: totals.tp + totals.fn ? totals.tp / (totals.tp + totals.fn) : null,
+    recall95CI: wilsonInterval(totals.tp, totals.tp + totals.fn),
+    perRule: Object.fromEntries(Object.entries(perRule).map(([key, value]) => [key, rate(value)])),
+    perSeverity: Object.fromEntries(Object.entries(perSeverity).map(([key, value]) => [key, rate(value)])),
+    perRuleSeverity: Object.fromEntries(Object.entries(perRuleSeverity).map(([key, value]) => [key, rate(value)])),
+    negativeControls: {
+      reviewed: negativeControls.length,
+      trueNegativeControls,
+      controlsWithFindings: matchedNegativeControls,
+      specificity: trueNegativeControls + matchedNegativeControls
+        ? trueNegativeControls / (trueNegativeControls + matchedNegativeControls) : null,
+    },
+    metrics: {
+      alertsPer1000AnalyzedLines: scanLines ? (findings.length / scanLines) * 1000 : null,
+      duplicateRate: findings.length ? totals.duplicates / findings.length : null,
+      scanP50DurationMs: percentile(scanDurations, 0.5),
+      scanP95DurationMs: percentile(scanDurations, 0.95),
+      scanFailureRate: report.projects?.length ? failedProjects / report.projects.length : null,
+      coverage,
+    },
+    blockers,
+  };
+  const highCritical = ['Critical', 'High'].flatMap(severity => {
+    const group = perSeverity[severity];
+    return group ? [group] : [];
+  });
+  const highCriticalTP = highCritical.reduce((sum, item) => sum + item.tp, 0);
+  const highCriticalFP = highCritical.reduce((sum, item) => sum + item.fp, 0);
+  const highCriticalPrecision = highCriticalTP + highCriticalFP
+    ? highCriticalTP / (highCriticalTP + highCriticalFP) : null;
+  result.criticalHighPrecision = highCriticalPrecision;
+  if (knownVulnerabilities.length < 30) blockers.push('At least 30 independently verified positive vulnerability cases are required for the release evidence package.');
+  if (negativeControls.length < 30) blockers.push('At least 30 independently reviewed negative controls are required.');
+  if (findings.length !== adjudicatedById.size) blockers.push('Not all scanner alerts have a valid final adjudication.');
+  if (totals.uncertain > 0) blockers.push('Uncertain alerts remain unresolved.');
+  if (failedProjects > 0) blockers.push('One or more external project scans failed.');
+  if (highCriticalPrecision === null || highCriticalPrecision < 0.9) blockers.push('Critical/High precision is below the proposed 90% target or has no adjudicated denominator.');
+  if (trueNegativeControls === 0) blockers.push('No independently reviewed true-negative controls were recorded.');
+  result.blockers = [...new Set(blockers)];
+  result.releaseEvidenceReadyForHumanDecision = result.blockers.length === 0;
+  return result;
+}
+
+async function main() {
+  const [reportPath, adjudicationPath] = process.argv.slice(2);
+  if (!reportPath || !adjudicationPath) {
+    throw new Error('Usage: node score-agentshield-external.mjs external-benchmark-report.json adjudication.json');
+  }
+  const reportBytes = await readFile(path.resolve(reportPath));
+  const adjudication = JSON.parse(await readFile(path.resolve(adjudicationPath), 'utf8'));
+  const report = JSON.parse(reportBytes.toString('utf8'));
+  const reportSha256 = createHash('sha256').update(reportBytes).digest('hex');
+  if (reportSha256 !== adjudication.reportSha256) {
+    throw new Error('Adjudication report hash does not match the exact external scan artifact.');
+  }
+  const score = scoreExternalBenchmark(report, adjudication);
+  const output = path.join(path.dirname(path.resolve(adjudicationPath)), 'external-benchmark-score-report.json');
+  await writeFile(output, JSON.stringify(score, null, 2) + '\n');
+  console.log(JSON.stringify({ output, releaseEvidenceReadyForHumanDecision: score.releaseEvidenceReadyForHumanDecision,
+    totals: score.totals, precision: score.precision, recall: score.recall,
+    criticalHighPrecision: score.criticalHighPrecision, blockers: score.blockers }, null, 2));
+  if (!score.releaseEvidenceReadyForHumanDecision) process.exitCode = 2;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => { console.error('External benchmark score failed closed: ' + String(error?.message || error)); process.exitCode = 1; });
+}

@@ -26,6 +26,7 @@ const tasks = [
   { name: 'Foxy static preview generation', command: process.execPath, args: [resolve(repoDir, 'artifacts/vibeguard/scripts/build-foxy-preview.mjs')], cwd: repoDir },
   { name: 'Foxy static preview contract', command: pnpm, args: ['--filter', '@workspace/vibeguard', 'run', 'test:foxy:preview'], cwd: repoDir },
   { name: 'Cross-platform connector and installer tests', command: pnpm, args: ['--filter', '@workspace/api-server', 'run', 'test:agentshield:connect'], cwd: repoDir },
+  { name: 'External benchmark harness unit tests', command: pnpm, args: ['--filter', '@workspace/api-server', 'run', 'test:agentshield:external-benchmark'], cwd: repoDir },
   { name: 'Complete Foxy release qualification', command: pnpm, args: ['--filter', '@workspace/api-server', 'run', 'test:agentshield:release-qualification'], cwd: repoDir },
 ];
 

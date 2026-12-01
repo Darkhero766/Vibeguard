@@ -1,0 +1,469 @@
+#!/usr/bin/env node
+// Source-only, exact-commit external benchmark runner. Never runs project code.
+import { spawn } from 'node:child_process';
+import { promisify } from 'node:util';
+import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const exec = promisify(execFile);
+const scriptDir = path.dirname(fileURLToPath(import.meta.url));
+const apiDir = path.resolve(scriptDir, '..');
+const repoRoot = path.resolve(apiDir, '../..');
+const manifestPath = path.join(scriptDir, 'benchmark-external-projects.v1.json');
+const scannerPath = path.join(apiDir, 'dist', 'agentshield.mjs');
+const MAX_FILES = 100;
+const MAX_FILE_BYTES = 1_000_000;
+const MAX_TOTAL_BYTES = 8_000_000;
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml)$/i;
+const ENV_FILE = /(^|\/)\.env(?:\.[\w-]+)?$/i;
+const SOURCE_LIKE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml|go|rs|php|java|rb|cs|c|cc|cpp|h|hpp|kt|kts|swift|sh)$/i;
+const IGNORED = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', 'vendor']);
+
+export function safeRepoPath(value) {
+  if (typeof value !== 'string' || value.length === 0 || value.includes('\0')) return false;
+  const normalized = value.replaceAll('\\', '/');
+  return !normalized.startsWith('/') && !/^[A-Za-z]:/.test(normalized)
+    && !normalized.split('/').some(part => part === '..' || part === '');
+}
+
+export function isIgnoredRepoPath(value) {
+  return value.replaceAll('\\', '/').split('/').some(part => IGNORED.has(part));
+}
+
+export function isSupportedSourcePath(value) {
+  const normalized = value.replaceAll('\\', '/');
+  return safeRepoPath(normalized) && !isIgnoredRepoPath(normalized)
+    && (SOURCE_FILE.test(normalized) || ENV_FILE.test(normalized));
+}
+
+export function selectSourceEntries(treeEntries, limits = {}) {
+  const maxFiles = limits.maxFiles ?? MAX_FILES;
+  const maxFileBytes = limits.maxFileBytes ?? MAX_FILE_BYTES;
+  const maxTotalBytes = limits.maxTotalBytes ?? MAX_TOTAL_BYTES;
+  const valid = [];
+  const ignored = [];
+  const unsupported = [];
+  const symlinks = [];
+  for (const entry of treeEntries) {
+    if (entry?.type !== 'blob') continue;
+    const p = entry.path;
+    if (!safeRepoPath(p)) throw new Error('Unsafe path reported by source tree.');
+    if (isIgnoredRepoPath(p)) {
+      if (SOURCE_LIKE.test(p)) ignored.push(p);
+      continue;
+    }
+    if (SOURCE_FILE.test(p) || ENV_FILE.test(p)) {
+      if (entry.mode === '120000') { symlinks.push(p); continue; }
+      valid.push(entry);
+    } else if (SOURCE_LIKE.test(p)) unsupported.push(p);
+  }
+  valid.sort((a, b) => a.path.localeCompare(b.path));
+  const selected = [];
+  const skipped = { fileLimit: [], fileTooLarge: [], byteLimit: [], missingSize: [] };
+  let totalBytes = 0;
+  for (const entry of valid) {
+    const size = Number(entry.size);
+    if (!Number.isSafeInteger(size) || size < 0) {
+      skipped.missingSize.push(entry.path);
+      continue;
+    }
+    if (size > maxFileBytes) {
+      skipped.fileTooLarge.push(entry.path);
+      continue;
+    }
+    if (selected.length >= maxFiles) {
+      skipped.fileLimit.push(entry.path);
+      continue;
+    }
+    if (totalBytes + size > maxTotalBytes) {
+      skipped.byteLimit.push(entry.path);
+      continue;
+    }
+    selected.push(entry);
+    totalBytes += size;
+  }
+  return {
+    candidates: valid,
+    selected,
+    candidateBytes: valid.reduce((sum, entry) => sum + (Number.isSafeInteger(entry.size) ? entry.size : 0), 0),
+    selectedBytes: totalBytes,
+    ignored,
+    unsupported,
+    symlinks,
+    skipped,
+  };
+}
+
+export function stableFindingId(projectId, commit, finding) {
+  const value = [
+    projectId, commit, finding.ruleId, finding.filePath, finding.line, finding.severity, finding.title,
+  ].map(value => String(value ?? '')).join('\0');
+  return createHash('sha256').update(value).digest('hex');
+}
+
+function gitEnv(home) {
+  return {
+    ...process.env,
+    HOME: home,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_CONFIG_GLOBAL: path.join(home, 'gitconfig-empty'),
+    GIT_TERMINAL_PROMPT: '0',
+    GIT_LFS_SKIP_SMUDGE: '1',
+    GIT_OPTIONAL_LOCKS: '0',
+  };
+}
+
+async function git(args, cwd, env, timeout = 60000) {
+  return exec('git', ['-c', 'core.hooksPath=' + path.join(path.dirname(cwd), 'no-hooks'), '-C', cwd, ...args], {
+    cwd, env, encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true,
+  });
+}
+
+async function readBlobsBatch(repoPath, entries, env) {
+  if (!entries.length) return [];
+  const child = spawn('git', ['-c', 'core.hooksPath=' + path.join(path.dirname(repoPath), 'no-hooks'),
+    '-C', repoPath, 'cat-file', '--batch'], { env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+  const chunks = [];
+  const errors = [];
+  let outputBytes = 0;
+  child.stdout.on('data', chunk => {
+    outputBytes += chunk.length;
+    if (outputBytes > MAX_TOTAL_BYTES + 1024 * 1024) child.kill('SIGKILL');
+    else chunks.push(chunk);
+  });
+  child.stderr.on('data', chunk => errors.push(chunk));
+  const completion = new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', code => code === 0
+      ? resolve()
+      : reject(new Error('Git blob batch failed with exit ' + code + ': ' +
+        Buffer.concat(errors).toString('utf8').slice(0, 400))));
+  });
+  child.stdin.end(entries.map(entry => entry.sha + '\n').join(''));
+  await completion;
+  const output = Buffer.concat(chunks);
+  const blobs = [];
+  let offset = 0;
+  for (const expected of entries) {
+    const endHeader = output.indexOf(10, offset);
+    if (endHeader < 0) throw new Error('Malformed git cat-file batch header.');
+    const header = output.subarray(offset, endHeader).toString('utf8').trim().split(' ');
+    if (header[1] !== 'blob' || !/^\d+$/.test(header[2] || '')) {
+      throw new Error('Missing or non-blob object in pinned source tree.');
+    }
+    const size = Number(header[2]);
+    const start = endHeader + 1;
+    const end = start + size;
+    if (!Number.isSafeInteger(size) || end >= output.length || output[end] !== 10) {
+      throw new Error('Malformed or truncated Git blob response.');
+    }
+    blobs.push({ entry: expected, content: output.subarray(start, end) });
+    offset = end + 1;
+  }
+  if (offset !== output.length) throw new Error('Unexpected trailing data in Git blob batch.');
+  return blobs;
+}
+
+async function fetchTree(project) {
+  const url = 'https://api.github.com/repos/' + project.repository + '/git/trees/' + project.commit + '?recursive=1';
+  const response = await fetch(url, {
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'Foxy-External-Benchmark/1.0',
+    },
+    signal: AbortSignal.timeout(45000),
+  });
+  if (!response.ok) throw new Error('GitHub tree API returned HTTP ' + response.status);
+  const tree = await response.json();
+  if (!Array.isArray(tree.tree) || tree.sha !== project.commit) {
+    throw new Error('GitHub returned an unexpected tree for the pinned commit.');
+  }
+  return tree;
+}
+
+async function scanProject(project, tempRoot, manifest) {
+  const started = performance.now();
+  const projectRoot = path.join(tempRoot, project.id);
+  const objectRoot = path.join(projectRoot, 'objects');
+  const scanRoot = path.join(projectRoot, 'scan');
+  await mkdir(objectRoot, { recursive: true });
+  await mkdir(scanRoot, { recursive: true });
+  const home = path.join(projectRoot, 'home');
+  await mkdir(home, { recursive: true });
+  await writeFile(path.join(home, 'gitconfig-empty'), '');
+  const env = gitEnv(home);
+  const repoUrl = 'https://github.com/' + project.repository + '.git';
+
+  const tree = await fetchTree(project);
+  const treeSelection = selectSourceEntries(tree.tree);
+  const licenseFile = tree.tree.find(entry => entry.type === 'blob'
+    && !entry.path.includes('/') && /^(license|licence|copying)(\..*)?$/i.test(entry.path));
+  await git(['init', '--quiet'], objectRoot, env);
+  await git(['remote', 'add', 'origin', repoUrl], objectRoot, env);
+  await git(['fetch', '--quiet', '--no-tags', '--depth=1', '--filter=blob:none', 'origin', project.commit], objectRoot, env, 180000);
+  const fetched = (await git(['rev-parse', 'FETCH_HEAD'], objectRoot, env)).stdout.trim();
+  if (fetched !== project.commit) throw new Error('Fetched commit SHA did not match the frozen manifest pin.');
+
+  const blobEntries = await readBlobsBatch(objectRoot, treeSelection.selected, env);
+  const safeFiles = [];
+  const skippedAfterFetch = { lfsPointers: [], invalidUtf8: [] };
+  for (const item of blobEntries) {
+    const rel = item.entry.path.replaceAll('\\', '/');
+    if (!safeRepoPath(rel)) throw new Error('Unsafe source path rejected before write.');
+    if (item.content.subarray(0, 80).toString('utf8').startsWith('version https://git-lfs.github.com/spec/v1')) {
+      skippedAfterFetch.lfsPointers.push(rel);
+      continue;
+    }
+    let source;
+    try { source = new TextDecoder('utf-8', { fatal: true }).decode(item.content); }
+    catch {
+      skippedAfterFetch.invalidUtf8.push(rel);
+      continue;
+    }
+    const destination = path.join(scanRoot, ...rel.split('/'));
+    const relative = path.relative(scanRoot, destination);
+    if (path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) {
+      throw new Error('Source path escaped the isolated scan workspace.');
+    }
+    await mkdir(path.dirname(destination), { recursive: true });
+    await writeFile(destination, source, { mode: 0o600, flag: 'wx' });
+    safeFiles.push({ path: rel, bytes: item.content.length, lines: source.length ? source.split('\n').length : 0 });
+  }
+
+  await git(['init', '--quiet'], scanRoot, env);
+  let scannerStatus = 'not_run';
+  let scannerReport = null;
+  let scanError = null;
+  if (safeFiles.length) {
+    try {
+      const result = await exec(process.execPath, [scannerPath, 'scan', '--all', '--format', 'json', '--cwd', scanRoot], {
+        cwd: repoRoot, env: { ...env, NODE_OPTIONS: '' }, encoding: 'utf8',
+        timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
+      });
+      scannerReport = JSON.parse(result.stdout);
+    } catch (error) {
+      if ([1, 2].includes(Number(error?.code)) && typeof error?.stdout === 'string') {
+        try { scannerReport = JSON.parse(error.stdout); }
+        catch { scanError = 'Scanner returned invalid JSON.'; }
+      } else {
+        scanError = 'Scanner process failed: ' + String(error?.message || error).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240);
+      }
+    }
+    scannerStatus = scannerReport?.status || (scanError ? 'error' : 'unknown');
+    if (scannerStatus === 'error') scanError = scanError || String(scannerReport?.error || 'Scanner reported error.').slice(0, 240);
+  } else {
+    scannerStatus = 'no_supported_source_files';
+  }
+
+  const rawFindings = Array.isArray(scannerReport?.findings) ? scannerReport.findings : [];
+  const findings = rawFindings.map(f => ({
+    alertId: stableFindingId(project.id, project.commit, f),
+    ruleId: String(f.ruleId || 'unknown').slice(0, 100),
+    severity: String(f.severity || 'Unknown').slice(0, 30),
+    confidence: String(f.confidence || 'unrated').slice(0, 30),
+    engine: String(f.engine || 'unknown').slice(0, 80),
+    title: String(f.title || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 240),
+    description: String(f.description || '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 700),
+    path: String(f.filePath || '').replaceAll('\\', '/').slice(0, 500),
+    line: Number(f.line) || 1,
+  }));
+  const selectedByteCount = safeFiles.reduce((sum, file) => sum + file.bytes, 0);
+  const skippedSourceCount = treeSelection.candidates.length - safeFiles.length;
+  const scannerComplete = scannerStatus === 'complete';
+  const sampleComplete = !tree.truncated && skippedSourceCount === 0
+    && treeSelection.unsupported.length === 0 && scannerComplete;
+  const status = scanError ? 'failed'
+    : scannerStatus === 'no_supported_source_files' ? 'no_supported_source_files'
+      : sampleComplete ? 'complete' : 'partial_coverage';
+
+  return {
+    id: project.id,
+    repository: project.repository,
+    commit: project.commit,
+    commitDate: project.commitDate,
+    cohort: project.cohort,
+    role: project.cohort === 'vulnerable_training_lab'
+      ? 'known_intentionally_vulnerable_training_application_but_rule_ground_truth_pending'
+      : 'unlabeled_natural_project_not_assumed_clean',
+    licenseSpdxFromFrozenMetadata: project.licenseSpdx,
+    licenseFilePathAtRepositoryRoot: licenseFile?.path || null,
+    licenseReviewStatus: licenseFile ? 'metadata_and_root_file_found_legal_review_pending' : 'license_file_not_found_manual_review_required',
+    treeEntryCount: tree.tree.length,
+    treeTruncated: Boolean(tree.truncated),
+    supportedCandidateFileCount: treeSelection.candidates.length,
+    supportedCandidateBytes: treeSelection.candidateBytes,
+    selectedFileCount: treeSelection.selected.length,
+    scannedFileCount: safeFiles.length,
+    scannedBytes: selectedByteCount,
+    scannedLines: safeFiles.reduce((sum, file) => sum + file.lines, 0),
+    fileCoverageRatio: treeSelection.candidates.length
+      ? safeFiles.length / treeSelection.candidates.length : null,
+    byteCoverageRatio: treeSelection.candidateBytes
+      ? selectedByteCount / treeSelection.candidateBytes : null,
+    unsupportedSourceFileCount: treeSelection.unsupported.length,
+    ignoredSourceFileCount: treeSelection.ignored.length,
+    symlinkSourceFileCount: treeSelection.symlinks.length,
+    skipped: {
+      fileLimit: treeSelection.skipped.fileLimit.length,
+      fileTooLarge: treeSelection.skipped.fileTooLarge.length,
+      byteLimit: treeSelection.skipped.byteLimit.length,
+      missingSize: treeSelection.skipped.missingSize.length,
+      lfsPointers: skippedAfterFetch.lfsPointers.length,
+      invalidUtf8: skippedAfterFetch.invalidUtf8.length,
+    },
+    scannerStatus,
+    status,
+    scanDurationMs: Math.round(performance.now() - started),
+    findingCount: findings.length,
+    findings,
+    error: scanError,
+    sourceHandling: {
+      method: 'GitHub tree metadata plus shallow partial Git fetch of exact commit and Git blob batch retrieval',
+      projectCodeExecuted: false,
+      projectDependenciesInstalled: false,
+      projectScriptsRun: false,
+      submodulesFetched: false,
+      rawSourceIncludedInReport: false,
+    },
+  };
+}
+
+async function main() {
+  const runStartedAt = new Date().toISOString();
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  if (manifest.policy?.maxSupportedFilesPerProject !== MAX_FILES
+    || manifest.policy?.maxFileBytes !== MAX_FILE_BYTES
+    || manifest.policy?.maxTotalBytesPerProject !== MAX_TOTAL_BYTES
+    || manifest.policy?.executeProjectCode !== false
+    || manifest.policy?.installProjectDependencies !== false
+    || manifest.policy?.submodules !== false) {
+    throw new Error('Frozen benchmark manifest and runner safety limits do not match.');
+  }
+  if (!Array.isArray(manifest.projects) || manifest.projects.length !== 30
+    || new Set(manifest.projects.map(p => p.id)).size !== 30) {
+    throw new Error('Frozen external benchmark manifest must contain exactly 30 unique project IDs.');
+  }
+  for (const project of manifest.projects) {
+    if (!/^[A-Z]\d{2}$/.test(project.id)
+      || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(project.repository)
+      || !/^[a-f0-9]{40}$/i.test(project.commit)
+      || !project.licenseSpdx) {
+      throw new Error('Invalid or unpinned project in frozen manifest: ' + String(project.id));
+    }
+  }
+  const scannerStat = await readFile(scannerPath).catch(() => null);
+  if (!scannerStat) throw new Error('Build AgentShield before running the external benchmark.');
+  const manifestBytes = await readFile(manifestPath);
+  const manifestSha256 = createHash('sha256').update(manifestBytes).digest('hex');
+  const scannerRevision = process.env.GITHUB_SHA || (await exec('git', ['rev-parse', 'HEAD'], { cwd: repoRoot })).stdout.trim();
+  const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'foxy-external-'));
+  const outputDir = process.env.FOXY_EXTERNAL_BENCHMARK_OUTPUT
+    ? path.resolve(process.env.FOXY_EXTERNAL_BENCHMARK_OUTPUT)
+    : await mkdtemp(path.join(os.tmpdir(), 'foxy-external-output-'));
+  await mkdir(outputDir, { recursive: true });
+  const projects = [];
+  try {
+    for (const project of manifest.projects) {
+      console.log('External source scan ' + project.id + ' ' + project.repository + ' @ ' + project.commit);
+      let result;
+      try {
+        result = await scanProject(project, tempRoot, manifest);
+      } catch (error) {
+        result = {
+          id: project.id, repository: project.repository, commit: project.commit,
+          commitDate: project.commitDate, cohort: project.cohort, status: 'failed',
+          scannerStatus: 'not_run', scanDurationMs: null, findingCount: 0, findings: [],
+          error: String(error?.message || error).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 280),
+          sourceHandling: { projectCodeExecuted: false, projectDependenciesInstalled: false, projectScriptsRun: false, submodulesFetched: false, rawSourceIncludedInReport: false },
+        };
+      }
+      projects.push(result);
+      console.log('  ' + result.status + ' | files ' + String(result.scannedFileCount ?? 0)
+        + '/' + String(result.supportedCandidateFileCount ?? 0)
+        + ' | alerts ' + result.findingCount);
+    }
+    const alerts = projects.flatMap(project => project.findings.map(f => ({
+      ...f, projectId: project.id, repository: project.repository, commit: project.commit,
+    })));
+    const report = {
+      schemaVersion: 1,
+      benchmarkType: 'pinned_external_project_alert_discovery_not_adjudicated_accuracy',
+      datasetId: manifest.datasetId,
+      frozenAt: manifest.frozenAt,
+      datasetManifestSha256: manifestSha256,
+      scannerRevision,
+      scannerPath: 'artifacts/api-server/dist/agentshield.mjs',
+      startedAt: runStartedAt,
+      projectCount: projects.length,
+      summary: {
+        completeProjects: projects.filter(p => p.status === 'complete').length,
+        partialProjects: projects.filter(p => p.status === 'partial_coverage').length,
+        failedProjects: projects.filter(p => p.status === 'failed').length,
+        noSupportedSourceProjects: projects.filter(p => p.status === 'no_supported_source_files').length,
+        scannedFiles: projects.reduce((sum, p) => sum + (p.scannedFileCount || 0), 0),
+        supportedCandidateFiles: projects.reduce((sum, p) => sum + (p.supportedCandidateFileCount || 0), 0),
+        scannedBytes: projects.reduce((sum, p) => sum + (p.scannedBytes || 0), 0),
+        supportedCandidateBytes: projects.reduce((sum, p) => sum + (p.supportedCandidateBytes || 0), 0),
+        findings: alerts.length,
+        accuracyMetrics: null,
+      },
+      projects,
+      alerts,
+      limitations: [
+        'This run discovers candidate alerts only. No TP, FP, FN or clean labels are assigned by the scanner or this script.',
+        'The 27 natural-project samples are unlabeled and must not be treated as clean negative controls.',
+        'The three vulnerable training applications are known intentionally vulnerable projects, but individual source vulnerabilities and rule matches still require independent evidence and adjudication.',
+        'Partial coverage, unsupported files, ignored paths, symlinks, LFS pointers, file/byte caps and truncated GitHub trees are reported; a partial scan is not clean.',
+        'A static alert is not exploit proof. No repository code, project scripts, package managers, tests, submodules or deployment steps are executed.',
+        'The output intentionally excludes raw source code and secret values.',
+      ],
+    };
+    const reportText = JSON.stringify(report, null, 2) + '\n';
+    const reportSha256 = createHash('sha256').update(reportText).digest('hex');
+    const adjudication = {
+      schemaVersion: 1,
+      datasetId: manifest.datasetId,
+      datasetManifestSha256: manifestSha256,
+      scannerRevision,
+      reportSha256,
+      status: 'template_only_unreviewed',
+      reviewerInstructions: 'Two independent reviewers label every alert TP, FP, uncertain or duplicate. Disagreements require a third adjudicator. Add independently verified known vulnerabilities for FN measurement and reviewed negative controls. Do not fill labels using scanner output alone.',
+      alerts: alerts.map(alert => ({
+        alertId: alert.alertId, projectId: alert.projectId, repository: alert.repository,
+        commit: alert.commit, ruleId: alert.ruleId, severity: alert.severity,
+        path: alert.path, line: alert.line,
+        reviewer1: { reviewerId: null, label: 'not_reviewed', rationale: null, evidenceRef: null },
+        reviewer2: { reviewerId: null, label: 'not_reviewed', rationale: null, evidenceRef: null },
+        adjudicator: { reviewerId: null, label: 'not_reviewed', rationale: null, evidenceRef: null },
+        canonicalAlertId: null,
+      })),
+      knownVulnerabilities: [],
+      negativeControls: [],
+      reviewerSignoff: { approved: false, reviewers: [], signedAt: null, notes: null },
+    };
+    await writeFile(path.join(outputDir, 'external-benchmark-report.json'), reportText, { mode: 0o600 });
+    await writeFile(path.join(outputDir, 'external-benchmark-report.sha256'), reportSha256 + '  external-benchmark-report.json\n');
+    await writeFile(path.join(outputDir, 'external-benchmark-adjudication.template.json'),
+      JSON.stringify(adjudication, null, 2) + '\n', { mode: 0o600 });
+    console.log(JSON.stringify({
+      datasetId: report.datasetId, scannerRevision, reportSha256,
+      projectCount: projects.length, summary: report.summary,
+      outputDir, issue62Closure: 'BLOCKED_PENDING_INDEPENDENT_ADJUDICATION_AND_SIGNOFF',
+    }, null, 2));
+    if (report.summary.failedProjects > 0) process.exitCode = 1;
+  } finally {
+    await rm(tempRoot, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(error => {
+    console.error('External benchmark failed closed: ' + String(error?.message || error));
+    process.exitCode = 1;
+  });
+}
