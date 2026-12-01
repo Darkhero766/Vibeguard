@@ -110,7 +110,7 @@ precision/recall or legal-compliance claim is made.
    manifest, SHA-256, signed SLSA provenance and release-evidence sidecar.
 4. Configure and verify the protected GitHub Release Environment, external
    reviewer requirement, immutable beta-tag ruleset and zero-bypass policy.
-5. Complete all six default-false owner confirmations: release authorization,
+5. Complete all eight default-false owner confirmations: release authorization,
    independent review, real-host acceptance, no tag-ruleset bypass actors,
    distribution rights and operational rollback.
 6. Verify that the public `/install.sh` endpoint serves this exact reviewed

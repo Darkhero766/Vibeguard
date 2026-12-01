@@ -23,6 +23,16 @@ on:
         required: true
         type: boolean
         default: false
+      confirm_main_branch_protection:
+        description: "Owner attests main requires an approving PR review and all three Foxy platform checks, and blocks force-pushes and deletion."
+        required: true
+        type: boolean
+        default: false
+      confirm_scanner_accuracy_evidence:
+        description: "Owner attests scanner-accuracy issue #62 is closed with independently adjudicated external TP/FP/FN and per-rule/per-severity precision/recall."
+        required: true
+        type: boolean
+        default: false
       confirm_distribution_rights:
         description: "Owner confirms copyright/assignment rights and third-party licensing are cleared for this exact package manifest."
         required: true
@@ -345,7 +355,7 @@ jobs:
   publish-github-release:
     name: Publish verified GitHub prerelease asset
     needs: [validate-ref, qualify, build-release-archive]
-    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_distribution_rights == true && inputs.confirm_operational_rollback == true }}
+    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_main_branch_protection == true && inputs.confirm_scanner_accuracy_evidence == true && inputs.confirm_distribution_rights == true && inputs.confirm_operational_rollback == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -355,6 +365,52 @@ jobs:
       attestations: read
       contents: write
     steps:
+      - name: Verify protected main branch and closed scanner-accuracy gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          main_json="$(gh api "repos/$GITHUB_REPOSITORY/branches/main")"
+          FOXY_MAIN_BRANCH_JSON="$main_json" node -e '
+          const branch=JSON.parse(process.env.FOXY_MAIN_BRANCH_JSON);
+          const protection=branch.protection||{};
+          const reviews=protection.required_pull_request_reviews||{};
+          const checks=protection.required_status_checks||{};
+          const configured=new Set([
+            ...(Array.isArray(checks.contexts)?checks.contexts:[]),
+            ...(Array.isArray(checks.checks)?checks.checks.map(item=>item.context).filter(Boolean):[]),
+          ]);
+          const required=[
+            "Foxy release qualification (ubuntu-latest)",
+            "Foxy release qualification (macos-latest)",
+            "Foxy release qualification (windows-latest)",
+          ];
+          if(branch.name!=="main"||branch.protected!==true||protection.enabled!==true) {
+            throw new Error("The main branch must have active branch protection.");
+          }
+          if(!Number.isSafeInteger(reviews.required_approving_review_count)
+            ||reviews.required_approving_review_count<1
+            ||reviews.dismiss_stale_reviews!==true) {
+            throw new Error("main must require at least one PR approval and dismiss stale approvals.");
+          }
+          if(checks.strict!==true||required.some(name=>!configured.has(name))) {
+            throw new Error("main must require strict up-to-date checks for Ubuntu, macOS and Windows Foxy qualification.");
+          }
+          if(protection.allow_force_pushes?.enabled!==false||protection.allow_deletions?.enabled!==false) {
+            throw new Error("main must block force pushes and branch deletion.");
+          }
+          console.log("main protection verified: approvals, strict three-platform qualification, no force-push or deletion.");
+          '
+          accuracy_json="$(gh api "repos/$GITHUB_REPOSITORY/issues/62")"
+          FOXY_ACCURACY_ISSUE_JSON="$accuracy_json" node -e '
+          const issue=JSON.parse(process.env.FOXY_ACCURACY_ISSUE_JSON);
+          if(issue.number!==62||issue.state!=="closed") {
+            throw new Error("Scanner accuracy issue #62 must be closed after independent external TP/FP/FN adjudication.");
+          }
+          console.log("Scanner-accuracy gate #62 is closed; owner attestation for independently reviewed evidence is required.");
+          '
+
       - name: Verify protected release environment and tag policy
         env:
           GH_TOKEN: ${{ github.token }}
