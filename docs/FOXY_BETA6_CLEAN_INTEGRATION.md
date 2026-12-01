@@ -1,10 +1,12 @@
 # Foxy Beta.6 clean integration branch
 
-## Current integrated candidate — 1 December 2026
+## Latest completed qualification snapshot — 1 December 2026
 
-The details below are the authoritative current checkpoint for this branch.
-Earlier source-snapshot and qualification details in this document are
-historical precursor evidence and do not describe the current head.
+The details below record the most recent completed exact-source qualification
+available when written; they refer only to the SHA and run shown. The branch
+can advance after this snapshot. Use the live PR #72 head and require a
+successful qualification run for that exact SHA before merging or releasing.
+
 
 - PR #72: open, draft, unmerged; base `main` at
   `cf3ed4b206be3496e0ee334aa54869661748b057`.
@@ -24,7 +26,12 @@ historical precursor evidence and do not describe the current head.
 - The post-deployment live installer verifier is implemented but production
   has not been deployed or checked by this work.
 
-The current PR description and
+A read-only GitHub lookup at this checkpoint reported `main.protected=false`,
+required checks disabled, no repository rulesets and no Releases. The protected
+release environment also remains unverified through the connected read path.
+The hardened release workflow now requires main protection, the strict
+three-platform required checks, closure of issue #62 and eight explicit
+default-false attestations. The current PR description and
 [installer/release runbook](FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md) record the
 remaining owner and human gates. Issues
 [#62](https://github.com/Darkhero766/Vibeguard/issues/62) and

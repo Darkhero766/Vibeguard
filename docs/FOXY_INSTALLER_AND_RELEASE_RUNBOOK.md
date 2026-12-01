@@ -2,11 +2,13 @@
 
 Status: implementation and release-operational guidance for the unpublished beta candidate. No package publication or deployment is performed by this document.
 
-## Current candidate checkpoint — 1 December 2026
+## Latest completed qualification snapshot — 1 December 2026
 
-This section supersedes any older candidate SHA, package hash, or qualification
-checkpoint elsewhere in this runbook. Older dated sections remain as historical
-evidence and must not be used to validate a newer source revision.
+This section records the most recent completed exact-source qualification
+snapshot available when it was written. It is tied only to the SHA and run
+listed below. The branch can advance after this checkpoint: always use PR #72's
+live head SHA and require a successful qualification run for that exact SHA
+before merging or releasing. Do not use run #478 to validate later commits.
 
 - PR: [#72](https://github.com/Darkhero766/Vibeguard/pull/72), open, draft,
   unmerged; base `main` at `cf3ed4b206be3496e0ee334aa54869661748b057`.
@@ -33,6 +35,22 @@ evidence and must not be used to validate a newer source revision.
   against production because this candidate has not been deployed.
 - No GitHub Release, tag, package publication, website deployment or production
   DB/Auth/billing/configuration change has been made.
+- A read-only GitHub branch lookup on 1 December reported `main.protected=false`,
+  `protection.enabled=false`, and required-status-check enforcement off. The
+  repository ruleset query returned an empty list and the Releases endpoint
+  returned an empty list. Therefore main protection, the tag ruleset and the
+  release environment must be configured/verified in repository Settings;
+  source code cannot substitute for those account-level settings.
+- The connected read path could not inspect the `foxy-github-release`
+  environment's protection rules. Treat its independent reviewer, self-review
+  prevention and deployment policy as unverified until checked in GitHub.
+- The release publisher now has eight default-false inputs. It checks that
+  `main` is protected and has strict required checks named
+  `Foxy release qualification (ubuntu-latest)`,
+  `Foxy release qualification (macos-latest)` and
+  `Foxy release qualification (windows-latest)`; it also refuses publication
+  while issue #62 is open. The separate owner attestation covers at least one
+  approving PR review, stale-review dismissal, and no force-push/deletion.
 
 ### Remaining gates (not satisfied by CI)
 
@@ -98,7 +116,7 @@ Draft PR #72 (`integration/foxy-beta6`) contains `.github/workflows/foxy-github-
 - The archive receives a signed SLSA v1 build-provenance attestation using the pinned `actions/attest@v4.2.2` action. The publish job verifies the signature, repository identity, exact signing workflow, source commit and tag ref, and rejects self-hosted-runner provenance before creating a release. The job requires GitHub CLI 2.102.1 or newer because earlier CLI builds had an overly broad exact-workflow identity check; the pinned release workflow fails closed on an older CLI.
 - A source-matched `foxy-release-evidence.json` sidecar is uploaded with the archive. It records the source SHA, package version, package content hash, archive SHA-256, file count and license. The workflow reads the draft release back and verifies both the archive and evidence sidecar are present before publishing.
 - The publisher first creates a draft prerelease, uploads the archive and evidence sidecar, reads the release back, and verifies the asset names, sizes, URLs, uploaded state and GitHub `digest` field against the locally computed SHA-256 values. It publishes the draft only after those comparisons succeed. The installer independently requires a non-draft prerelease and validates the archive digest before extraction. GitHub documents the release asset `digest` response field in its [REST API release-assets reference](https://docs.github.com/en/rest/releases/assets).
-- The publisher requires eight default-false attestations: publication approval; independent security review of the exact SHA; real-host acceptance for every advertised host/OS combination; no-bypass tag-ruleset verification; protected `main` verification; closure of scanner-accuracy issue #62 with independent external TP/FP/FN adjudication; distribution-rights clearance for the exact package manifest; and operational rollback/incident ownership. The workflow also checks that `main` is protected, requires an approving PR review and strict Ubuntu/macOS/Windows Foxy qualification checks, blocks force-push/deletion, and that issue #62 is closed. The attestations still require owner signoff; a closed issue alone is not proof of benchmark quality. The `foxy-github-release` environment must require an independent reviewer and prevent self-review.
+- The publisher requires eight default-false attestations: publication approval; independent security review of the exact SHA; real-host acceptance for every advertised host/OS combination; no-bypass tag-ruleset verification; main-branch protection; closure of scanner-accuracy issue #62 with independently adjudicated external TP/FP/FN; distribution-rights clearance for the exact package manifest; and operational rollback/incident ownership. The workflow checks that `main` is protected and that the strict Ubuntu/macOS/Windows Foxy checks are required, and it refuses publication while issue #62 is open. The owner separately attests that `main` requires at least one approving PR review, dismisses stale approvals, and blocks force-push/deletion; the branch-summary API does not expose those detailed settings to this workflow. A closed issue alone is not proof of benchmark quality. The `foxy-github-release` environment must require an independent reviewer and prevent self-review.
 
 **Required owner setup before any release:** add a protected GitHub Environment named `foxy-github-release`; require at least one reviewer other than the initiator; restrict deployment refs to `foxy-v*`; and create a tag ruleset for `foxy-v*` that prevents updates and deletion after creation. Limit tag creation to release maintainers. Protect `main` with at least one approving PR review, strict required checks for Ubuntu/macOS/Windows Foxy qualification, and no force-push or deletion. The release workflow reads the branch object and refuses publication if this protection contract is absent. Preserve the written independent-review report and live-host acceptance matrix for the exact release SHA.
 
