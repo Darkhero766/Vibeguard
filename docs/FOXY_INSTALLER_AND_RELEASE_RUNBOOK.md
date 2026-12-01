@@ -2,6 +2,69 @@
 
 Status: implementation and release-operational guidance for the unpublished beta candidate. No package publication or deployment is performed by this document.
 
+## Current candidate checkpoint — 1 December 2026
+
+This section supersedes any older candidate SHA, package hash, or qualification
+checkpoint elsewhere in this runbook. Older dated sections remain as historical
+evidence and must not be used to validate a newer source revision.
+
+- PR: [#72](https://github.com/Darkhero766/Vibeguard/pull/72), open, draft,
+  unmerged; base `main` at `cf3ed4b206be3496e0ee334aa54869661748b057`.
+- Exact candidate SHA at this checkpoint:
+  `9a92d04669762e3a127612c33bfe6df5756b543e`.
+- Exact-source CI: [Foxy qualification #478](https://github.com/Darkhero766/Vibeguard/actions/runs/46492447812)
+  completed successfully on this SHA. Ubuntu, macOS and Windows each passed
+  `pnpm run foxy:qualify` and 431/431 regression tests, with no qualification
+  failures or failed steps.
+- The canonical 33-file package manifest digest was identical on all three
+  platforms:
+  `29f1a8d04131cdb06693bd65dee520d682976077fc7151946145a3eeb8c47648`.
+- Staging qualification verified the exact source SHA and
+  `installEnabled=false` on every platform.
+- The SARIF and public capability-registry versions now use the canonical
+  `AGENTSHIELD_VERSION`. The website post-build guard checks the built
+  `/install.sh` against the reviewed source and validates its version/hash.
+  `.gitattributes` enforces LF for shell files. The bootstrap uses
+  `TMPDIR` where valid and a private `$HOME/.cache` fallback.
+- Added the post-deployment verifier:
+  `pnpm --filter @workspace/vibeguard run verify:foxy:installer`. It checks
+  HTTPS and official-host redirects, HTTP 200, non-HTML response and exact
+  byte equality with the checked-in Bash installer. It has **not** passed
+  against production because this candidate has not been deployed.
+- No GitHub Release, tag, package publication, website deployment or production
+  DB/Auth/billing/configuration change has been made.
+
+### Remaining gates (not satisfied by CI)
+
+1. Configure and verify the `foxy-github-release` environment with an
+   independent required reviewer, self-review prevention and an exact
+   `foxy-v*` deployment policy. The repository ruleset query returned no
+   rulesets, so the immutable `Foxy immutable beta tags` ruleset is not
+   configured/verified.
+2. Protect `main` with required PR review and exact-head qualification checks,
+   and disable direct/force pushes and branch deletion. Verify the saved
+   settings before merging.
+3. Obtain an independent human security review tied to the final exact SHA.
+4. Run actual install, discovery, read-only tool-policy and completion-gate
+   acceptance in Codex CLI, Claude Code and Cursor on every advertised host/OS.
+   Keep enforcement advisory during the first pilot.
+5. Close [scanner-accuracy issue #62](https://github.com/Darkhero766/Vibeguard/issues/62):
+   30 pinned public/licensed or intentionally vulnerable fixtures, independent
+   TP/FP/FN adjudication, per-rule/per-severity precision/recall, coverage,
+   performance and human signoff. Synthetic benchmarks do not satisfy it.
+6. Close [production-security issue #63](https://github.com/Darkhero766/Vibeguard/issues/63):
+   live migration/catalog reconciliation, independent SQL review, verified
+   restorable backup and rollback rehearsal, staging-only credentialed OAuth,
+   billing/quota and Auth E2E, and separate explicit production authorization.
+7. Obtain explicit ownership/assignment, contributor-rights and third-party
+   distribution clearance for the exact 33-file package.
+
+Do not merge, tag, publish or deploy until these gates have been independently
+evidenced and the final source revision has been requalified.
+
+---
+
+
 ## User install experience
 
 One Bash bootstrap is used for macOS, Linux and Windows 10/11 through Git Bash. After the owner publishes the exact, reviewed GitHub prerelease archive and the website deployment includes the bootstrap script, users run this same command from the project root:

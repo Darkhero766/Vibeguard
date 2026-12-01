@@ -1,5 +1,39 @@
 # Foxy Beta.6 clean integration branch
 
+## Current integrated candidate — 1 December 2026
+
+The details below are the authoritative current checkpoint for this branch.
+Earlier source-snapshot and qualification details in this document are
+historical precursor evidence and do not describe the current head.
+
+- PR #72: open, draft, unmerged; base `main` at
+  `cf3ed4b206be3496e0ee334aa54869661748b057`.
+- Candidate branch: `integration/foxy-beta6`.
+- Exact candidate SHA: `9a92d04669762e3a127612c33bfe6df5756b543e`.
+- [Foxy Actions run #478](https://github.com/Darkhero766/Vibeguard/actions/runs/46492447812):
+  Ubuntu, macOS and Windows all passed the root one-command qualification,
+  431/431 regression tests, with `qualificationFailures=[]` and
+  `failedSteps=[]`.
+- All platforms reported the same 33-file package SHA-256:
+  `29f1a8d04131cdb06693bd65dee520d682976077fc7151946145a3eeb8c47648`.
+- Staging installer was disabled and each report carried the exact candidate
+  SHA. This is automated candidate evidence, not certification or approval.
+- Later remediation aligns SARIF/capability versions with the canonical
+  package version, verifies installer output in the site build, enforces LF
+  shell-file line endings, and exercises a `TMPDIR`-aware bootstrap.
+- The post-deployment live installer verifier is implemented but production
+  has not been deployed or checked by this work.
+
+The current PR description and
+[installer/release runbook](FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md) record the
+remaining owner and human gates. Issues
+[#62](https://github.com/Darkhero766/Vibeguard/issues/62) and
+[#63](https://github.com/Darkhero766/Vibeguard/issues/63) remain open. No
+release/tag/package publication, production deployment, database or service
+change has been performed. Keep this PR draft and unmerged.
+
+---
+
 This branch is a selective integration candidate created from `main` commit
 `cf3ed4b206be3496e0ee334aa54869661748b057`. It is not a merge of the stacked
 PR history and it does not include the Phase 1–2 billing, OAuth, Supabase,
