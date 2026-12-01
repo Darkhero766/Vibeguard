@@ -238,7 +238,7 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   tampered.knownVulnerabilities[1].path = 'src/not-scanned.ts';
   const rejected = scoreExternalBenchmark(report, tampered);
   assert.equal(rejected.releaseEvidenceReadyForHumanDecision, false);
-  assert.ok(rejected.blockers.some(blocker => /actually scanned path/.test(blocker)));
+  assert.ok(rejected.blockers.some(blocker => /actually scanned safe path/.test(blocker)));
 
   const duplicatePositive = structuredClone(adjudication);
   duplicatePositive.knownVulnerabilities[1].path = paths[0];
