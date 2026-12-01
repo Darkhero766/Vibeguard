@@ -1,19 +1,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { build } from 'esbuild';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles,
 } from './benchmark-agentshield-external.mjs';
 import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath } from './score-agentshield-external.mjs';
-import { options as cliOptions, loadFiles as loadCliFiles } from './agentshield-cli.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const exec = promisify(execFile);
 
 test('frozen external dataset has 30 unique immutable commits and explicit label classes', async () => {
   const manifest = JSON.parse(await readFile(path.join(here, 'benchmark-external-projects.v1.json'), 'utf8'));
@@ -30,29 +27,42 @@ test('frozen external dataset has 30 unique immutable commits and explicit label
   assert.match(manifest.selectionMethod, /not presumed clean/i);
 });
 
-test('CLI keeps the normal 100-file default and permits explicit bounded 200-file full scans', () => {
-  assert.equal(cliOptions(['scan', '--all']).maxFiles, 100);
-  assert.equal(cliOptions(['scan', '--all', '--max-files', '200']).maxFiles, 200);
-  assert.throws(() => cliOptions(['scan', '--all', '--max-files', '201']), /between 1 and 200/);
-  assert.throws(() => cliOptions(['scan', '--changed', '--max-files', '200']), /only supported with --all/);
-});
-
-test('CLI reports exactly which files were selected when its default file cap is reached', async () => {
+test('CLI bundle keeps the normal 100-file default and enables only explicit bounded 200-file full scans', async () => {
+  const bundleDir = await mkdtemp(path.join(here, '.foxy-cli-test-'));
   const root = await mkdtemp(path.join(os.tmpdir(), 'foxy-cli-cap-'));
   try {
-    await exec('git', ['init', '--quiet'], { cwd: root, encoding: 'utf8' });
+    const bundlePath = path.join(bundleDir, 'cli-test-bundle.mjs');
+    await build({
+      entryPoints: [path.join(here, 'agentshield-cli.mjs')],
+      outfile: bundlePath,
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      target: 'node24',
+      sourcemap: false,
+      minify: false,
+    });
+    const cli = await import(pathToFileURL(bundlePath).href);
+    assert.equal(cli.options(['scan', '--all']).maxFiles, 100);
+    assert.equal(cli.options(['scan', '--all', '--max-files', '200']).maxFiles, 200);
+    assert.throws(() => cli.options(['scan', '--all', '--max-files', '201']), /between 1 and 200/);
+    assert.throws(() => cli.options(['scan', '--changed', '--max-files', '200']), /only supported with --all/);
+
+    await import('node:child_process').then(({ execFileSync }) =>
+      execFileSync('git', ['init', '--quiet'], { cwd: root }));
     await mkdir(path.join(root, 'src'), { recursive: true });
     await Promise.all(Array.from({ length: 150 }, (_, index) =>
       writeFile(path.join(root, 'src', 'file-' + String(index + 1).padStart(3, '0') + '.ts'),
-        'export const value' + index + ' = ' + index + ';\\n')));
-    const defaultScan = await loadCliFiles(cliOptions(['scan', '--all', '--cwd', root]));
+        'export const value' + index + ' = ' + index + ';\n')));
+    const defaultScan = await cli.loadFiles(cli.options(['scan', '--all', '--cwd', root]));
     assert.equal(defaultScan.files.length, 100);
     assert.equal(defaultScan.unsupportedChangedPaths.length, 50);
-    const expandedScan = await loadCliFiles(cliOptions(['scan', '--all', '--max-files', '200', '--cwd', root]));
+    const expandedScan = await cli.loadFiles(cli.options(['scan', '--all', '--max-files', '200', '--cwd', root]));
     assert.equal(expandedScan.files.length, 150);
     assert.equal(expandedScan.unsupportedChangedPaths.length, 0);
   } finally {
     await rm(root, { recursive: true, force: true });
+    await rm(bundleDir, { recursive: true, force: true });
   }
 });
 

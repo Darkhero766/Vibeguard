@@ -31,7 +31,7 @@ export function options(args) {
     else if (arg === '--json') out.format = 'json';
     else if (arg === '--max-files') {
       const value = args[++i];
-      if (value === undefined || !/^\\d+$/.test(value)) throw new Error('--max-files requires a whole number.');
+      if (value === undefined || !/^\d+$/.test(value)) throw new Error('--max-files requires a whole number.');
       out.maxFiles = Number(value);
       out.maxFilesExplicit = true;
     } else if (['--cwd', '--file', '--format', '--base-ref'].includes(arg)) {
