@@ -364,6 +364,7 @@ jobs:
       actions: read
       attestations: read
       contents: write
+      issues: read
     steps:
       - name: Verify protected main branch and closed scanner-accuracy gate
         env:
