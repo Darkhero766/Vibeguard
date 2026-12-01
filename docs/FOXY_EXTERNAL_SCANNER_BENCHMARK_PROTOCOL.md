@@ -19,12 +19,12 @@ The runner:
 2. Reads the recursive GitHub tree for each exact commit and records file sizes, unsupported/ignored paths, symlinks and truncated trees.
 3. Performs a shallow partial Git fetch of the exact SHA and retrieves only selected blob objects.
 4. Uses deterministic SHA-256 priority sampling seeded by the exact project commit, with bounded limits (200 supported files, 1 MB/file, 8 MB/project) and at most four projects concurrently. Results preserve frozen manifest ordering; each project's temporary source tree is isolated. The selected subset is reproducible and avoids lexical-prefix bias; it is not a probability-weighted sample, so sample counts are not treated as population estimates.
-5. Places selected source files in a temporary isolated Git worktree and runs only the built AgentShield scanner.
+5. Places selected source files in a temporary isolated Git worktree and runs only the built AgentShield scanner with an explicit bounded CLI override `--max-files 200`. The normal interactive CLI default remains 100 files; the external run reconciles its counts and paths against the scanner's returned `filesScanned` and `scannedPaths` fields, and never counts staged-but-unanalyzed files as scanned.
 6. Does not run repository code, project package managers, install project dependencies, run tests, fetch submodules or enable Git LFS.
 7. Removes the temporary source tree and emits reports with source paths and finding metadata only; raw source and secret values are not included.
 8. Generates a hash-bound blank adjudication template.
 
-The runner is a source-only static scan. The per-project file cap is a bounded, deterministic hash-priority sample, not a census. Its output is candidate alerts, not verdicts; selected-path coverage and exclusions remain explicit in each project report. Any project with truncated tree metadata, unsupported/ignored files, symlinks, LFS pointers, oversized files, file/byte limits, failed scans or incomplete scanner status is marked partial/failed; it cannot be described as a clean scan.
+The runner is a source-only static scan. The per-project 200-file cap is enforced by both the source selector and the CLI, while the CLI's default remains 100 for ordinary local invocations. The report counts only files present in the CLI's returned scanned-path inventory; any mismatch or unprovided finding path fails closed. The sample is bounded, deterministic hash-priority sampling, not a census. Its output is candidate alerts, not verdicts; selected-path coverage and exclusions remain explicit in each project report. Any project with truncated tree metadata, unsupported/ignored files, symlinks, LFS pointers, oversized files, file/byte limits, failed scans or incomplete scanner status is marked partial/failed; it cannot be described as a clean scan.
 
 ## Artifacts and independent scoring
 

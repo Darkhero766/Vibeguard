@@ -9,6 +9,7 @@
     "installProjectDependencies": false,
     "submodules": false,
     "maxSupportedFilesPerProject": 200,
+    "maxScannerFilesPerProject": 200,
     "maxConcurrentProjects": 4,
     "fileSelectionMethod": "sha256_priority_sample_without_replacement",
     "maxFileBytes": 1000000,

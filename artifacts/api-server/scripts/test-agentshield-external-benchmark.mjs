@@ -1,20 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree, mapWithConcurrency,
+  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles,
 } from './benchmark-agentshield-external.mjs';
 import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath } from './score-agentshield-external.mjs';
+import { options as cliOptions, loadFiles as loadCliFiles } from './agentshield-cli.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const exec = promisify(execFile);
 
 test('frozen external dataset has 30 unique immutable commits and explicit label classes', async () => {
   const manifest = JSON.parse(await readFile(path.join(here, 'benchmark-external-projects.v1.json'), 'utf8'));
   assert.equal(manifest.projects.length, 30);
   assert.equal(new Set(manifest.projects.map(p => p.id)).size, 30);
   assert.equal(manifest.policy.maxConcurrentProjects, 4);
+  assert.equal(manifest.policy.maxScannerFilesPerProject, 200);
   assert.equal(manifest.projects.filter(p => p.cohort === 'vulnerable_training_lab').length, 3);
   assert.equal(manifest.projects.filter(p => p.cohort === 'unlabeled_natural_project').length, 27);
   for (const item of manifest.projects) {
@@ -22,6 +28,44 @@ test('frozen external dataset has 30 unique immutable commits and explicit label
     assert.ok(item.licenseSpdx);
   }
   assert.match(manifest.selectionMethod, /not presumed clean/i);
+});
+
+test('CLI keeps the normal 100-file default and permits explicit bounded 200-file full scans', () => {
+  assert.equal(cliOptions(['scan', '--all']).maxFiles, 100);
+  assert.equal(cliOptions(['scan', '--all', '--max-files', '200']).maxFiles, 200);
+  assert.throws(() => cliOptions(['scan', '--all', '--max-files', '201']), /between 1 and 200/);
+  assert.throws(() => cliOptions(['scan', '--changed', '--max-files', '200']), /only supported with --all/);
+});
+
+test('CLI reports exactly which files were selected when its default file cap is reached', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'foxy-cli-cap-'));
+  try {
+    await exec('git', ['init', '--quiet'], { cwd: root, encoding: 'utf8' });
+    await mkdir(path.join(root, 'src'), { recursive: true });
+    await Promise.all(Array.from({ length: 150 }, (_, index) =>
+      writeFile(path.join(root, 'src', 'file-' + String(index + 1).padStart(3, '0') + '.ts'),
+        'export const value' + index + ' = ' + index + ';\\n')));
+    const defaultScan = await loadCliFiles(cliOptions(['scan', '--all', '--cwd', root]));
+    assert.equal(defaultScan.files.length, 100);
+    assert.equal(defaultScan.unsupportedChangedPaths.length, 50);
+    const expandedScan = await loadCliFiles(cliOptions(['scan', '--all', '--max-files', '200', '--cwd', root]));
+    assert.equal(expandedScan.files.length, 150);
+    assert.equal(expandedScan.unsupportedChangedPaths.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('scanner-reported coverage is reconciled rather than inferred from staged files', () => {
+  const provided = [
+    { path: 'src/a.ts', bytes: 10, lines: 2 },
+    { path: 'src/b.ts', bytes: 20, lines: 3 },
+  ];
+  const actual = reconcileScannedFiles({ filesScanned: 1, scannedPaths: ['src/b.ts'] }, provided);
+  assert.deepEqual(actual.map(file => file.path), ['src/b.ts']);
+  assert.throws(() => reconcileScannedFiles({ filesScanned: 2, scannedPaths: ['src/a.ts'] }, provided), /consistent filesScanned/);
+  assert.throws(() => reconcileScannedFiles({ filesScanned: 1, scannedPaths: ['src/missing.ts'] }, provided), /unprovided scanned path/);
+  assert.throws(() => reconcileScannedFiles({ filesScanned: 2, scannedPaths: ['src/a.ts', 'src/a.ts'] }, provided), /duplicate/);
 });
 
 test('bounded project concurrency preserves manifest order', async () => {

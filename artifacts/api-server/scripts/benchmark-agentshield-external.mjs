@@ -132,6 +132,29 @@ export async function mapWithConcurrency(items, concurrency, mapper) {
   return results;
 }
 
+export function reconcileScannedFiles(scannerReport, providedFiles) {
+  if (!scannerReport || !Array.isArray(scannerReport.scannedPaths)
+    || !Number.isSafeInteger(scannerReport.filesScanned)
+    || scannerReport.filesScanned !== scannerReport.scannedPaths.length) {
+    throw new Error('Scanner report has no consistent filesScanned/scannedPaths inventory.');
+  }
+  const byPath = new Map();
+  for (const file of providedFiles) {
+    if (!safeRepoPath(file.path) || byPath.has(file.path)) {
+      throw new Error('Provided source inventory has an unsafe or duplicate path.');
+    }
+    byPath.set(file.path, file);
+  }
+  const seen = new Set();
+  return scannerReport.scannedPaths.map(sourcePath => {
+    if (!safeRepoPath(sourcePath) || seen.has(sourcePath) || !byPath.has(sourcePath)) {
+      throw new Error('Scanner reported an unsafe, duplicate or unprovided scanned path.');
+    }
+    seen.add(sourcePath);
+    return byPath.get(sourcePath);
+  });
+}
+
 export function stableFindingId(projectId, commit, finding) {
   const value = [
     projectId, commit, finding.ruleId, finding.filePath, finding.line, finding.severity, finding.title,
@@ -287,10 +310,11 @@ async function scanProject(project, tempRoot, manifest) {
   await git(['init', '--quiet'], scanRoot, env);
   let scannerStatus = 'not_run';
   let scannerReport = null;
+  let scannedFiles = [];
   let scanError = null;
   if (safeFiles.length) {
     try {
-      const result = await exec(process.execPath, [scannerPath, 'scan', '--all', '--format', 'json', '--cwd', scanRoot], {
+      const result = await exec(process.execPath, [scannerPath, 'scan', '--all', '--max-files', String(MAX_FILES), '--format', 'json', '--cwd', scanRoot], {
         cwd: repoRoot, env: { ...env, NODE_OPTIONS: '' }, encoding: 'utf8',
         timeout: 180000, maxBuffer: 4 * 1024 * 1024, windowsHide: true,
       });
@@ -304,12 +328,21 @@ async function scanProject(project, tempRoot, manifest) {
       }
     }
     scannerStatus = scannerReport?.status || (scanError ? 'error' : 'unknown');
+    if (scannerStatus !== 'error' && scannerReport) {
+      try {
+        scannedFiles = reconcileScannedFiles(scannerReport, safeFiles);
+      } catch (error) {
+        scannerStatus = 'error';
+        scanError = String(error?.message || 'Scanner coverage inventory validation failed.').replace(/[\\x00-\\x1f\\x7f]/g, ' ').slice(0, 240);
+      }
+    }
     if (scannerStatus === 'error') scanError = scanError || String(scannerReport?.error || 'Scanner reported error.').slice(0, 240);
   } else {
     scannerStatus = 'no_supported_source_files';
   }
 
   const rawFindings = Array.isArray(scannerReport?.findings) ? scannerReport.findings : [];
+  const scannedPathSet = new Set(scannedFiles.map(file => file.path));
   const findings = rawFindings.map(f => ({
     alertId: stableFindingId(project.id, project.commit, f),
     ruleId: String(f.ruleId || 'unknown').slice(0, 100),
@@ -321,9 +354,14 @@ async function scanProject(project, tempRoot, manifest) {
     path: String(f.filePath || '').replaceAll('\\', '/').slice(0, 500),
     line: Number(f.line) || 1,
   }));
-  const selectedByteCount = safeFiles.reduce((sum, file) => sum + file.bytes, 0);
-  const skippedSourceCount = treeSelection.candidates.length - safeFiles.length;
-  const scannerComplete = scannerStatus === 'complete';
+  const findingOutsideCoverage = findings.some(finding => !scannedPathSet.has(finding.path));
+  if (findingOutsideCoverage) {
+    scanError = scanError || 'Scanner returned a finding outside its verified scanned-path inventory.';
+  }
+  const selectedByteCount = scannedFiles.reduce((sum, file) => sum + file.bytes, 0);
+  const skippedSourceCount = treeSelection.candidates.length - scannedFiles.length;
+  const scannerSkippedFiles = safeFiles.filter(file => !scannedPathSet.has(file.path));
+  const scannerComplete = scannerStatus === 'complete' && scannedFiles.length === safeFiles.length;
   const sampleComplete = !tree.truncated && skippedSourceCount === 0
     && treeSelection.unsupported.length === 0 && treeSelection.symlinks.length === 0
     && treeSelection.ignored.length === 0 && scannerComplete;
@@ -350,12 +388,15 @@ async function scanProject(project, tempRoot, manifest) {
     supportedCandidateFileCount: treeSelection.candidates.length,
     supportedCandidateBytes: treeSelection.candidateBytes,
     selectedFileCount: treeSelection.selected.length,
-    scannedFileCount: safeFiles.length,
-    scannedPaths: safeFiles.map(file => file.path),
+    providedFileCount: safeFiles.length,
+    scannedFileCount: scannedFiles.length,
+    scannedPaths: scannedFiles.map(file => file.path),
+    scannerSkippedFileCount: scannerSkippedFiles.length,
+    scannerSkippedPaths: scannerSkippedFiles.map(file => file.path),
     scannedBytes: selectedByteCount,
-    scannedLines: safeFiles.reduce((sum, file) => sum + file.lines, 0),
+    scannedLines: scannedFiles.reduce((sum, file) => sum + file.lines, 0),
     fileCoverageRatio: treeSelection.candidates.length
-      ? safeFiles.length / treeSelection.candidates.length : null,
+      ? scannedFiles.length / treeSelection.candidates.length : null,
     byteCoverageRatio: treeSelection.candidateBytes
       ? selectedByteCount / treeSelection.candidateBytes : null,
     unsupportedSourceFileCount: treeSelection.unsupported.length,
@@ -373,6 +414,7 @@ async function scanProject(project, tempRoot, manifest) {
       missingSize: { total: treeSelection.skipped.missingSize.length, paths: treeSelection.skipped.missingSize.slice(0, 500), truncated: treeSelection.skipped.missingSize.length > 500 },
       lfsPointers: { total: skippedAfterFetch.lfsPointers.length, paths: skippedAfterFetch.lfsPointers.slice(0, 500), truncated: skippedAfterFetch.lfsPointers.length > 500 },
       invalidUtf8: { total: skippedAfterFetch.invalidUtf8.length, paths: skippedAfterFetch.invalidUtf8.slice(0, 500), truncated: skippedAfterFetch.invalidUtf8.length > 500 },
+      scannerSkipped: { total: scannerSkippedFiles.length, paths: scannerSkippedFiles.slice(0, 500).map(file => file.path), truncated: scannerSkippedFiles.length > 500 },
     },
     scannerStatus,
     status,
@@ -395,6 +437,7 @@ async function main() {
   const runStartedAt = new Date().toISOString();
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (manifest.policy?.maxSupportedFilesPerProject !== MAX_FILES
+    || manifest.policy?.maxScannerFilesPerProject !== MAX_FILES
     || manifest.policy?.maxConcurrentProjects !== MAX_CONCURRENT_PROJECTS
     || manifest.policy?.fileSelectionMethod !== SELECTION_METHOD
     || manifest.policy?.maxFileBytes !== MAX_FILE_BYTES

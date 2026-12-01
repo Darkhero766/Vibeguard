@@ -12,7 +12,8 @@ import { scanPythonFiles } from './agentshield-python.mjs';
 import { toSarif } from './agentshield-sarif.mjs';
 
 const run = promisify(execFile);
-const MAX_FILES = 100;
+const DEFAULT_MAX_FILES = 100;
+const MAX_FILES_LIMIT = 200;
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_TOTAL_BYTES = 8_000_000;
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml)$/i;
@@ -20,15 +21,20 @@ const ENV_FILE = /(^|\/)\.env(?:\.[\w-]+)?$/i;
 const IGNORE_PARTS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', 'vendor']);
 const severities = { Critical: 4, High: 3, Medium: 2, Low: 1 };
 
-function options(args) {
+export function options(args) {
   if (args[0] !== 'scan') throw new Error('Usage: vibesane scan (--changed | --all | --file PATH) [--base-ref REF] [--format json|text] [--cwd PATH]');
-  const out = { changed: false, all: false, file: null, baseRef: null, cwd: process.cwd(), format: 'text' };
+  const out = { changed: false, all: false, file: null, baseRef: null, cwd: process.cwd(), format: 'text', maxFiles: DEFAULT_MAX_FILES, maxFilesExplicit: false };
   for (let i = 1; i < args.length; i++) {
     const arg = args[i];
     if (arg === '--changed') out.changed = true;
     else if (arg === '--all') out.all = true;
     else if (arg === '--json') out.format = 'json';
-    else if (['--cwd', '--file', '--format', '--base-ref'].includes(arg)) {
+    else if (arg === '--max-files') {
+      const value = args[++i];
+      if (value === undefined || !/^\\d+$/.test(value)) throw new Error('--max-files requires a whole number.');
+      out.maxFiles = Number(value);
+      out.maxFilesExplicit = true;
+    } else if (['--cwd', '--file', '--format', '--base-ref'].includes(arg)) {
       if (!args[i + 1]) throw new Error('Missing value for ' + arg);
       const key = arg === '--base-ref' ? 'baseRef' : arg.slice(2);
       out[key] = args[++i];
@@ -38,6 +44,10 @@ function options(args) {
   if (!out.file && !out.changed && !out.all) throw new Error('Specify --changed, --all or --file PATH.');
   if (out.baseRef && !out.changed) throw new Error('--base-ref can only be used with --changed.');
   if (out.baseRef && !validBaseRef(out.baseRef)) throw new Error('Invalid --base-ref. Use a local branch, remote-tracking ref, tag, or commit SHA.');
+  if (!Number.isSafeInteger(out.maxFiles) || out.maxFiles < 1 || out.maxFiles > MAX_FILES_LIMIT) {
+    throw new Error('--max-files must be between 1 and ' + MAX_FILES_LIMIT + '.');
+  }
+  if (out.maxFilesExplicit && !out.all) throw new Error('--max-files is only supported with --all.');
   if (!['json', 'text', 'sarif'].includes(out.format)) throw new Error('Format must be json, text or sarif.');
   return out;
 }
@@ -141,7 +151,11 @@ async function resolveBaseCommit(cwd, baseRef) {
   return sha;
 }
 
-async function loadFiles(opts) {
+export async function loadFiles(opts) {
+  const maxFiles = opts.maxFiles ?? DEFAULT_MAX_FILES;
+  if (!Number.isSafeInteger(maxFiles) || maxFiles < 1 || maxFiles > MAX_FILES_LIMIT) {
+    throw new Error('Invalid max-files limit.');
+  }
   const cwd = path.resolve(opts.cwd);
   const expectedRoot = await findGitWorktreeRoot(await realpath(cwd));
   await assertSafeGitConfiguration(expectedRoot);
@@ -161,8 +175,8 @@ async function loadFiles(opts) {
     : opts.all
       ? (await git(cwd, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean).sort()
       : [...new Set([...worktreePaths, ...committedPaths])].sort();
-  const boundedTargets = opts.all ? targets.slice(0, MAX_FILES) : targets;
-  const overLimitPaths = opts.all ? targets.slice(MAX_FILES) : [];
+  const boundedTargets = opts.all ? targets.slice(0, maxFiles) : targets;
+  const overLimitPaths = opts.all ? targets.slice(maxFiles) : [];
   const selected = boundedTargets.filter(validFile);
   const ignoredChangedPaths = opts.file ? [] : boundedTargets.filter((file) => {
     const normalized = file.replaceAll('\\', '/');
@@ -171,7 +185,7 @@ async function loadFiles(opts) {
   });
   const unsupportedChangedPaths = opts.file ? [] : [...boundedTargets.filter((file) => !ignoredPath(file) && !validFile(file)), ...overLimitPaths];
   if (opts.file && selected.length === 0) throw new Error('The specified file is outside the repository or has an unsupported extension.');
-  if (!opts.all && targets.length > MAX_FILES) throw new Error('Changed-file limit exceeded (100); narrow the scan.');
+  if (!opts.all && targets.length > DEFAULT_MAX_FILES) throw new Error('Changed-file limit exceeded (' + DEFAULT_MAX_FILES + '); narrow the scan.');
   const files = [];
   const missingChangedPaths = [];
   const unsafeChangedPaths = [];
