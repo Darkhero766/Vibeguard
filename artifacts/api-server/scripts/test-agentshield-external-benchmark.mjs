@@ -54,7 +54,7 @@ test('tree selection enforces symlink, file-count, per-file and total-byte limit
     { path: 'node_modules/pkg/index.ts', mode: '100644', type: 'blob', size: 3, sha: 'e'.repeat(40) },
     { path: 'src/thing.php', mode: '100644', type: 'blob', size: 3, sha: 'f'.repeat(40) },
   ];
-  const result = selectSourceEntries(entries, { maxFiles: 1, maxFileBytes: 10, maxTotalBytes: 5, selectionSeed: 'fixture-seed' });
+  const result = selectSourceEntries(entries, { maxFiles: 1, maxFileBytes: 10, maxTotalBytes: 5, selectionSeed: 'fixture' });
   assert.deepEqual(result.selected.map(x => x.path), ['src/a.ts']);
   assert.deepEqual(result.symlinks, ['src/link.ts']);
   assert.deepEqual(result.skipped.fileTooLarge, ['src/large.ts']);
