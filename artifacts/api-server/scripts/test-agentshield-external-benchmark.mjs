@@ -27,9 +27,9 @@ test('scorer evidence paths reject POSIX and Windows traversal forms', () => {
   assert.equal(safeEvidencePath('src/server.ts'), true);
   assert.equal(safeEvidencePath('../escape.ts'), false);
   assert.equal(safeEvidencePath('src/../escape.ts'), false);
-  assert.equal(safeEvidencePath(String.raw\`\\server\share\secret.ts\`), false);
-  assert.equal(safeEvidencePath(String.raw\`C:\temp\secret.ts\`), false);
-  assert.equal(safeEvidencePath(String.raw\`src\..\escape.ts\`), false);
+  assert.equal(safeEvidencePath("\\\\server\\share\\secret.ts"), false);
+  assert.equal(safeEvidencePath("C:\\temp\\secret.ts"), false);
+  assert.equal(safeEvidencePath("src\\..\\escape.ts"), false);
   assert.equal(safeEvidencePath(''), false);
 });
 
