@@ -450,7 +450,7 @@ async function main() {
         + ' | alerts ' + result.findingCount);
       return result;
     });
-    const alerts = projects.flatMap(project => project.findings.map(f => ({    const alerts = projects.flatMap(project => project.findings.map(f => ({
+    const alerts = projects.flatMap(project => project.findings.map(f => ({
       ...f, projectId: project.id, repository: project.repository, commit: project.commit,
     })));
     const report = {
