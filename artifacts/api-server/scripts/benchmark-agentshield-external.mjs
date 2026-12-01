@@ -441,7 +441,7 @@ async function main() {
           scannerStatus: 'not_run', scanDurationMs: null, findingCount: 0, findings: [],
           scannedFileCount: 0, scannedPaths: [], scannedBytes: 0, scannedLines: 0,
           supportedCandidateFileCount: 0, supportedCandidateBytes: 0,
-          error: String(error?.message || error).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 280),
+          error: String(error?.message || error).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 280),
           sourceHandling: { projectCodeExecuted: false, projectDependenciesInstalled: false, projectScriptsRun: false, submodulesFetched: false, rawSourceIncludedInReport: false },
         };
       }
