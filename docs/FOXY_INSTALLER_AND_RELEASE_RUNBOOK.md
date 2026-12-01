@@ -266,7 +266,7 @@ crawl remains an informational/manual-review artifact: gold comparison is
 pending manual review and one linked-page fetch failed. No policy
 precision/recall or legal-compliance claim is made.
 
-The publisher workflow is manual-only and has six default-false owner
+The publisher workflow is manual-only and has eight default-false owner
 confirmations. It has not been dispatched. The repository currently has no
 rulesets, and the `foxy-v0.7.0-beta.6` tag/release does not exist. The public
 install endpoint and release asset have not been verified as live. Configure
