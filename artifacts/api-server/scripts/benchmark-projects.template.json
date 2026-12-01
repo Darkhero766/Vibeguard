@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "status": "template_only_no_scans_performed",
+  "selectionFrozenAt": null,
+  "projects": [
+    {
+      "datasetId": "P01",
+      "upstreamUrl": null,
+      "commitSha": null,
+      "license": null,
+      "licenseReviewed": false,
+      "projectType": null,
+      "languages": [],
+      "selectionRationale": null,
+      "expectedCoverageFamilies": [],
+      "scan": {
+        "scannerCommit": null,
+        "rulesetVersion": null,
+        "date": null,
+        "mode": "source_only_no_execution",
+        "filesAnalyzed": null,
+        "bytesAnalyzed": null,
+        "ignoredFiles": [],
+        "unsupportedFiles": [],
+        "failedFiles": [],
+        "durationMs": null,
+        "reportSha256": null
+      },
+      "adjudication": {
+        "reviewers": [],
+        "status": "not_started",
+        "reportRef": null
+      }
+    }
+  ],
+  "note": "Copy this record to create P02-P30 only after selecting and pinning the project. This template contains no project or scan evidence."
+}

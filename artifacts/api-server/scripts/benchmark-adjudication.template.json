@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 1,
+  "status": "template_only_unreviewed",
+  "datasetId": null,
+  "scannerCommit": null,
+  "reportSha256": null,
+  "alerts": [
+    {
+      "alertId": null,
+      "ruleId": null,
+      "severity": null,
+      "path": null,
+      "line": null,
+      "evidenceRedacted": null,
+      "coverageStatus": "supported|partial|unsupported|unknown",
+      "reviewer1": {
+        "reviewerId": null,
+        "label": "TP|FP|uncertain|duplicate|not_reviewed",
+        "rationale": null,
+        "sourceEvidence": null
+      },
+      "reviewer2": {
+        "reviewerId": null,
+        "label": "TP|FP|uncertain|duplicate|not_reviewed",
+        "rationale": null,
+        "sourceEvidence": null
+      },
+      "adjudicator": {
+        "reviewerId": null,
+        "label": "TP|FP|uncertain|duplicate|not_reviewed",
+        "rationale": null
+      },
+      "canonicalAlertId": null
+    }
+  ],
+  "reviewerSignoff": {
+    "reviewers": [],
+    "signedAt": null,
+    "approval": "pending"
+  }
+}
