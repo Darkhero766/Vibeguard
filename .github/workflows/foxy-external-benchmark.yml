@@ -8,6 +8,7 @@ on:
       - "artifacts/api-server/scripts/benchmark-agentshield-external.mjs"
       - "artifacts/api-server/scripts/score-agentshield-external.mjs"
       - "artifacts/api-server/scripts/test-agentshield-external-benchmark.mjs"
+      - "artifacts/vibeguard/public/install.sh"
       - "artifacts/api-server/scripts/benchmark-external-projects.v1.json"
       - "artifacts/api-server/package.json"
       - ".github/workflows/foxy-external-benchmark.yml"
