@@ -64,7 +64,7 @@ test('tree selection enforces symlink, file-count, per-file and total-byte limit
   assert.equal(result.candidateBytes, 28);
   assert.equal(result.selectedBytes, 4);
   assert.equal(result.selectionMethod, 'sha256_priority_sample_without_replacement');
-  assert.equal(result.selectionSeed, 'fixture-seed');
+  assert.equal(result.selectionSeed, 'fixture');
 });
 
 test('SHA-256 priority sampling is deterministic and avoids lexical-prefix bias', () => {
@@ -117,7 +117,7 @@ test('score gate refuses unadjudicated output instead of fabricating accuracy', 
   assert.equal(result.releaseEvidenceReadyForHumanDecision, false);
   assert.equal(result.precision, null);
   assert.equal(result.recall, null);
-  assert.ok(result.blockers.some(x => /30 independently verified positive/.test(x)));
+  assert.ok(result.blockers.some(x => /30 unique, independently verified positive/.test(x)));
   assert.ok(result.blockers.some(x => /30 independently reviewed negative/.test(x)));
 });
 
