@@ -38,9 +38,9 @@ function percentile(values, p) {
 }
 
 function add(target, field) { target[field] = (target[field] || 0) + 1; }
-function safeEvidencePath(value) {
-  if (typeof value !== 'string' || !value.length || value.includes('\\0')) return false;
-  const normalized = value.replaceAll('\\\\', '/');
+export function safeEvidencePath(value) {
+  if (typeof value !== 'string' || !value.length || value.includes('\0')) return false;
+  const normalized = value.replaceAll('\\', '/');
   return !normalized.startsWith('/') && !/^[A-Za-z]:/.test(normalized)
     && !normalized.split('/').some(part => part === '..' || part === '');
 }
@@ -191,7 +191,7 @@ export function scoreExternalBenchmark(report, adjudication) {
     }
     knownIds.add(vulnerability.id);
     const caseKey = [vulnerability.projectId, vulnerability.commit, vulnerability.ruleId,
-      vulnerability.path, vulnerability.severity].map(value => String(value ?? '')).join('\\0');
+      vulnerability.path].map(value => String(value ?? '')).join('\0');
     if (knownCaseKeys.has(caseKey)) {
       blockers.push('Known-vulnerability evidence repeats the same project/commit/rule/path/severity case under a different ID.');
       continue;
@@ -247,7 +247,7 @@ export function scoreExternalBenchmark(report, adjudication) {
     if (!control.id || negativeIds.has(control.id)) { blockers.push('Negative-control entries require unique IDs.'); continue; }
     negativeIds.add(control.id);
     const controlKey = [control.projectId, control.commit, control.ruleId, control.path]
-      .map(value => String(value ?? '')).join('\\0');
+      .map(value => String(value ?? '')).join('\0');
     if (negativeCaseKeys.has(controlKey)) {
       blockers.push('Negative-control evidence repeats the same project/commit/rule/path case under a different ID.');
       continue;
@@ -321,7 +321,7 @@ export function scoreExternalBenchmark(report, adjudication) {
     perSeverity: Object.fromEntries(Object.entries(perSeverity).map(([key, value]) => [key, rate(value)])),
     perRuleSeverity: Object.fromEntries(Object.entries(perRuleSeverity).map(([key, value]) => [key, rate(value)])),
     negativeControls: {
-      reviewed: negativeControls.length,
+      reviewed: negativeCaseKeys.size,
       trueNegativeControls,
       controlsWithFindings: matchedNegativeControls,
       specificity: trueNegativeControls + matchedNegativeControls
@@ -346,8 +346,8 @@ export function scoreExternalBenchmark(report, adjudication) {
   const highCriticalPrecision = highCriticalTP + highCriticalFP
     ? highCriticalTP / (highCriticalTP + highCriticalFP) : null;
   result.criticalHighPrecision = highCriticalPrecision;
-  if (knownVulnerabilities.length < 30) blockers.push('At least 30 independently verified positive vulnerability cases are required for the release evidence package.');
-  if (negativeControls.length < 30) blockers.push('At least 30 independently reviewed negative controls are required.');
+  if (knownCaseKeys.size < 30) blockers.push('At least 30 unique, independently verified positive vulnerability cases are required for the release evidence package.');
+  if (negativeCaseKeys.size < 30) blockers.push('At least 30 unique, independently reviewed negative controls are required.');
   if (findings.length !== adjudicatedById.size) blockers.push('Not all scanner alerts have a valid final adjudication.');
   if (totals.uncertain > 0) blockers.push('Uncertain alerts remain unresolved.');
   if (failedProjects > 0) blockers.push('One or more external project scans failed.');

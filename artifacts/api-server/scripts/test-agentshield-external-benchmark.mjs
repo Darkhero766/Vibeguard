@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import {
   safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree,
 } from './benchmark-agentshield-external.mjs';
-import { wilsonInterval, scoreExternalBenchmark } from './score-agentshield-external.mjs';
+import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath } from './score-agentshield-external.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -21,6 +21,16 @@ test('frozen external dataset has 30 unique immutable commits and explicit label
     assert.ok(item.licenseSpdx);
   }
   assert.match(manifest.selectionMethod, /not presumed clean/i);
+});
+
+test('scorer evidence paths reject POSIX and Windows traversal forms', () => {
+  assert.equal(safeEvidencePath('src/server.ts'), true);
+  assert.equal(safeEvidencePath('../escape.ts'), false);
+  assert.equal(safeEvidencePath('src/../escape.ts'), false);
+  assert.equal(safeEvidencePath(String.raw\`\\server\share\secret.ts\`), false);
+  assert.equal(safeEvidencePath(String.raw\`C:\temp\secret.ts\`), false);
+  assert.equal(safeEvidencePath(String.raw\`src\..\escape.ts\`), false);
+  assert.equal(safeEvidencePath(''), false);
 });
 
 test('repository path and source filters reject traversal and keep explicit scanner surface', () => {
@@ -55,6 +65,25 @@ test('tree selection enforces symlink, file-count, per-file and total-byte limit
   assert.equal(result.selectedBytes, 4);
   assert.equal(result.selectionMethod, 'sha256_priority_sample_without_replacement');
   assert.equal(result.selectionSeed, 'fixture-seed');
+});
+
+test('SHA-256 priority sampling is deterministic and avoids lexical-prefix bias', () => {
+  const entries = Array.from({ length: 30 }, (_, i) => ({
+    path: 'src/file-' + String(i + 1).padStart(2, '0') + '.ts',
+    mode: '100644', type: 'blob', size: 10, sha: String(i + 1).padStart(40, '0'),
+  }));
+  const first = selectSourceEntries(entries, {
+    maxFiles: 5, maxFileBytes: 100, maxTotalBytes: 100, selectionSeed: 'fixture-seed',
+  });
+  const replay = selectSourceEntries(entries, {
+    maxFiles: 5, maxFileBytes: 100, maxTotalBytes: 100, selectionSeed: 'fixture-seed',
+  });
+  const alternate = selectSourceEntries(entries, {
+    maxFiles: 5, maxFileBytes: 100, maxTotalBytes: 100, selectionSeed: 'different-seed',
+  });
+  assert.deepEqual(first.selected.map(x => x.path), replay.selected.map(x => x.path));
+  assert.notDeepEqual(first.selected.map(x => x.path), entries.slice(0, 5).map(x => x.path));
+  assert.notDeepEqual(first.selected.map(x => x.path), alternate.selected.map(x => x.path));
 });
 
 test('finding identifiers are stable and bound to scanner source revision', () => {
