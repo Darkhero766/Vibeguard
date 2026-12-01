@@ -15,7 +15,8 @@ const apiDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(apiDir, '../..');
 const manifestPath = path.join(scriptDir, 'benchmark-external-projects.v1.json');
 const scannerPath = path.join(apiDir, 'dist', 'agentshield.mjs');
-const MAX_FILES = 100;
+const MAX_FILES = 200;
+const SELECTION_METHOD = 'sha256_priority_sample_without_replacement';
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_TOTAL_BYTES = 8_000_000;
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml)$/i;
@@ -62,10 +63,20 @@ export function selectSourceEntries(treeEntries, limits = {}) {
     } else if (SOURCE_LIKE.test(p)) unsupported.push(p);
   }
   valid.sort((a, b) => a.path.localeCompare(b.path));
+  const selectionSeed = typeof limits.selectionSeed === 'string' && limits.selectionSeed.length
+    ? limits.selectionSeed : 'foxy-external-source-v1';
+  // SHA-256 priority sampling removes lexical-prefix bias while remaining reproducible
+  // for an exact project commit. It is a bounded sample, not a probability-weighted
+  // estimator; coverage and selection metadata are always emitted with the report.
+  const ranked = valid.map(entry => ({
+    entry,
+    priority: createHash('sha256').update(selectionSeed + '\0' + entry.path).digest('hex'),
+  })).sort((a, b) => a.priority.localeCompare(b.priority) || a.entry.path.localeCompare(b.entry.path));
   const selected = [];
   const skipped = { fileLimit: [], fileTooLarge: [], byteLimit: [], missingSize: [] };
   let totalBytes = 0;
-  for (const entry of valid) {
+  for (const candidate of ranked) {
+    const entry = candidate.entry;
     const size = Number(entry.size);
     if (!Number.isSafeInteger(size) || size < 0) {
       skipped.missingSize.push(entry.path);
@@ -86,11 +97,14 @@ export function selectSourceEntries(treeEntries, limits = {}) {
     selected.push(entry);
     totalBytes += size;
   }
+  selected.sort((a, b) => a.path.localeCompare(b.path));
   return {
     candidates: valid,
     selected,
     candidateBytes: valid.reduce((sum, entry) => sum + (Number.isSafeInteger(entry.size) ? entry.size : 0), 0),
     selectedBytes: totalBytes,
+    selectionMethod: SELECTION_METHOD,
+    selectionSeed,
     ignored,
     unsupported,
     symlinks,
@@ -215,7 +229,7 @@ async function scanProject(project, tempRoot, manifest) {
   const repoUrl = 'https://github.com/' + project.repository + '.git';
 
   const tree = await fetchTree(project);
-  const treeSelection = selectSourceEntries(tree.tree);
+  const treeSelection = selectSourceEntries(tree.tree, { selectionSeed: project.commit });
   const licenseFile = tree.tree.find(entry => entry.type === 'blob' && entry.mode !== '120000'
     && !entry.path.includes('/') && /^(license|licence|copying)(\..*)?$/i.test(entry.path));
   await git(['init', '--quiet'], objectRoot, env);
@@ -311,6 +325,8 @@ async function scanProject(project, tempRoot, manifest) {
     licenseReviewStatus: licenseFile ? 'metadata_and_root_file_found_legal_review_pending' : 'license_file_not_found_manual_review_required',
     treeEntryCount: tree.tree.length,
     treeTruncated: Boolean(tree.truncated),
+    fileSelectionMethod: treeSelection.selectionMethod,
+    fileSelectionSeed: treeSelection.selectionSeed,
     supportedCandidateFileCount: treeSelection.candidates.length,
     supportedCandidateBytes: treeSelection.candidateBytes,
     selectedFileCount: treeSelection.selected.length,
@@ -359,6 +375,7 @@ async function main() {
   const runStartedAt = new Date().toISOString();
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (manifest.policy?.maxSupportedFilesPerProject !== MAX_FILES
+    || manifest.policy?.fileSelectionMethod !== SELECTION_METHOD
     || manifest.policy?.maxFileBytes !== MAX_FILE_BYTES
     || manifest.policy?.maxTotalBytesPerProject !== MAX_TOTAL_BYTES
     || manifest.policy?.executeProjectCode !== false

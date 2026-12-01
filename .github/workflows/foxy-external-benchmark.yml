@@ -55,6 +55,9 @@ jobs:
       - name: Install scanner workspace dependencies only
         run: pnpm install --frozen-lockfile
 
+      - name: Run benchmark scorer and sampling regression tests
+        run: pnpm --filter @workspace/api-server run test:agentshield:external-benchmark
+
       - name: Build the pinned AgentShield scanner
         run: pnpm --filter @workspace/api-server run build:agentshield
 

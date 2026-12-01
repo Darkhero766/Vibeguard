@@ -38,6 +38,12 @@ function percentile(values, p) {
 }
 
 function add(target, field) { target[field] = (target[field] || 0) + 1; }
+function safeEvidencePath(value) {
+  if (typeof value !== 'string' || !value.length || value.includes('\\0')) return false;
+  const normalized = value.replaceAll('\\\\', '/');
+  return !normalized.startsWith('/') && !/^[A-Za-z]:/.test(normalized)
+    && !normalized.split('/').some(part => part === '..' || part === '');
+}
 function groupKey(ruleId, severity) { return String(ruleId) + '|' + String(severity); }
 
 export function scoreExternalBenchmark(report, adjudication) {
@@ -52,8 +58,46 @@ export function scoreExternalBenchmark(report, adjudication) {
     blockers.push('Adjudication does not bind to this dataset manifest and scanner revision.');
   }
 
+  const projects = Array.isArray(report.projects) ? report.projects : [];
+  const projectById = new Map();
+  for (const project of projects) {
+    if (!project?.id || projectById.has(project.id)) {
+      blockers.push('External report contains missing or duplicate project IDs.');
+      continue;
+    }
+    projectById.set(project.id, project);
+    if (!/^[a-f0-9]{40}$/i.test(project.commit || '') || !Array.isArray(project.scannedPaths)) {
+      blockers.push('Project ' + String(project.id) + ' has an invalid commit pin or missing scanned-path inventory.');
+    }
+  }
+  if (!/^[a-f0-9]{64}$/i.test(report.datasetManifestSha256 || '')
+    || !/^[a-f0-9]{40}$/i.test(report.scannerRevision || '')
+    || !/^[a-f0-9]{64}$/i.test(report.scannerBinarySha256 || '')) {
+    blockers.push('Report must bind a valid manifest SHA-256, scanner revision and scanner-binary SHA-256.');
+  }
+  if (adjudication?.scannerBinarySha256 !== report.scannerBinarySha256) {
+    blockers.push('Adjudication does not bind to the exact scanner binary hash.');
+  }
+  if (!/^[a-f0-9]{64}$/i.test(adjudication?.reportSha256 || '')) {
+    blockers.push('Adjudication must include the SHA-256 of the exact scan report bytes.');
+  }
+
   const findings = Array.isArray(report.alerts) ? report.alerts : [];
-  const findingById = new Map(findings.map(f => [f.alertId, f]));
+  const findingById = new Map();
+  for (const finding of findings) {
+    const id = finding?.alertId;
+    if (typeof id !== 'string' || !id.length || findingById.has(id)) {
+      blockers.push('External report contains a missing or duplicate alert ID.');
+      continue;
+    }
+    findingById.set(id, finding);
+    const project = projectById.get(finding.projectId);
+    if (!project || finding.repository !== project.repository || finding.commit !== project.commit
+      || !safeEvidencePath(finding.path) || !project.scannedPaths.includes(finding.path)
+      || !Number.isInteger(finding.line) || finding.line < 1 || !finding.ruleId || !finding.severity) {
+      blockers.push('Alert ' + id + ' must bind to a valid pinned project, a scanned safe path, a positive line number, rule and severity.');
+    }
+  }
   const adjudicatedById = new Map();
   const totals = { tp: 0, fp: 0, fn: 0, uncertain: 0, duplicates: 0 };
   const perRule = {};
@@ -63,7 +107,9 @@ export function scoreExternalBenchmark(report, adjudication) {
   const labelFor = (record, id) => {
     const first = record.reviewer1 || {};
     const second = record.reviewer2 || {};
-    if (!first.reviewerId || !second.reviewerId || first.reviewerId === second.reviewerId) {
+    if (typeof first.reviewerId !== 'string' || !first.reviewerId.trim()
+      || typeof second.reviewerId !== 'string' || !second.reviewerId.trim()
+      || first.reviewerId.trim() === second.reviewerId.trim()) {
       blockers.push('Alert ' + id + ' requires two distinct reviewer identities.');
       return null;
     }
@@ -71,14 +117,19 @@ export function scoreExternalBenchmark(report, adjudication) {
       blockers.push('Alert ' + id + ' has an incomplete or invalid reviewer label.');
       return null;
     }
-    if (!first.evidenceRef || !second.evidenceRef || !first.rationale || !second.rationale) {
+    if (typeof first.evidenceRef !== 'string' || !first.evidenceRef.trim()
+      || typeof second.evidenceRef !== 'string' || !second.evidenceRef.trim()
+      || typeof first.rationale !== 'string' || !first.rationale.trim()
+      || typeof second.rationale !== 'string' || !second.rationale.trim()) {
       blockers.push('Alert ' + id + ' requires evidence references and rationale from both reviewers.');
       return null;
     }
     if (first.label === second.label) return first.label;
     const third = record.adjudicator || {};
-    if (!third.reviewerId || third.reviewerId === first.reviewerId || third.reviewerId === second.reviewerId
-      || !LABELS.has(third.label) || !third.evidenceRef || !third.rationale) {
+    if (typeof third.reviewerId !== 'string' || !third.reviewerId.trim()
+      || [first.reviewerId.trim(), second.reviewerId.trim()].includes(third.reviewerId.trim())
+      || !LABELS.has(third.label) || typeof third.evidenceRef !== 'string' || !third.evidenceRef.trim()
+      || typeof third.rationale !== 'string' || !third.rationale.trim()) {
       blockers.push('Disagreement for alert ' + id + ' requires a third independent adjudicator.');
       return null;
     }
@@ -95,8 +146,11 @@ export function scoreExternalBenchmark(report, adjudication) {
     const label = labelFor(record, id);
     if (!label) continue;
     if (label === 'duplicate') {
-      if (!record.canonicalAlertId || record.canonicalAlertId === id || !findingById.has(record.canonicalAlertId)) {
-        blockers.push('Duplicate alert ' + id + ' must reference an existing canonical alert.');
+      const canonical = findingById.get(record.canonicalAlertId);
+      if (!record.canonicalAlertId || record.canonicalAlertId === id || !canonical
+        || canonical.projectId !== finding.projectId || canonical.commit !== finding.commit
+        || canonical.ruleId !== finding.ruleId || canonical.path !== finding.path) {
+        blockers.push('Duplicate alert ' + id + ' must reference an existing canonical alert in the same project, commit, rule and path.');
         continue;
       }
       add(totals, 'duplicates');
@@ -119,18 +173,30 @@ export function scoreExternalBenchmark(report, adjudication) {
     if (label === 'FP') add(project, 'fp');
     if (label === 'duplicate') add(project, 'duplicates');
   }
+  for (const record of reviewRecords) {
+    if (adjudicatedById.get(record.alertId) === 'duplicate'
+      && adjudicatedById.get(record.canonicalAlertId) === 'duplicate') {
+      blockers.push('Duplicate alert ' + record.alertId + ' cannot point to another duplicate as its canonical record.');
+    }
+  }
 
-  const projectById = new Map((report.projects || []).map(project => [project.id, project]));
-  if (projectById.size !== (report.projects || []).length) blockers.push('External report contains duplicate project IDs.');
   const knownVulnerabilities = Array.isArray(adjudication.knownVulnerabilities)
     ? adjudication.knownVulnerabilities : [];
   const knownIds = new Set();
+  const knownCaseKeys = new Set();
   for (const vulnerability of knownVulnerabilities) {
     if (!vulnerability.id || knownIds.has(vulnerability.id)) {
       blockers.push('Known-vulnerability entries require unique IDs.');
       continue;
     }
     knownIds.add(vulnerability.id);
+    const caseKey = [vulnerability.projectId, vulnerability.commit, vulnerability.ruleId,
+      vulnerability.path, vulnerability.severity].map(value => String(value ?? '')).join('\\0');
+    if (knownCaseKeys.has(caseKey)) {
+      blockers.push('Known-vulnerability evidence repeats the same project/commit/rule/path/severity case under a different ID.');
+      continue;
+    }
+    knownCaseKeys.add(caseKey);
     const project = projectById.get(vulnerability.projectId);
     const reviewersValid = vulnerability.reviewer1Id && vulnerability.reviewer2Id
       && vulnerability.reviewer1Id !== vulnerability.reviewer2Id;
@@ -174,11 +240,19 @@ export function scoreExternalBenchmark(report, adjudication) {
 
   const negativeControls = Array.isArray(adjudication.negativeControls) ? adjudication.negativeControls : [];
   const negativeIds = new Set();
+  const negativeCaseKeys = new Set();
   let trueNegativeControls = 0;
   let matchedNegativeControls = 0;
   for (const control of negativeControls) {
     if (!control.id || negativeIds.has(control.id)) { blockers.push('Negative-control entries require unique IDs.'); continue; }
     negativeIds.add(control.id);
+    const controlKey = [control.projectId, control.commit, control.ruleId, control.path]
+      .map(value => String(value ?? '')).join('\\0');
+    if (negativeCaseKeys.has(controlKey)) {
+      blockers.push('Negative-control evidence repeats the same project/commit/rule/path case under a different ID.');
+      continue;
+    }
+    negativeCaseKeys.add(controlKey);
     const project = projectById.get(control.projectId);
     if (control.verified !== true || control.expectedNoFinding !== true || !project
       || !control.commit || project.commit !== control.commit || !control.ruleId
@@ -203,8 +277,10 @@ export function scoreExternalBenchmark(report, adjudication) {
   const signoff = adjudication.reviewerSignoff || {};
   const signoffReviewers = Array.isArray(signoff.reviewers) ? signoff.reviewers : [];
   if (signoff.approved !== true || signoffReviewers.length < 2
-    || new Set(signoffReviewers).size !== signoffReviewers.length
-    || !signoff.signedAt || !signoff.noReproducibleFalsePositiveFloods) {
+    || signoffReviewers.some(id => typeof id !== 'string' || !id.trim())
+    || new Set(signoffReviewers.map(id => String(id).trim())).size !== signoffReviewers.length
+    || typeof signoff.signedAt !== 'string' || !Number.isFinite(Date.parse(signoff.signedAt))
+    || signoff.noReproducibleFalsePositiveFloods !== true) {
     blockers.push('Final human signoff requires two reviewers, timestamp, and explicit false-positive-flood disposition.');
   }
 

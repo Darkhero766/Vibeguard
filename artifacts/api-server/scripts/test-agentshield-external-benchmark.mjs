@@ -44,7 +44,7 @@ test('tree selection enforces symlink, file-count, per-file and total-byte limit
     { path: 'node_modules/pkg/index.ts', mode: '100644', type: 'blob', size: 3, sha: 'e'.repeat(40) },
     { path: 'src/thing.php', mode: '100644', type: 'blob', size: 3, sha: 'f'.repeat(40) },
   ];
-  const result = selectSourceEntries(entries, { maxFiles: 1, maxFileBytes: 10, maxTotalBytes: 5 });
+  const result = selectSourceEntries(entries, { maxFiles: 1, maxFileBytes: 10, maxTotalBytes: 5, selectionSeed: 'fixture-seed' });
   assert.deepEqual(result.selected.map(x => x.path), ['src/a.ts']);
   assert.deepEqual(result.symlinks, ['src/link.ts']);
   assert.deepEqual(result.skipped.fileTooLarge, ['src/large.ts']);
@@ -53,6 +53,8 @@ test('tree selection enforces symlink, file-count, per-file and total-byte limit
   assert.deepEqual(result.unsupported, ['src/thing.php']);
   assert.equal(result.candidateBytes, 28);
   assert.equal(result.selectedBytes, 4);
+  assert.equal(result.selectionMethod, 'sha256_priority_sample_without_replacement');
+  assert.equal(result.selectionSeed, 'fixture-seed');
 });
 
 test('finding identifiers are stable and bound to scanner source revision', () => {
@@ -137,17 +139,20 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   }));
   const finding = {
     alertId: 'alert-1', projectId: 'P01', repository: 'example/project-1',
-    commit, ruleId: 'rule-x', severity: 'High', path: 'src/vuln-1.ts',
+    commit, ruleId: 'rule-x', severity: 'High', path: 'src/vuln-1.ts', line: 8,
   };
   const report = {
     benchmarkType: 'pinned_external_project_alert_discovery_not_adjudicated_accuracy',
     projects, alerts: [finding], datasetId: 'external-v1',
     datasetManifestSha256: 'b'.repeat(64), scannerRevision: 'c'.repeat(40),
+    scannerBinarySha256: 'd'.repeat(64),
   };
   const adjudication = {
     datasetId: report.datasetId,
     datasetManifestSha256: report.datasetManifestSha256,
     scannerRevision: report.scannerRevision,
+    scannerBinarySha256: report.scannerBinarySha256,
+    reportSha256: 'e'.repeat(64),
     alerts: [{
       alertId: 'alert-1',
       reviewer1: { reviewerId: 'reviewer-a', label: 'TP', rationale: 'Confirmed source evidence', evidenceRef: 'source://p01/line1' },
@@ -187,4 +192,22 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   const rejected = scoreExternalBenchmark(report, tampered);
   assert.equal(rejected.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(rejected.blockers.some(blocker => /actually scanned path/.test(blocker)));
+
+  const duplicatePositive = structuredClone(adjudication);
+  duplicatePositive.knownVulnerabilities[1].path = paths[0];
+  const duplicatePositiveScore = scoreExternalBenchmark(report, duplicatePositive);
+  assert.equal(duplicatePositiveScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(duplicatePositiveScore.blockers.some(blocker => /repeats the same .*case/.test(blocker)));
+
+  const duplicateNegative = structuredClone(adjudication);
+  duplicateNegative.negativeControls[1].path = paths[30];
+  const duplicateNegativeScore = scoreExternalBenchmark(report, duplicateNegative);
+  assert.equal(duplicateNegativeScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(duplicateNegativeScore.blockers.some(blocker => /repeats the same .*case/.test(blocker)));
+
+  const alertOutsideCoverage = structuredClone(report);
+  alertOutsideCoverage.projects[0].scannedPaths = paths.slice(1);
+  const outsideCoverageScore = scoreExternalBenchmark(alertOutsideCoverage, adjudication);
+  assert.equal(outsideCoverageScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(outsideCoverageScore.blockers.some(blocker => /scanned safe path/.test(blocker)));
 });

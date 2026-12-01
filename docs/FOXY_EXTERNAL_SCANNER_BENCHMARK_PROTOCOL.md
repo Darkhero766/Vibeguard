@@ -18,13 +18,13 @@ The runner:
 1. Verifies all 30 entries have unique IDs, fixed commit SHAs and SPDX metadata.
 2. Reads the recursive GitHub tree for each exact commit and records file sizes, unsupported/ignored paths, symlinks and truncated trees.
 3. Performs a shallow partial Git fetch of the exact SHA and retrieves only selected blob objects.
-4. Uses deterministic lexical path order and the scanner's bounded limits (100 supported files, 1 MB/file, 8 MB/project).
+4. Uses deterministic SHA-256 priority sampling seeded by the exact project commit, with bounded limits (200 supported files, 1 MB/file, 8 MB/project). The selected subset is reproducible and avoids lexical-prefix bias; it is not a probability-weighted sample, so sample counts are not treated as population estimates.
 5. Places selected source files in a temporary isolated Git worktree and runs only the built AgentShield scanner.
 6. Does not run repository code, project package managers, install project dependencies, run tests, fetch submodules or enable Git LFS.
 7. Removes the temporary source tree and emits reports with source paths and finding metadata only; raw source and secret values are not included.
 8. Generates a hash-bound blank adjudication template.
 
-The runner is a source-only static scan. Its output is candidate alerts, not verdicts. Any project with truncated tree metadata, unsupported/ignored files, symlinks, LFS pointers, oversized files, file/byte limits, failed scans or incomplete scanner status is marked partial/failed; it cannot be described as a clean scan.
+The runner is a source-only static scan. The per-project file cap is a bounded, deterministic hash-priority sample, not a census. Its output is candidate alerts, not verdicts; selected-path coverage and exclusions remain explicit in each project report. Any project with truncated tree metadata, unsupported/ignored files, symlinks, LFS pointers, oversized files, file/byte limits, failed scans or incomplete scanner status is marked partial/failed; it cannot be described as a clean scan.
 
 ## Artifacts and independent scoring
 
@@ -43,7 +43,7 @@ node artifacts/api-server/scripts/score-agentshield-external.mjs \
   external-benchmark-adjudication.json
 ```
 
-The scorer checks the exact report hash, scanner revision, dataset hash, distinct reviewer identities, evidence references, disagreement resolution, duplicate references, known vulnerabilities and negative controls. It reports aggregate, per-rule and per-severity TP/FP/FN, precision/recall with Wilson 95% intervals, negative-control specificity, alerts per 1,000 analyzed lines, duplicate rate, p50/p95 scan duration, scan failure rate and file/byte coverage. It fails closed if review evidence is incomplete.
+The scorer checks the exact report hash, scanner revision and scanner-binary hash, scanned-path binding for every alert, distinct reviewer identities, disagreement resolution, same-scope duplicate references, unique source-case identities, known vulnerabilities and negative controls. Evidence repeated under different IDs is rejected. It reports aggregate, per-rule and per-severity TP/FP/FN, precision/recall with Wilson 95% intervals, negative-control specificity, alerts per 1,000 analyzed lines, duplicate rate, p50/p95 scan duration, scan failure rate and file/byte coverage. It fails closed if review evidence is incomplete.
 
 ## Issue #62 closure conditions
 
