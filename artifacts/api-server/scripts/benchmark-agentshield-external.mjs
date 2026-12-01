@@ -16,6 +16,7 @@ const repoRoot = path.resolve(apiDir, '../..');
 const manifestPath = path.join(scriptDir, 'benchmark-external-projects.v1.json');
 const scannerPath = path.join(apiDir, 'dist', 'agentshield.mjs');
 const MAX_FILES = 200;
+const MAX_CONCURRENT_PROJECTS = 4;
 const SELECTION_METHOD = 'sha256_priority_sample_without_replacement';
 const MAX_FILE_BYTES = 1_000_000;
 const MAX_TOTAL_BYTES = 8_000_000;
@@ -110,6 +111,25 @@ export function selectSourceEntries(treeEntries, limits = {}) {
     symlinks,
     skipped,
   };
+}
+
+export async function mapWithConcurrency(items, concurrency, mapper) {
+  if (!Array.isArray(items)) throw new TypeError('items must be an array');
+  if (!Number.isSafeInteger(concurrency) || concurrency < 1) {
+    throw new RangeError('concurrency must be a positive safe integer');
+  }
+  if (typeof mapper !== 'function') throw new TypeError('mapper must be a function');
+  const results = new Array(items.length);
+  let nextIndex = 0;
+  const worker = async () => {
+    while (true) {
+      const index = nextIndex++;
+      if (index >= items.length) return;
+      results[index] = await mapper(items[index], index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
+  return results;
 }
 
 export function stableFindingId(projectId, commit, finding) {
@@ -375,6 +395,7 @@ async function main() {
   const runStartedAt = new Date().toISOString();
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (manifest.policy?.maxSupportedFilesPerProject !== MAX_FILES
+    || manifest.policy?.maxConcurrentProjects !== MAX_CONCURRENT_PROJECTS
     || manifest.policy?.fileSelectionMethod !== SELECTION_METHOD
     || manifest.policy?.maxFileBytes !== MAX_FILE_BYTES
     || manifest.policy?.maxTotalBytesPerProject !== MAX_TOTAL_BYTES
@@ -406,9 +427,9 @@ async function main() {
     ? path.resolve(process.env.FOXY_EXTERNAL_BENCHMARK_OUTPUT)
     : await mkdtemp(path.join(os.tmpdir(), 'foxy-external-output-'));
   await mkdir(outputDir, { recursive: true });
-  const projects = [];
+  let projects = [];
   try {
-    for (const project of manifest.projects) {
+    projects = await mapWithConcurrency(manifest.projects, MAX_CONCURRENT_PROJECTS, async project => {
       console.log('External source scan ' + project.id + ' ' + project.repository + ' @ ' + project.commit);
       let result;
       try {
@@ -418,16 +439,18 @@ async function main() {
           id: project.id, repository: project.repository, commit: project.commit,
           commitDate: project.commitDate, cohort: project.cohort, status: 'failed',
           scannerStatus: 'not_run', scanDurationMs: null, findingCount: 0, findings: [],
-          error: String(error?.message || error).replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, 280),
+          scannedFileCount: 0, scannedPaths: [], scannedBytes: 0, scannedLines: 0,
+          supportedCandidateFileCount: 0, supportedCandidateBytes: 0,
+          error: String(error?.message || error).replace(/[\\u0000-\\u001f\\u007f]/g, ' ').slice(0, 280),
           sourceHandling: { projectCodeExecuted: false, projectDependenciesInstalled: false, projectScriptsRun: false, submodulesFetched: false, rawSourceIncludedInReport: false },
         };
       }
-      projects.push(result);
-      console.log('  ' + result.status + ' | files ' + String(result.scannedFileCount ?? 0)
+      console.log('  ' + result.id + ' ' + result.status + ' | files ' + String(result.scannedFileCount ?? 0)
         + '/' + String(result.supportedCandidateFileCount ?? 0)
         + ' | alerts ' + result.findingCount);
-    }
-    const alerts = projects.flatMap(project => project.findings.map(f => ({
+      return result;
+    });
+    const alerts = projects.flatMap(project => project.findings.map(f => ({    const alerts = projects.flatMap(project => project.findings.map(f => ({
       ...f, projectId: project.id, repository: project.repository, commit: project.commit,
     })));
     const report = {
@@ -441,6 +464,7 @@ async function main() {
       scannerPath: 'artifacts/api-server/dist/agentshield.mjs',
       startedAt: runStartedAt,
       projectCount: projects.length,
+      projectScanConcurrency: MAX_CONCURRENT_PROJECTS,
       summary: {
         completeProjects: projects.filter(p => p.status === 'complete').length,
         partialProjects: projects.filter(p => p.status === 'partial_coverage').length,
@@ -486,7 +510,7 @@ async function main() {
       })),
       knownVulnerabilities: [],
       negativeControls: [],
-      reviewerSignoff: { approved: false, reviewers: [], signedAt: null, notes: null },
+      reviewerSignoff: { approved: false, independentReviewConfirmed: false, reviewers: [], signedAt: null, noReproducibleFalsePositiveFloods: false, notes: null },
     };
     await writeFile(path.join(outputDir, 'external-benchmark-report.json'), reportText, { mode: 0o600 });
     await writeFile(path.join(outputDir, 'external-benchmark-report.sha256'), reportSha256 + '  external-benchmark-report.json\n');

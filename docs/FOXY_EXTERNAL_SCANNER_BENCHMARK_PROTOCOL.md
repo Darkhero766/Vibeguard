@@ -18,7 +18,7 @@ The runner:
 1. Verifies all 30 entries have unique IDs, fixed commit SHAs and SPDX metadata.
 2. Reads the recursive GitHub tree for each exact commit and records file sizes, unsupported/ignored paths, symlinks and truncated trees.
 3. Performs a shallow partial Git fetch of the exact SHA and retrieves only selected blob objects.
-4. Uses deterministic SHA-256 priority sampling seeded by the exact project commit, with bounded limits (200 supported files, 1 MB/file, 8 MB/project). The selected subset is reproducible and avoids lexical-prefix bias; it is not a probability-weighted sample, so sample counts are not treated as population estimates.
+4. Uses deterministic SHA-256 priority sampling seeded by the exact project commit, with bounded limits (200 supported files, 1 MB/file, 8 MB/project) and at most four projects concurrently. Results preserve frozen manifest ordering; each project's temporary source tree is isolated. The selected subset is reproducible and avoids lexical-prefix bias; it is not a probability-weighted sample, so sample counts are not treated as population estimates.
 5. Places selected source files in a temporary isolated Git worktree and runs only the built AgentShield scanner.
 6. Does not run repository code, project package managers, install project dependencies, run tests, fetch submodules or enable Git LFS.
 7. Removes the temporary source tree and emits reports with source paths and finding metadata only; raw source and secret values are not included.
@@ -43,7 +43,7 @@ node artifacts/api-server/scripts/score-agentshield-external.mjs \
   external-benchmark-adjudication.json
 ```
 
-The scorer checks the exact report hash, scanner revision and scanner-binary hash, scanned-path binding for every alert, distinct reviewer identities, disagreement resolution, same-scope duplicate references, unique source-case identities, known vulnerabilities and negative controls. Evidence repeated under different IDs is rejected. It reports aggregate, per-rule and per-severity TP/FP/FN, precision/recall with Wilson 95% intervals, negative-control specificity, alerts per 1,000 analyzed lines, duplicate rate, p50/p95 scan duration, scan failure rate and file/byte coverage. It fails closed if review evidence is incomplete.
+The scorer checks the exact report hash, scanner revision and scanner-binary hash, unique safe scanned-path inventories, path binding for alerts and evidence cases, case-normalized distinct reviewer identities, disagreement resolution, direct TP/FP canonical duplicate references, and unique source-case identities. Evidence repeated under different IDs is rejected. A completed adjudication must explicitly leave template-only status and record independent-review attestation. It reports aggregate, per-rule and per-severity TP/FP/FN, precision/recall with Wilson 95% intervals, negative-control specificity, alerts per 1,000 analyzed lines, duplicate rate, p50/p95 scan duration, scan failure rate and file/byte coverage. It fails closed if review evidence is incomplete.
 
 ## Issue #62 closure conditions
 

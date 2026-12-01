@@ -42,7 +42,15 @@ export function safeEvidencePath(value) {
   if (typeof value !== 'string' || !value.length || value.includes('\0')) return false;
   const normalized = value.replaceAll('\\', '/');
   return !normalized.startsWith('/') && !/^[A-Za-z]:/.test(normalized)
-    && !normalized.split('/').some(part => part === '..' || part === '');
+    && normalized.split('/').every(part => part !== '' && part !== '.' && part !== '..');
+}
+function normalizedReviewerId(value) {
+  return typeof value === 'string' ? value.normalize('NFKC').trim().toLowerCase() : '';
+}
+function hasDistinctReviewers(first, second) {
+  const a = normalizedReviewerId(first);
+  const b = normalizedReviewerId(second);
+  return Boolean(a && b && a !== b);
 }
 function groupKey(ruleId, severity) { return String(ruleId) + '|' + String(severity); }
 
@@ -52,6 +60,9 @@ export function scoreExternalBenchmark(report, adjudication) {
     blockers.push('Unexpected benchmark report type.');
   }
   if (!Array.isArray(report.projects) || report.projects.length !== 30) blockers.push('Expected exactly 30 pinned projects.');
+  if (adjudication?.status !== 'independently_reviewed') {
+    blockers.push('Adjudication status must be explicitly changed from template_only_unreviewed after human review.');
+  }
   if (adjudication?.datasetId !== report.datasetId
     || adjudication?.datasetManifestSha256 !== report.datasetManifestSha256
     || adjudication?.scannerRevision !== report.scannerRevision) {
@@ -68,6 +79,22 @@ export function scoreExternalBenchmark(report, adjudication) {
     projectById.set(project.id, project);
     if (!/^[a-f0-9]{40}$/i.test(project.commit || '') || !Array.isArray(project.scannedPaths)) {
       blockers.push('Project ' + String(project.id) + ' has an invalid commit pin or missing scanned-path inventory.');
+    } else {
+      const seenPaths = new Set();
+      for (const sourcePath of project.scannedPaths) {
+        if (!safeEvidencePath(sourcePath) || seenPaths.has(sourcePath)) {
+          blockers.push('Project ' + String(project.id) + ' has an unsafe or duplicate scanned path.');
+          break;
+        }
+        seenPaths.add(sourcePath);
+      }
+      if (!Number.isSafeInteger(project.scannedFileCount)
+        || project.scannedFileCount !== project.scannedPaths.length) {
+        blockers.push('Project ' + String(project.id) + ' scannedFileCount must exactly match its scanned-path inventory.');
+      }
+    }
+    if (!['complete', 'partial_coverage', 'failed', 'no_supported_source_files'].includes(project.status)) {
+      blockers.push('Project ' + String(project.id) + ' has an invalid scan status.');
     }
   }
   if (!/^[a-f0-9]{64}$/i.test(report.datasetManifestSha256 || '')
@@ -107,9 +134,7 @@ export function scoreExternalBenchmark(report, adjudication) {
   const labelFor = (record, id) => {
     const first = record.reviewer1 || {};
     const second = record.reviewer2 || {};
-    if (typeof first.reviewerId !== 'string' || !first.reviewerId.trim()
-      || typeof second.reviewerId !== 'string' || !second.reviewerId.trim()
-      || first.reviewerId.trim() === second.reviewerId.trim()) {
+    if (!hasDistinctReviewers(first.reviewerId, second.reviewerId)) {
       blockers.push('Alert ' + id + ' requires two distinct reviewer identities.');
       return null;
     }
@@ -126,8 +151,9 @@ export function scoreExternalBenchmark(report, adjudication) {
     }
     if (first.label === second.label) return first.label;
     const third = record.adjudicator || {};
-    if (typeof third.reviewerId !== 'string' || !third.reviewerId.trim()
-      || [first.reviewerId.trim(), second.reviewerId.trim()].includes(third.reviewerId.trim())
+    const thirdReviewerId = normalizedReviewerId(third.reviewerId);
+    if (!thirdReviewerId
+      || [normalizedReviewerId(first.reviewerId), normalizedReviewerId(second.reviewerId)].includes(thirdReviewerId)
       || !LABELS.has(third.label) || typeof third.evidenceRef !== 'string' || !third.evidenceRef.trim()
       || typeof third.rationale !== 'string' || !third.rationale.trim()) {
       blockers.push('Disagreement for alert ' + id + ' requires a third independent adjudicator.');
@@ -174,9 +200,11 @@ export function scoreExternalBenchmark(report, adjudication) {
     if (label === 'duplicate') add(project, 'duplicates');
   }
   for (const record of reviewRecords) {
-    if (adjudicatedById.get(record.alertId) === 'duplicate'
-      && adjudicatedById.get(record.canonicalAlertId) === 'duplicate') {
-      blockers.push('Duplicate alert ' + record.alertId + ' cannot point to another duplicate as its canonical record.');
+    if (adjudicatedById.get(record.alertId) === 'duplicate') {
+      const canonicalLabel = adjudicatedById.get(record.canonicalAlertId);
+      if (!['TP', 'FP'].includes(canonicalLabel)) {
+        blockers.push('Duplicate alert ' + record.alertId + ' must point directly to a resolved TP or FP canonical alert.');
+      }
     }
   }
 
@@ -190,25 +218,23 @@ export function scoreExternalBenchmark(report, adjudication) {
       continue;
     }
     knownIds.add(vulnerability.id);
-    const caseKey = [vulnerability.projectId, vulnerability.commit, vulnerability.ruleId,
-      vulnerability.path].map(value => String(value ?? '')).join('\0');
+    const caseKey = JSON.stringify([vulnerability.projectId, vulnerability.commit, vulnerability.ruleId, vulnerability.path]);
+    const project = projectById.get(vulnerability.projectId);
+    if (vulnerability.verified !== true || !project || !vulnerability.commit
+      || project.commit !== vulnerability.commit || !vulnerability.ruleId
+      || !vulnerability.severity || !safeEvidencePath(vulnerability.path)
+      || typeof vulnerability.evidenceRef !== 'string' || !vulnerability.evidenceRef.trim()
+      || !hasDistinctReviewers(vulnerability.reviewer1Id, vulnerability.reviewer2Id)
+      || !Array.isArray(project.scannedPaths) || !project.scannedPaths.includes(vulnerability.path)) {
+      blockers.push('Known vulnerability ' + vulnerability.id
+        + ' must bind to a pinned, actually scanned safe path and have two distinct reviewers plus source evidence.');
+      continue;
+    }
     if (knownCaseKeys.has(caseKey)) {
-      blockers.push('Known-vulnerability evidence repeats the same project/commit/rule/path/severity case under a different ID.');
+      blockers.push('Known-vulnerability evidence repeats the same project/commit/rule/path case under a different ID.');
       continue;
     }
     knownCaseKeys.add(caseKey);
-    const project = projectById.get(vulnerability.projectId);
-    const reviewersValid = vulnerability.reviewer1Id && vulnerability.reviewer2Id
-      && vulnerability.reviewer1Id !== vulnerability.reviewer2Id;
-    if (vulnerability.verified !== true || !project || !vulnerability.commit
-      || project.commit !== vulnerability.commit || !vulnerability.ruleId
-      || !vulnerability.severity || !vulnerability.path || !vulnerability.evidenceRef
-      || !reviewersValid || !Array.isArray(project.scannedPaths)
-      || !project.scannedPaths.includes(vulnerability.path)) {
-      blockers.push('Known vulnerability ' + vulnerability.id
-        + ' must bind to a pinned, actually scanned path and have two distinct reviewers plus source evidence.');
-      continue;
-    }
     if (vulnerability.scanDetected === false) {
       const conflicting = findings.some(f => f.projectId === vulnerability.projectId
         && f.commit === vulnerability.commit && f.ruleId === vulnerability.ruleId
@@ -246,23 +272,22 @@ export function scoreExternalBenchmark(report, adjudication) {
   for (const control of negativeControls) {
     if (!control.id || negativeIds.has(control.id)) { blockers.push('Negative-control entries require unique IDs.'); continue; }
     negativeIds.add(control.id);
-    const controlKey = [control.projectId, control.commit, control.ruleId, control.path]
-      .map(value => String(value ?? '')).join('\0');
+    const controlKey = JSON.stringify([control.projectId, control.commit, control.ruleId, control.path]);
+    const project = projectById.get(control.projectId);
+    if (control.verified !== true || control.expectedNoFinding !== true || !project
+      || !control.commit || project.commit !== control.commit || !control.ruleId
+      || !safeEvidencePath(control.path) || typeof control.evidenceRef !== 'string' || !control.evidenceRef.trim()
+      || !hasDistinctReviewers(control.reviewer1Id, control.reviewer2Id)
+      || !Array.isArray(project.scannedPaths) || !project.scannedPaths.includes(control.path)) {
+      blockers.push('Negative control ' + control.id
+        + ' must bind to a pinned, actually scanned safe path and have two distinct reviewers plus source evidence.');
+      continue;
+    }
     if (negativeCaseKeys.has(controlKey)) {
       blockers.push('Negative-control evidence repeats the same project/commit/rule/path case under a different ID.');
       continue;
     }
     negativeCaseKeys.add(controlKey);
-    const project = projectById.get(control.projectId);
-    if (control.verified !== true || control.expectedNoFinding !== true || !project
-      || !control.commit || project.commit !== control.commit || !control.ruleId
-      || !control.path || !control.evidenceRef || !control.reviewer1Id || !control.reviewer2Id
-      || control.reviewer1Id === control.reviewer2Id
-      || !Array.isArray(project.scannedPaths) || !project.scannedPaths.includes(control.path)) {
-      blockers.push('Negative control ' + control.id
-        + ' must bind to a pinned, actually scanned path and have two distinct reviewers plus source evidence.');
-      continue;
-    }
     const matches = findings.filter(f => f.projectId === control.projectId
       && f.commit === control.commit && f.ruleId === control.ruleId && f.path === control.path);
     if (!matches.length) trueNegativeControls += 1;
@@ -276,9 +301,10 @@ export function scoreExternalBenchmark(report, adjudication) {
 
   const signoff = adjudication.reviewerSignoff || {};
   const signoffReviewers = Array.isArray(signoff.reviewers) ? signoff.reviewers : [];
-  if (signoff.approved !== true || signoffReviewers.length < 2
-    || signoffReviewers.some(id => typeof id !== 'string' || !id.trim())
-    || new Set(signoffReviewers.map(id => String(id).trim())).size !== signoffReviewers.length
+  const normalizedSignoffReviewers = signoffReviewers.map(normalizedReviewerId);
+  if (signoff.approved !== true || signoff.independentReviewConfirmed !== true || normalizedSignoffReviewers.length < 2
+    || normalizedSignoffReviewers.some(id => !id)
+    || new Set(normalizedSignoffReviewers).size !== normalizedSignoffReviewers.length
     || typeof signoff.signedAt !== 'string' || !Number.isFinite(Date.parse(signoff.signedAt))
     || signoff.noReproducibleFalsePositiveFloods !== true) {
     blockers.push('Final human signoff requires two reviewers, timestamp, and explicit false-positive-flood disposition.');

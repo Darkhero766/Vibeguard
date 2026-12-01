@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree,
+  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree, mapWithConcurrency,
 } from './benchmark-agentshield-external.mjs';
 import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath } from './score-agentshield-external.mjs';
 
@@ -14,6 +14,7 @@ test('frozen external dataset has 30 unique immutable commits and explicit label
   const manifest = JSON.parse(await readFile(path.join(here, 'benchmark-external-projects.v1.json'), 'utf8'));
   assert.equal(manifest.projects.length, 30);
   assert.equal(new Set(manifest.projects.map(p => p.id)).size, 30);
+  assert.equal(manifest.policy.maxConcurrentProjects, 4);
   assert.equal(manifest.projects.filter(p => p.cohort === 'vulnerable_training_lab').length, 3);
   assert.equal(manifest.projects.filter(p => p.cohort === 'unlabeled_natural_project').length, 27);
   for (const item of manifest.projects) {
@@ -21,6 +22,22 @@ test('frozen external dataset has 30 unique immutable commits and explicit label
     assert.ok(item.licenseSpdx);
   }
   assert.match(manifest.selectionMethod, /not presumed clean/i);
+});
+
+test('bounded project concurrency preserves manifest order', async () => {
+  let active = 0;
+  let maxActive = 0;
+  const input = Array.from({ length: 17 }, (_, i) => i);
+  const result = await mapWithConcurrency(input, 4, async value => {
+    active += 1;
+    maxActive = Math.max(maxActive, active);
+    await Promise.resolve();
+    active -= 1;
+    return value * 2;
+  });
+  assert.deepEqual(result, input.map(value => value * 2));
+  assert.ok(maxActive <= 4);
+  assert.ok(maxActive > 1);
 });
 
 test('scorer evidence paths reject POSIX and Windows traversal forms', () => {
@@ -182,6 +199,7 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
     scannerRevision: report.scannerRevision,
     scannerBinarySha256: report.scannerBinarySha256,
     reportSha256: 'e'.repeat(64),
+    status: 'independently_reviewed',
     alerts: [{
       alertId: 'alert-1',
       reviewer1: { reviewerId: 'reviewer-a', label: 'TP', rationale: 'Confirmed source evidence', evidenceRef: 'source://p01/line1' },
@@ -203,7 +221,7 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
       verified: true, expectedNoFinding: true,
     })),
     reviewerSignoff: {
-      approved: true, reviewers: ['reviewer-a', 'reviewer-b'],
+      approved: true, independentReviewConfirmed: true, reviewers: ['reviewer-a', 'reviewer-b'],
       signedAt: '2026-12-01T00:00:00.000Z',
       noReproducibleFalsePositiveFloods: true,
     },
@@ -239,4 +257,30 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   const outsideCoverageScore = scoreExternalBenchmark(alertOutsideCoverage, adjudication);
   assert.equal(outsideCoverageScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(outsideCoverageScore.blockers.some(blocker => /scanned safe path/.test(blocker)));
+
+  const unsafeNegative = structuredClone(adjudication);
+  unsafeNegative.negativeControls[0].path = '../escape.ts';
+  const unsafeNegativeScore = scoreExternalBenchmark(report, unsafeNegative);
+  assert.equal(unsafeNegativeScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(unsafeNegativeScore.blockers.some(blocker => /safe path/.test(blocker)));
+
+  const unsafePositive = structuredClone(adjudication);
+  unsafePositive.knownVulnerabilities[0].path = 'src/../escape.ts';
+  const unsafePositiveScore = scoreExternalBenchmark(report, unsafePositive);
+  assert.equal(unsafePositiveScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(unsafePositiveScore.blockers.some(blocker => /safe path/.test(blocker)));
+
+  const reviewerCollision = structuredClone(adjudication);
+  reviewerCollision.alerts[0].reviewer2.reviewerId = 'REVIEWER-A';
+  const reviewerCollisionScore = scoreExternalBenchmark(report, reviewerCollision);
+  assert.equal(reviewerCollisionScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(reviewerCollisionScore.blockers.some(blocker => /distinct reviewer identities/.test(blocker)));
+
+  const duplicateCanonical = structuredClone(adjudication);
+  duplicateCanonical.alerts[0].reviewer1.label = 'duplicate';
+  duplicateCanonical.alerts[0].reviewer2.label = 'duplicate';
+  duplicateCanonical.alerts[0].canonicalAlertId = 'missing-canonical';
+  const duplicateCanonicalScore = scoreExternalBenchmark(report, duplicateCanonical);
+  assert.equal(duplicateCanonicalScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(duplicateCanonicalScore.blockers.some(blocker => /canonical alert/.test(blocker)));
 });

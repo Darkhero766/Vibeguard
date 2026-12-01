@@ -2,40 +2,20 @@
   "schemaVersion": 1,
   "status": "template_only_unreviewed",
   "datasetId": null,
-  "scannerCommit": null,
+  "datasetManifestSha256": null,
+  "scannerRevision": null,
+  "scannerBinarySha256": null,
   "reportSha256": null,
-  "alerts": [
-    {
-      "alertId": null,
-      "ruleId": null,
-      "severity": null,
-      "path": null,
-      "line": null,
-      "evidenceRedacted": null,
-      "coverageStatus": "supported|partial|unsupported|unknown",
-      "reviewer1": {
-        "reviewerId": null,
-        "label": "TP|FP|uncertain|duplicate|not_reviewed",
-        "rationale": null,
-        "sourceEvidence": null
-      },
-      "reviewer2": {
-        "reviewerId": null,
-        "label": "TP|FP|uncertain|duplicate|not_reviewed",
-        "rationale": null,
-        "sourceEvidence": null
-      },
-      "adjudicator": {
-        "reviewerId": null,
-        "label": "TP|FP|uncertain|duplicate|not_reviewed",
-        "rationale": null
-      },
-      "canonicalAlertId": null
-    }
-  ],
+  "reviewerInstructions": "Change status to independently_reviewed only after independent source-based review of every emitted alert, independently verified positive cases and negative controls bound to exact scanned paths, third-party adjudication of disagreements, and two-person final signoff. Absence of an alert is not proof of safety.",
+  "alerts": [],
+  "knownVulnerabilities": [],
+  "negativeControls": [],
   "reviewerSignoff": {
+    "approved": false,
+    "independentReviewConfirmed": false,
     "reviewers": [],
     "signedAt": null,
-    "approval": "pending"
+    "noReproducibleFalsePositiveFloods": false,
+    "notes": null
   }
 }
