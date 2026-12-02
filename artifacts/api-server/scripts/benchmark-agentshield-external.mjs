@@ -594,7 +594,7 @@ async function main() {
       })),
       knownVulnerabilities: [],
       negativeControls: [],
-      reviewerSignoff: { approved: false, independentReviewConfirmed: false, reviewers: [], signedAt: null, noReproducibleFalsePositiveFloods: false, notes: null },
+      reviewerSignoff: { approved: false, independentReviewConfirmed: false, reviewers: [], signedAt: null, noReproducibleFalsePositiveFloods: false, notes: null, reviewAttestations: [] },
     };
     await writeFile(path.join(outputDir, 'external-benchmark-report.json'), reportText, { mode: 0o600 });
     await writeFile(path.join(outputDir, 'external-benchmark-report.sha256'), reportSha256 + '  external-benchmark-report.json\n');
