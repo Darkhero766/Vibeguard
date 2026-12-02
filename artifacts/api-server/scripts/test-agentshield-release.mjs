@@ -364,7 +364,7 @@ test('release governance verifier accepts only fully protected main policy', () 
 test('release environment permits exactly one protected foxy-v* tag deployment policy', () => {
   const result = verifyReleaseEnvironment(validReleaseEnvironment(), validEnvironmentPolicies(), true);
   assert.equal(result.verified, true);
-  assert.deepEqual(result.deploymentPolicy, { name: 'foxy-v*', type: 'tag' });
+  assert.deepEqual(result.deploymentPolicy, { name: 'foxy-v*', type: 'tag', typeVerification: 'owner-attested' });
 
   const selfReview = validReleaseEnvironment();
   selfReview.protection_rules[0].prevent_self_review = false;
