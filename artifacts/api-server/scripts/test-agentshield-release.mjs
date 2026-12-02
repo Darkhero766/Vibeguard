@@ -8,6 +8,11 @@ import { fileURLToPath } from 'node:url';
 import { CAPABILITIES, printCapabilities } from './agentshield-capabilities.mjs';
 import { digestPackageFileManifest, verifyPackageFileManifest } from './package-agentshield-beta.mjs';
 import { AGENTSHIELD_VERSION } from './agentshield-version.mjs';
+import {
+  verifyMainBranchProtection,
+  verifyReleaseEnvironment,
+  verifyImmutableBetaTagRuleset,
+} from './foxy-release-governance.mjs';
 const exec=promisify(execFile);
 const scripts=path.dirname(fileURLToPath(import.meta.url));
 const root=path.resolve(scripts,'../../..');
@@ -221,3 +226,147 @@ test('Foxy-owned workflow actions are pinned to immutable 40-character commits',
   assert.deepEqual(floating, [], 'Every external action in the Foxy release and qualification workflows must use an immutable SHA.');
 });
 
+
+
+function validMainProtection() {
+  return {
+    name: 'main',
+    protected: true,
+    protection: {
+      enabled: true,
+      enforce_admins: { enabled: true },
+      allow_force_pushes: { enabled: false },
+      allow_deletions: { enabled: false },
+      required_pull_request_reviews: {
+        required_approving_review_count: 1,
+        dismiss_stale_reviews: true,
+        require_last_push_approval: true,
+        bypass_pull_request_allowances: { users: [], teams: [], apps: [] },
+      },
+      required_status_checks: {
+        strict: true,
+        contexts: [
+          'Foxy release qualification (ubuntu-latest)',
+          'Foxy release qualification (macos-latest)',
+          'Foxy release qualification (windows-latest)',
+        ],
+      },
+    },
+  };
+}
+
+function validReleaseEnvironment() {
+  return {
+    name: 'foxy-github-release',
+    protection_rules: [{
+      type: 'required_reviewers',
+      reviewers: [{ type: 'User', id: 42 }],
+      prevent_self_review: true,
+    }],
+    deployment_branch_policy: {
+      custom_branch_policies: true,
+      protected_branches: false,
+    },
+  };
+}
+
+function validEnvironmentPolicies() {
+  return { branch_policies: [{ name: 'foxy-v*', type: 'tag' }] };
+}
+
+function validBetaTagRuleset() {
+  return {
+    name: 'Foxy immutable beta tags',
+    target: 'tag',
+    enforcement: 'active',
+    conditions: { ref_name: { include: ['refs/tags/foxy-v*'], exclude: [] } },
+    rules: [{ type: 'deletion' }, { type: 'non_fast_forward' }],
+    bypass_actors: [],
+  };
+}
+
+test('release governance verifier accepts only fully protected main policy', () => {
+  const result = verifyMainBranchProtection(validMainProtection());
+  assert.equal(result.verified, true);
+  assert.equal(result.requiredApprovals, 1);
+  assert.equal(result.latestPushApproval, true);
+  assert.equal(result.enforceAdmins, true);
+
+  const noApproval = validMainProtection();
+  noApproval.protection.required_pull_request_reviews.required_approving_review_count = 0;
+  assert.throws(() => verifyMainBranchProtection(noApproval), /approving pull-request reviews/);
+
+  const staleReview = validMainProtection();
+  staleReview.protection.required_pull_request_reviews.dismiss_stale_reviews = false;
+  assert.throws(() => verifyMainBranchProtection(staleReview), /dismiss stale approvals/);
+
+  const lastPush = validMainProtection();
+  lastPush.protection.required_pull_request_reviews.require_last_push_approval = false;
+  assert.throws(() => verifyMainBranchProtection(lastPush), /latest reviewable push/);
+
+  const adminBypass = validMainProtection();
+  adminBypass.protection.enforce_admins.enabled = false;
+  assert.throws(() => verifyMainBranchProtection(adminBypass), /administrators/);
+
+  const forcePush = validMainProtection();
+  forcePush.protection.allow_force_pushes.enabled = true;
+  assert.throws(() => verifyMainBranchProtection(forcePush), /Force pushes/);
+
+  const deleteBranch = validMainProtection();
+  deleteBranch.protection.allow_deletions = { enabled: true };
+  assert.throws(() => verifyMainBranchProtection(deleteBranch), /Deletion of main/);
+
+  const bypass = validMainProtection();
+  bypass.protection.required_pull_request_reviews.bypass_pull_request_allowances.apps = ['automation'];
+  assert.throws(() => verifyMainBranchProtection(bypass), /bypass actors/);
+
+  const staleChecks = validMainProtection();
+  staleChecks.protection.required_status_checks.strict = false;
+  assert.throws(() => verifyMainBranchProtection(staleChecks), /strict up-to-date/);
+
+  const missingCheck = validMainProtection();
+  missingCheck.protection.required_status_checks.contexts.pop();
+  assert.throws(() => verifyMainBranchProtection(missingCheck), /missing required Foxy qualification checks/);
+});
+
+test('release environment permits exactly one protected foxy-v* tag deployment policy', () => {
+  const result = verifyReleaseEnvironment(validReleaseEnvironment(), validEnvironmentPolicies());
+  assert.equal(result.verified, true);
+  assert.deepEqual(result.deploymentPolicy, { name: 'foxy-v*', type: 'tag' });
+
+  const selfReview = validReleaseEnvironment();
+  selfReview.protection_rules[0].prevent_self_review = false;
+  assert.throws(() => verifyReleaseEnvironment(selfReview, validEnvironmentPolicies()), /prevent self-review/);
+
+  const branchPolicy = validEnvironmentPolicies();
+  branchPolicy.branch_policies[0].type = 'branch';
+  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), branchPolicy), /exactly one deployment policy/);
+
+  const broadPolicy = validEnvironmentPolicies();
+  broadPolicy.branch_policies.push({ name: 'main', type: 'branch' });
+  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), broadPolicy), /exactly one deployment policy/);
+});
+
+test('immutable beta tag verifier rejects missing protections, exclusions and bypass actors', () => {
+  const result = verifyImmutableBetaTagRuleset(validBetaTagRuleset(), true);
+  assert.equal(result.verified, true);
+  assert.equal(result.bypassActors, 0);
+
+  const bypass = validBetaTagRuleset();
+  bypass.bypass_actors = [{ actor_id: 1 }];
+  assert.throws(() => verifyImmutableBetaTagRuleset(bypass, true), /empty bypass list/);
+
+  const missingBypassField = validBetaTagRuleset();
+  delete missingBypassField.bypass_actors;
+  assert.throws(() => verifyImmutableBetaTagRuleset(missingBypassField, true), /empty bypass list/);
+
+  const wrongScope = validBetaTagRuleset();
+  wrongScope.conditions.ref_name.include = ['refs/tags/*'];
+  assert.throws(() => verifyImmutableBetaTagRuleset(wrongScope, true), /only refs\/tags\/foxy-v\*/);
+
+  const missingDeleteRule = validBetaTagRuleset();
+  missingDeleteRule.rules = [{ type: 'non_fast_forward' }];
+  assert.throws(() => verifyImmutableBetaTagRuleset(missingDeleteRule, true), /block deletion/);
+
+  assert.throws(() => verifyImmutableBetaTagRuleset(validBetaTagRuleset(), false), /explicit owner confirmation/);
+});
