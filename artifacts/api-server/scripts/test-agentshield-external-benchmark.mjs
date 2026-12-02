@@ -1,16 +1,57 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles,
+  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, sourceCategory, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles,
 } from './benchmark-agentshield-external.mjs';
 import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath } from './score-agentshield-external.mjs';
+import { verifyEvidenceBundle } from './verify-foxy-external-benchmark.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+
+test('evidence bundle verifier detects changes to scanner, manifest and report pins', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'foxy-evidence-verify-'));
+  try {
+    const scanner = Buffer.from('fixture scanner');
+    const dataset = Buffer.from(JSON.stringify({ projects: [] }) + '\n');
+    const scannerHash = createHash('sha256').update(scanner).digest('hex');
+    const datasetHash = createHash('sha256').update(dataset).digest('hex');
+    const report = { scannerRevision: 'a'.repeat(40), scannerBinarySha256: scannerHash,
+      datasetManifestSha256: datasetHash, datasetId: 'fixture', summary: { accuracyMetrics: null }, alerts: [] };
+    const reportBytes = Buffer.from(JSON.stringify(report, null, 2) + '\n');
+    const reportHash = createHash('sha256').update(reportBytes).digest('hex');
+    const adjudication = { status: 'template_only_unreviewed', reportSha256: reportHash,
+      scannerRevision: report.scannerRevision, scannerBinarySha256: scannerHash, datasetManifestSha256: datasetHash };
+    const content = {
+      'external-benchmark-report.json': reportBytes,
+      'external-benchmark-report.sha256': Buffer.from(reportHash + '  external-benchmark-report.json\n'),
+      'external-benchmark-adjudication.template.json': Buffer.from(JSON.stringify(adjudication)),
+      'agentshield.mjs': scanner, 'benchmark-external-projects.v1.json': dataset,
+      'benchmark-agentshield-external.mjs': Buffer.from('runner'),
+      'score-agentshield-external.mjs': Buffer.from('scorer'),
+      'benchmark-reviewer-trust.template.json': Buffer.from(JSON.stringify({ schemaVersion: 1, reviewers: [] })),
+      'verify-foxy-external-benchmark.mjs': Buffer.from('verifier'),
+    };
+    const hashes = {};
+    for (const [name, bytes] of Object.entries(content)) {
+      await writeFile(path.join(root, name), bytes);
+      hashes[name] = createHash('sha256').update(bytes).digest('hex');
+    }
+    await writeFile(path.join(root, 'benchmark-evidence-manifest.json'), JSON.stringify({
+      schemaVersion: 1, fileHashAlgorithm: 'sha256', datasetId: 'fixture',
+      scannerRevision: report.scannerRevision, scannerBinarySha256: scannerHash,
+      datasetManifestSha256: datasetHash, reportSha256: reportHash, files: hashes,
+    }));
+    assert.equal((await verifyEvidenceBundle(root, report.scannerRevision)).verified, true);
+    await writeFile(path.join(root, 'agentshield.mjs'), 'tampered');
+    await assert.rejects(() => verifyEvidenceBundle(root), /Evidence hash mismatch: agentshield.mjs/);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
 
 test('frozen external dataset has 30 unique immutable commits and explicit label classes', async () => {
   const manifest = JSON.parse(await readFile(path.join(here, 'benchmark-external-projects.v1.json'), 'utf8'));
@@ -163,6 +204,9 @@ test('tree selection enforces symlink, file-count, per-file and total-byte limit
   assert.equal(result.selectedBytes, 4);
   assert.equal(result.selectionMethod, 'sha256_priority_sample_without_replacement');
   assert.equal(result.selectionSeed, 'fixture');
+  assert.equal(result.selectionBySourceCategory.javascript_typescript.supportedCandidateFiles, 2);
+  assert.equal(result.selectionBySourceCategory.javascript_typescript.scannedFiles, 1);
+  assert.equal(result.selectionBySourceCategory.javascript_typescript.populationInferenceAllowed, false);
 });
 
 test('SHA-256 priority sampling is deterministic and avoids lexical-prefix bias', () => {
