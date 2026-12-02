@@ -410,11 +410,16 @@ jobs:
           pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/72")"
           review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/72/reviews?per_page=100")"
           FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
+            import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
+            const installer = fs.readFileSync("artifacts/vibeguard/public/install.sh", "utf8");
+            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'$/m)?.[1];
+            if (!packageDigest) throw new Error("The reviewed installer package-content SHA-256 pin is missing.");
             const result = verifyMergedPullRequestReview(
               JSON.parse(process.env.FOXY_PR_JSON),
               JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON),
               process.env.FOXY_RELEASE_SHA,
+              packageDigest,
               72
             );
             process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
