@@ -36,6 +36,14 @@ export function isIgnoredRepoPath(value) {
   return value.replaceAll('\\', '/').split('/').some(part => IGNORED.has(part));
 }
 
+export function sourceCategory(repoPath) {
+  const normalized = String(repoPath || '').replaceAll('\\', '/').toLowerCase();
+  if (/\.(?:[cm]?[jt]sx?)$/.test(normalized)) return 'javascript_typescript';
+  if (/\.(?:py|pyi)$/.test(normalized)) return 'python';
+  if (/\.sql$/.test(normalized)) return 'sql';
+  return 'configuration_environment';
+}
+
 export function isSupportedSourcePath(value) {
   const normalized = value.replaceAll('\\', '/');
   return safeRepoPath(normalized) && !isIgnoredRepoPath(normalized)
@@ -99,6 +107,30 @@ export function selectSourceEntries(treeEntries, limits = {}) {
     totalBytes += size;
   }
   selected.sort((a, b) => a.path.localeCompare(b.path));
+  const categoryCounts = new Map();
+  for (const entry of valid) {
+    const category = sourceCategory(entry.path);
+    const current = categoryCounts.get(category) || { candidates: 0, selected: 0, candidateBytes: 0, selectedBytes: 0 };
+    current.candidates += 1;
+    if (Number.isSafeInteger(entry.size) && entry.size >= 0) current.candidateBytes += entry.size;
+    categoryCounts.set(category, current);
+  }
+  for (const entry of selected) {
+    const current = categoryCounts.get(sourceCategory(entry.path));
+    current.selected += 1;
+    current.selectedBytes += Number.isSafeInteger(entry.size) && entry.size >= 0 ? entry.size : 0;
+  }
+  const selectionBySourceCategory = Object.fromEntries([...categoryCounts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([category, counts]) => [category, {
+      supportedCandidateFiles: counts.candidates,
+      scannedFiles: counts.selected,
+      fileCoverageRatio: counts.candidates ? counts.selected / counts.candidates : null,
+      supportedCandidateBytes: counts.candidateBytes,
+      scannedBytes: counts.selectedBytes,
+      byteCoverageRatio: counts.candidateBytes ? counts.selectedBytes / counts.candidateBytes : null,
+      populationInferenceAllowed: false,
+    }]));
   return {
     candidates: valid,
     selected,
@@ -106,6 +138,7 @@ export function selectSourceEntries(treeEntries, limits = {}) {
     selectedBytes: totalBytes,
     selectionMethod: SELECTION_METHOD,
     selectionSeed,
+    selectionBySourceCategory,
     ignored,
     unsupported,
     symlinks,
@@ -386,6 +419,12 @@ async function scanProject(project, tempRoot, manifest) {
     fileSelectionMethod: treeSelection.selectionMethod,
     fileSelectionSeed: treeSelection.selectionSeed,
     supportedCandidateFileCount: treeSelection.candidates.length,
+    selectionBySourceCategory: treeSelection.selectionBySourceCategory,
+    sampleDesign: {
+      method: SELECTION_METHOD,
+      inferenceAllowed: false,
+      rationale: 'Deterministic hash-priority discovery sample with hard file/byte caps; source-category ratios are descriptive only and are not probability-weighted.',
+    },
     supportedCandidateBytes: treeSelection.candidateBytes,
     selectedFileCount: treeSelection.selected.length,
     providedFileCount: safeFiles.length,
@@ -529,6 +568,8 @@ async function main() {
         'Partial coverage, unsupported files, ignored paths, symlinks, LFS pointers, file/byte caps and truncated GitHub trees are reported; a partial scan is not clean.',
         'A static alert is not exploit proof. No repository code, project scripts, package managers, tests, submodules or deployment steps are executed.',
         'The output intentionally excludes raw source code and secret values.',
+        'The deterministic hash-priority sample is descriptive only; file/byte caps and post-fetch exclusions prevent probability-weighted population inference.',
+        'Per-source-category file/byte coverage is reported to expose representation gaps; no population precision or recall claim is permitted from this discovery sample.',
       ],
     };
     const reportText = JSON.stringify(report, null, 2) + '\n';
@@ -559,6 +600,33 @@ async function main() {
     await writeFile(path.join(outputDir, 'external-benchmark-report.sha256'), reportSha256 + '  external-benchmark-report.json\n');
     await writeFile(path.join(outputDir, 'external-benchmark-adjudication.template.json'),
       JSON.stringify(adjudication, null, 2) + '\n', { mode: 0o600 });
+    const evidenceSources = [
+      ['agentshield.mjs', scannerBytes],
+      ['benchmark-external-projects.v1.json', manifestBytes],
+      ['benchmark-agentshield-external.mjs', await readFile(fileURLToPath(import.meta.url))],
+      ['score-agentshield-external.mjs', await readFile(path.join(scriptDir, 'score-agentshield-external.mjs'))],
+      ['benchmark-reviewer-trust.template.json', await readFile(path.join(scriptDir, 'benchmark-reviewer-trust.template.json'))],
+      ['verify-foxy-external-benchmark.mjs', await readFile(path.join(scriptDir, 'verify-foxy-external-benchmark.mjs'))],
+    ];
+    const evidenceFileHashes = {};
+    for (const [name, bytes] of evidenceSources) {
+      await writeFile(path.join(outputDir, name), bytes, { mode: 0o600 });
+      evidenceFileHashes[name] = createHash('sha256').update(bytes).digest('hex');
+    }
+    evidenceFileHashes['external-benchmark-report.json'] = createHash('sha256').update(reportText).digest('hex');
+    const reportSidecar = reportSha256 + '  external-benchmark-report.json\n';
+    await writeFile(path.join(outputDir, 'external-benchmark-report.sha256'), reportSidecar, { mode: 0o600 });
+    evidenceFileHashes['external-benchmark-report.sha256'] = createHash('sha256').update(reportSidecar).digest('hex');
+    const adjudicationBytes = Buffer.from(JSON.stringify(adjudication, null, 2) + '\n', 'utf8');
+    evidenceFileHashes['external-benchmark-adjudication.template.json'] = createHash('sha256').update(adjudicationBytes).digest('hex');
+    const evidenceManifest = {
+      schemaVersion: 1, datasetId: report.datasetId, scannerRevision, scannerBinarySha256,
+      datasetManifestSha256: manifestSha256, reportSha256, fileHashAlgorithm: 'sha256',
+      files: evidenceFileHashes,
+      downloadNote: 'GitHub Actions artifacts require authenticated repository access; use gh run download with a signed-in account.',
+    };
+    await writeFile(path.join(outputDir, 'benchmark-evidence-manifest.json'),
+      JSON.stringify(evidenceManifest, null, 2) + '\n', { mode: 0o600 });
     console.log(JSON.stringify({
       datasetId: report.datasetId, scannerRevision, reportSha256,
       projectCount: projects.length, summary: report.summary,
