@@ -9,17 +9,19 @@ function reject(message) {
 }
 
 function explicitlyDisabled(value) {
-  if (value === false) return true;
-  return Boolean(value && typeof value === "object" && value.enabled === false);
+  return value === false || Boolean(value && typeof value === "object" && value.enabled === false);
 }
 
-export function verifyMainBranchProtection(branch) {
-  if (!branch || branch.name !== "main" || branch.protected !== true) {
+/**
+ * branchSummary is GET /branches/main. protection is the separate,
+ * Administration:read GET /branches/main/protection response.
+ */
+export function verifyMainBranchProtection(branchSummary, protection) {
+  if (!branchSummary || branchSummary.name !== "main" || branchSummary.protected !== true) {
     reject("The main branch must be protected.");
   }
-  const protection = branch.protection || {};
-  if (protection.enabled !== true) {
-    reject("Classic branch protection must be enabled on main.");
+  if (!protection || typeof protection !== "object") {
+    reject("The detailed main branch-protection response is required.");
   }
   const reviews = protection.required_pull_request_reviews || {};
   if (!Number.isSafeInteger(reviews.required_approving_review_count)
@@ -47,6 +49,9 @@ export function verifyMainBranchProtection(branch) {
   if (!explicitlyDisabled(protection.allow_deletions)) {
     reject("Deletion of main must be explicitly disabled.");
   }
+  if (protection.required_conversation_resolution?.enabled !== true) {
+    reject("main must require all pull-request review conversations to be resolved.");
+  }
   const checks = protection.required_status_checks || {};
   if (checks.strict !== true) {
     reject("main must require strict up-to-date status checks.");
@@ -70,16 +75,22 @@ export function verifyMainBranchProtection(branch) {
     enforceAdmins: true,
     forcePushesDisabled: true,
     deletionDisabled: true,
+    conversationResolution: true,
     strictQualificationChecks: [...REQUIRED_QUALIFICATION_CHECKS],
   };
 }
 
-export function verifyReleaseEnvironment(environment, policyResponse) {
-  if (!environment || !environment.name || environment.name !== "foxy-github-release") {
+/**
+ * GitHub's List deployment branch policies response exposes the pattern name
+ * but not the policy's branch-vs-tag type. We verify the exact one-pattern
+ * shape through the API and require a separate owner attestation that it was
+ * created with type="tag". Never pretend the API response proves this field.
+ */
+export function verifyReleaseEnvironment(environment, policyResponse, ownerConfirmedTagOnly) {
+  if (!environment || environment.name !== "foxy-github-release") {
     reject("The foxy-github-release environment is missing or has an unexpected name.");
   }
-  const rules = Array.isArray(environment.protection_rules)
-    ? environment.protection_rules : [];
+  const rules = Array.isArray(environment.protection_rules) ? environment.protection_rules : [];
   const reviewers = rules.find(rule => rule?.type === "required_reviewers");
   if (!Array.isArray(reviewers?.reviewers) || reviewers.reviewers.length < 1
     || reviewers.prevent_self_review !== true) {
@@ -89,18 +100,19 @@ export function verifyReleaseEnvironment(environment, policyResponse) {
   if (deployment.custom_branch_policies !== true || deployment.protected_branches !== false) {
     reject("foxy-github-release must use explicit custom deployment policies only.");
   }
-  const policies = Array.isArray(policyResponse?.branch_policies)
-    ? policyResponse.branch_policies : [];
-  if (policies.length !== 1 || policies[0]?.name !== "foxy-v*"
-    || policies[0]?.type !== "tag") {
-    reject("foxy-github-release must allow exactly one deployment policy: tag foxy-v*.");
+  const policies = Array.isArray(policyResponse?.branch_policies) ? policyResponse.branch_policies : [];
+  if (policies.length !== 1 || policies[0]?.name !== "foxy-v*") {
+    reject("foxy-github-release must allow exactly one deployment policy named foxy-v*.");
+  }
+  if (ownerConfirmedTagOnly !== true) {
+    reject("The owner must verify that the foxy-v* environment policy was created as type=tag; GitHub's read response omits the type.");
   }
   return {
     verified: true,
     environment: environment.name,
     requiredReviewers: reviewers.reviewers.length,
     preventSelfReview: true,
-    deploymentPolicy: { name: "foxy-v*", type: "tag" },
+    deploymentPolicy: { name: "foxy-v*", type: "tag", typeVerification: "owner-attested" },
   };
 }
 
