@@ -12,6 +12,7 @@ import {
   verifyMainBranchProtection,
   verifyReleaseEnvironment,
   verifyImmutableBetaTagRuleset,
+  verifyMergedPullRequestReview,
 } from './foxy-release-governance.mjs';
 const exec=promisify(execFile);
 const scripts=path.dirname(fileURLToPath(import.meta.url));
@@ -355,7 +356,7 @@ test('immutable beta tag verifier rejects missing protections, exclusions and by
 
   const bypass = validBetaTagRuleset();
   bypass.bypass_actors = [{ actor_id: 1 }];
-  assert.throws(() => verifyImmutableBetaTagRuleset(bypass, true), /empty bypass list/);
+  assert.throws(() => verifyImmutableBetaTagRuleset(bypass, true), /bypass actors/);
 
   const missingBypassField = validBetaTagRuleset();
   delete missingBypassField.bypass_actors;
@@ -372,4 +373,59 @@ test('immutable beta tag verifier rejects missing protections, exclusions and by
   assert.throws(() => verifyImmutableBetaTagRuleset(missingDeleteRule, true), /block deletion/);
 
   assert.throws(() => verifyImmutableBetaTagRuleset(validBetaTagRuleset(), false), /explicit owner confirmation/);
+});
+
+
+function validMergedFoxyPullRequest() {
+  return {
+    number: 72,
+    state: 'closed',
+    merged: true,
+    merge_commit_sha: 'a'.repeat(40),
+    head: { sha: 'b'.repeat(40) },
+    base: { ref: 'main' },
+    user: { login: 'Darkhero766' },
+  };
+}
+
+function validHumanApproval() {
+  return {
+    state: 'APPROVED',
+    commit_id: 'b'.repeat(40),
+    submitted_at: '2026-12-02T12:00:00Z',
+    user: { login: 'independent-reviewer', type: 'User' },
+  };
+}
+
+test('release requires an independent human approval on the exact merged PR head', () => {
+  const pr = validMergedFoxyPullRequest();
+  const pages = [[
+    {
+      state: 'APPROVED',
+      commit_id: 'b'.repeat(40),
+      submitted_at: '2026-12-02T11:00:00Z',
+      user: { login: 'Darkhero766', type: 'User' },
+    },
+    validHumanApproval(),
+  ]];
+  const result = verifyMergedPullRequestReview(pr, pages, 'a'.repeat(40));
+  assert.equal(result.verified, true);
+  assert.deepEqual(result.reviewerLogins, ['independent-reviewer']);
+
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[]], 'c'.repeat(40)), /merge commit/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), commit_id: 'c'.repeat(40),
+  }]], 'a'.repeat(40)), /final head SHA/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), user: { login: 'Darkhero766', type: 'User' },
+  }]], 'a'.repeat(40)), /non-author human/);
+  const stale = [...pages[0], {
+    state: 'CHANGES_REQUESTED',
+    commit_id: 'b'.repeat(40),
+    submitted_at: '2026-12-02T13:00:00Z',
+    user: { login: 'independent-reviewer', type: 'User' },
+  }];
+  assert.throws(() => verifyMergedPullRequestReview(pr, [stale], 'a'.repeat(40)), /non-author human/);
+  const notMerged = { ...pr, merged: false };
+  assert.throws(() => verifyMergedPullRequestReview(notMerged, pages, 'a'.repeat(40)), /merged PR/);
 });
