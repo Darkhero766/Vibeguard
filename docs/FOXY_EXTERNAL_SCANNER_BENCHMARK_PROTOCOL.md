@@ -81,3 +81,19 @@ The evidence bundle now carries the exact scanner binary, pinned dataset manifes
 
 Per-source-category file and byte coverage is descriptive telemetry only. The deterministic SHA-256 priority sample is capped, has post-fetch exclusions and is not probability weighted. It cannot produce whole-repository population precision/recall estimates. The output remains a candidate-alert discovery benchmark until source-level human adjudication is finished.
 
+## 2026-12-02 — authenticated reviewer attestations
+
+After two reviewers independently adjudicate the exact report, create an owner-maintained \`benchmark-reviewer-trust.json\` from the empty trust template. Add an active Ed25519 public key only after maintainers verify the reviewer's identity and public-key ownership out of band. Never accept self-submitted identity/key mappings.
+
+Each reviewer signs the canonical adjudication payload (the complete adjudication document excluding only the \`reviewerSignoff.reviewAttestations\` array). Attach the signer's normalized ID, key fingerprint, payload SHA-256 and Ed25519 signature. The scorer checks the signature against the pinned keyring and requires all alert, positive-case, negative-control and final-signoff reviewer IDs to be members of the verified signer set. A third adjudicator must also be a verified signer when resolving disagreements.
+
+Score with all three inputs:
+\`\`\`bash
+node artifacts/api-server/scripts/score-agentshield-external.mjs \\
+  external-benchmark-report.json \\
+  external-benchmark-adjudication.json \\
+  benchmark-reviewer-trust.json
+\`\`\`
+
+This proves possession of keys pinned to reviewer identities by maintainers; it does **not** establish legal identity or prove that reviewers actually inspected source. Human source review remains mandatory. The benchmark's trust template intentionally ships empty, so the gate remains blocked until real reviewers are verified and sign.
+
