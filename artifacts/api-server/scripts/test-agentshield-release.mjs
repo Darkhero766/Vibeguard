@@ -400,6 +400,17 @@ function validHumanApproval() {
     state: 'APPROVED',
     commit_id: 'b'.repeat(40),
     submitted_at: '2026-12-02T12:00:00Z',
+    body: [
+      'Foxy Beta.6 independent security review',
+      'Reviewed head SHA: ' + 'b'.repeat(40),
+      'Package manifest SHA-256: ' + 'c'.repeat(64),
+      'Scope inspected: workspace boundaries, MCP, SQLite queue, installer and release workflows',
+      'Tests executed: exact-source regression suite and synthetic exploit reproductions',
+      'Findings: reviewed all Critical/High candidates; remaining items listed below',
+      'Critical/High disposition: none-open',
+      'Residual risks: documented unsupported language analysis and host acceptance limits',
+      'Verdict: APPROVE',
+    ].join('\\n'),
     user: { login: 'independent-reviewer', type: 'User' },
   };
 }
@@ -415,24 +426,32 @@ test('release requires an independent human approval on the exact merged PR head
     },
     validHumanApproval(),
   ]];
-  const result = verifyMergedPullRequestReview(pr, pages, 'a'.repeat(40));
+  const result = verifyMergedPullRequestReview(pr, pages, 'a'.repeat(40), 'c'.repeat(64));
   assert.equal(result.verified, true);
   assert.deepEqual(result.reviewerLogins, ['independent-reviewer']);
 
-  assert.throws(() => verifyMergedPullRequestReview(pr, [[]], 'c'.repeat(40)), /merge commit/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[]], 'c'.repeat(40), 'c'.repeat(64)), /merge commit/);
   assert.throws(() => verifyMergedPullRequestReview(pr, [[{
     ...validHumanApproval(), commit_id: 'c'.repeat(40),
-  }]], 'a'.repeat(40)), /final head SHA/);
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   assert.throws(() => verifyMergedPullRequestReview(pr, [[{
     ...validHumanApproval(), user: { login: 'Darkhero766', type: 'User' },
-  }]], 'a'.repeat(40)), /non-author human/);
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   const stale = [...pages[0], {
     state: 'CHANGES_REQUESTED',
     commit_id: 'b'.repeat(40),
     submitted_at: '2026-12-02T13:00:00Z',
     user: { login: 'independent-reviewer', type: 'User' },
   }];
-  assert.throws(() => verifyMergedPullRequestReview(pr, [stale], 'a'.repeat(40)), /non-author human/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [stale], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   const notMerged = { ...pr, merged: false };
-  assert.throws(() => verifyMergedPullRequestReview(notMerged, pages, 'a'.repeat(40)), /merged PR/);
+  assert.throws(() => verifyMergedPullRequestReview(notMerged, pages, 'a'.repeat(40), 'c'.repeat(64)), /merged PR/);
+
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), body: 'Verdict: APPROVE',
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), body: validHumanApproval().body.replace('none-open', 'one open critical'),
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, pages, 'a'.repeat(40), 'bad-digest'), /package-content SHA-256/);
 });
