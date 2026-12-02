@@ -150,3 +150,48 @@ export function verifyImmutableBetaTagRuleset(ruleset, ownerConfirmedNoBypass) {
 }
 
 export { REQUIRED_QUALIFICATION_CHECKS };
+
+
+/**
+ * Ensures the immutable release tag is the merge commit of the expected PR,
+ * and that the PR's latest review from at least one non-author human is an
+ * approval bound to the exact final PR head. reviewPages is the --slurp output
+ * from gh api --paginate and therefore an array of review arrays.
+ */
+export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expectedPrNumber = 72) {
+  if (!pr || pr.number !== expectedPrNumber || pr.state !== "closed" || pr.merged !== true
+    || pr.base?.ref !== "main" || !pr.head?.sha || !pr.merge_commit_sha
+    || pr.merge_commit_sha !== releaseSha) {
+    reject("The release tag must point to the merge commit of the expected merged PR targeting main.");
+  }
+  if (!Array.isArray(reviewPages)) {
+    reject("The PR review history must be fetched with pagination.");
+  }
+  const reviews = reviewPages.flat(Infinity);
+  const latestByReviewer = new Map();
+  for (const review of reviews) {
+    const login = review?.user?.login;
+    const submittedAt = Date.parse(review?.submitted_at || "");
+    if (typeof login !== "string" || !login || !Number.isFinite(submittedAt)) continue;
+    const previous = latestByReviewer.get(login);
+    if (!previous || submittedAt > previous.submittedAt) {
+      latestByReviewer.set(login, { review, submittedAt });
+    }
+  }
+  const independentApprovals = [...latestByReviewer.values()].filter(({ review }) =>
+    review.state === "APPROVED"
+    && review.commit_id === pr.head.sha
+    && review.user?.type === "User"
+    && review.user.login !== pr.user?.login);
+  if (independentApprovals.length < 1) {
+    reject("PR #72 needs a latest APPROVED review from a non-author human, tied to its final head SHA.");
+  }
+  return {
+    verified: true,
+    pullRequest: pr.number,
+    releaseMergeCommit: releaseSha,
+    reviewedHeadSha: pr.head.sha,
+    independentHumanApprovals: independentApprovals.length,
+    reviewerLogins: independentApprovals.map(({ review }) => review.user.login).sort(),
+  };
+}
