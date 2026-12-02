@@ -156,7 +156,16 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('environment:') && workflow.includes('name: foxy-github-release'));
   assert.ok(workflow.includes('required_reviewers'));
   assert.ok(workflow.includes('prevent_self_review!==true'));
+  assert.ok(workflow.includes('reviews.required_approving_review_count<1'));
+  assert.ok(workflow.includes('reviews.dismiss_stale_reviews!==true'));
+  assert.ok(workflow.includes('reviews.require_last_push_approval!==true'));
+  assert.ok(workflow.includes('protection.enforce_admins?.enabled!==true'));
+  assert.ok(workflow.includes('settingDisabled(protection.allow_force_pushes)'));
+  assert.ok(workflow.includes('settingDisabled(protection.allow_deletions)'));
+  assert.ok(workflow.includes('reviewBypass[key].length>0'));
   assert.ok(workflow.includes('deployment-branch-policies?per_page=100'));
+  assert.ok(workflow.includes('tagPolicies.length!==1'));
+  assert.ok(workflow.includes('tagPolicies[0].type!=="tag"'));
   assert.ok(workflow.includes('policy.name==="foxy-v*"'));
   assert.ok(workflow.includes('Foxy immutable beta tags'));
   assert.ok(workflow.includes('ruleset.target!=="tag"'));
