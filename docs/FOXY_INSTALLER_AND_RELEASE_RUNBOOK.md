@@ -8,6 +8,13 @@ New reviewer handoff: [FOXY_BETA6_INDEPENDENT_REVIEW_PROTOCOL.md](FOXY_BETA6_IND
 
 **Do not treat model review as independent human approval.** Do not publish, merge or deploy production until the human review, Issue #62 adjudication, real-host acceptance, rights verification and governance settings are all complete.
 
+### Protected workflow governance credential
+
+The release job reads detailed `main` branch protection using the GitHub REST `GET /branches/main/protection` endpoint. It requires a fine-grained PAT with repository-scoped **Administration: read**. Create it for this repository only, grant no write permissions, set an expiry, and store it as the protected environment secret `FOXY_GOVERNANCE_READ_TOKEN` under `foxy-github-release`. Never send the token in chat or commit it. The release job fails closed when the secret is missing or cannot read the branch-protection response.
+
+The environment-policy list endpoint returns pattern names but not the policy's branch/tag type. The owner must inspect the single `foxy-v*` deployment policy in Settings and confirm it is `type=tag`, then select the default-false `confirm_environment_foxy_v_is_tag_only` input during a release dispatch. Likewise, read-only ruleset responses may omit `bypass_actors`; the owner must inspect the persisted ruleset and attest there are zero bypass actors with `confirm_tag_ruleset_no_bypass_actors`. These are explicit owner attestations for fields the read API does not disclose, not automated API verification.
+
+
 ---
 
 # Foxy installer and release runbook
