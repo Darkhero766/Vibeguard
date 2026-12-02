@@ -18,3 +18,8 @@
 - Remaining work: self-verifying evidence bundle, authenticated reviewer signoff, expanded adversarial tests and exact-head qualification.
 
 No merge, release, publication, production deployment, database/Auth/billing/configuration/secret/service change or migration. PR #72 remains draft/unmerged; Issues #62/#63 remain open.
+
+- Added Ed25519 signing of the canonical adjudication payload; scorer rejects names/IDs without keys pinned by maintainer-controlled trust.
+- Scorer now requires trusted reviewer attestations for alert labels, known-vulnerability evidence, negative controls and third-party disagreements.
+- Added valid-signature and forged-signature regression coverage. The trust template remains empty until reviewers are authenticated out of band.
+
