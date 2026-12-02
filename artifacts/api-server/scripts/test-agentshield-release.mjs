@@ -379,7 +379,7 @@ test('immutable beta tag verifier rejects missing protections, exclusions and by
   missingDeleteRule.rules = [{ type: 'non_fast_forward' }];
   assert.throws(() => verifyImmutableBetaTagRuleset(missingDeleteRule, true), /block deletion/);
 
-  assert.throws(() => verifyImmutableBetaTagRuleset(validBetaTagRuleset(), false), /explicit owner confirmation/);
+  assert.throws(() => verifyImmutableBetaTagRuleset(validBetaTagRuleset(), false), /owner must attest/);
 });
 
 
