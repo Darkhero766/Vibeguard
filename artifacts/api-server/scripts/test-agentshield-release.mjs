@@ -323,6 +323,10 @@ test('release governance verifier accepts only fully protected main policy', () 
   bypass.protection.required_pull_request_reviews.bypass_pull_request_allowances.apps = ['automation'];
   assert.throws(() => verifyMainBranchProtection(bypass.summary, bypass.protection), /bypass actors/);
 
+  const missingReviewBypass = validMainProtection();
+  delete missingReviewBypass.protection.required_pull_request_reviews.bypass_pull_request_allowances;
+  assert.throws(() => verifyMainBranchProtection(missingReviewBypass.summary, missingReviewBypass.protection), /explicitly expose empty/);
+
   const staleChecks = validMainProtection();
   staleChecks.protection.required_status_checks.strict = false;
   assert.throws(() => verifyMainBranchProtection(staleChecks.summary, staleChecks.protection), /strict up-to-date/);
