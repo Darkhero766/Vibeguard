@@ -99,6 +99,23 @@ Use this as a fresh prompt with a different model/provider. Supply the public re
 > Identify security properties that cannot be established from source. Distinguish static source review, automated tests, external benchmark accuracy and real-host acceptance. Do not claim precision/recall, vulnerability-free status, tamper-proof completion blocking or production readiness without evidence. Bind conclusions to exact commit SHA and package manifest digest. If source access or execution is unavailable, say so; do not invent findings or a pass.
 
 ## 6. Required human report
+Use this exact structure in the GitHub PR review body (replace placeholders and include a link to the full report/evidence). The release workflow checks these markers against the exact PR head SHA and the package digest pinned in the release source:
+
+~~~text
+Foxy Beta.6 independent security review
+Reviewed head SHA: <exact 40-character PR head>
+Package manifest SHA-256: <exact 64-character package-content digest>
+Scope inspected: <specific subsystems and excluded areas>
+Tests executed: <commands, environments and results>
+Findings: <finding IDs/severities/paths, or explicit none>
+Critical/High disposition: none-open
+Residual risks: <known limitations and accepted risks>
+Verdict: APPROVE
+Evidence report URL: <link to detailed review report>
+~~~
+
+The automated gate requires the markers above and a non-author human `APPROVED` review on the exact final head. It cannot evaluate whether the report is truthful or the testing was competent; the human reviewer and owner remain accountable. If any Critical/High issue is open, the reviewer must not use `none-open` or approve the PR.
+
 The release workflow independently checks the merged PR record as a separate publication gate. For Beta.6 it requires PR #72 to be closed/merged into `main`, the release tag SHA to equal the PR merge commit SHA, and at least one non-author human reviewer's latest review to be `APPROVED` on the exact final PR head SHA. An approval from the PR author, a bot, an older head, or a reviewer whose latest state is not APPROVED does not satisfy this check. This API check supplements—but does not replace—the reviewer's substantive security report and the owner attestation.
 
 
