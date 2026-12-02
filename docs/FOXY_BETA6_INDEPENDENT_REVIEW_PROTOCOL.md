@@ -99,6 +99,8 @@ Use this as a fresh prompt with a different model/provider. Supply the public re
 > Identify security properties that cannot be established from source. Distinguish static source review, automated tests, external benchmark accuracy and real-host acceptance. Do not claim precision/recall, vulnerability-free status, tamper-proof completion blocking or production readiness without evidence. Bind conclusions to exact commit SHA and package manifest digest. If source access or execution is unavailable, say so; do not invent findings or a pass.
 
 ## 6. Required human report
+The release workflow independently checks the merged PR record as a separate publication gate. For Beta.6 it requires PR #72 to be closed/merged into `main`, the release tag SHA to equal the PR merge commit SHA, and at least one non-author human reviewer's latest review to be `APPROVED` on the exact final PR head SHA. An approval from the PR author, a bot, an older head, or a reviewer whose latest state is not APPROVED does not satisfy this check. This API check supplements—but does not replace—the reviewer's substantive security report and the owner attestation.
+
 
 The human reviewer should submit a PR review and report containing:
 - Exact candidate SHA and package manifest digest.
