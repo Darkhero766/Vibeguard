@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { build } from 'esbuild';
 import os from 'node:os';
@@ -9,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, sourceCategory, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles,
 } from './benchmark-agentshield-external.mjs';
-import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath } from './score-agentshield-external.mjs';
+import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath, reviewerAttestationPayload, reviewerKeyFingerprint } from './score-agentshield-external.mjs';
 import { verifyEvidenceBundle } from './verify-foxy-external-benchmark.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -351,7 +352,22 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
       noReproducibleFalsePositiveFloods: true,
     },
   };
-  const accepted = scoreExternalBenchmark(report, adjudication);
+  const reviewers = ['reviewer-a', 'reviewer-b'].map(reviewerId => {
+    const pair = generateKeyPairSync('ed25519');
+    const publicKeyPem = pair.publicKey.export({ type: 'spki', format: 'pem' });
+    return { reviewerId, privateKey: pair.privateKey, publicKeyPem, keyId: reviewerKeyFingerprint(publicKeyPem) };
+  });
+  const trustStore = {
+    schemaVersion: 1,
+    reviewers: reviewers.map(r => ({ reviewerId: r.reviewerId, keyId: r.keyId, publicKeyPem: r.publicKeyPem, status: 'active' })),
+  };
+  const payload = reviewerAttestationPayload(adjudication);
+  const payloadSha256 = createHash('sha256').update(payload).digest('hex');
+  adjudication.reviewerSignoff.reviewAttestations = reviewers.map(r => ({
+    reviewerId: r.reviewerId, keyId: r.keyId, signedPayloadSha256: payloadSha256,
+    signatureBase64: sign(null, payload, r.privateKey).toString('base64'),
+  }));
+  const accepted = scoreExternalBenchmark(report, adjudication, trustStore);
   assert.equal(accepted.releaseEvidenceReadyForHumanDecision, true);
   assert.equal(accepted.totals.tp, 1);
   assert.equal(accepted.totals.fn, 29);
@@ -359,45 +375,51 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   assert.equal(accepted.precision, 1);
   assert.equal(accepted.recall, 1 / 30);
 
+  const forged = structuredClone(adjudication);
+  forged.reviewerSignoff.reviewAttestations[0].signatureBase64 = 'A'.repeat(88);
+  const forgedScore = scoreExternalBenchmark(report, forged, trustStore);
+  assert.equal(forgedScore.releaseEvidenceReadyForHumanDecision, false);
+  assert.ok(forgedScore.blockers.some(blocker => /invalid Ed25519 signature/.test(blocker)));
+
   const tampered = structuredClone(adjudication);
   tampered.knownVulnerabilities[1].path = 'src/not-scanned.ts';
-  const rejected = scoreExternalBenchmark(report, tampered);
+  const rejected = scoreExternalBenchmark(report, tampered, trustStore);
   assert.equal(rejected.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(rejected.blockers.some(blocker => /actually scanned safe path/.test(blocker)));
 
   const duplicatePositive = structuredClone(adjudication);
   duplicatePositive.knownVulnerabilities[1].path = paths[0];
-  const duplicatePositiveScore = scoreExternalBenchmark(report, duplicatePositive);
+  const duplicatePositiveScore = scoreExternalBenchmark(report, duplicatePositive, trustStore);
   assert.equal(duplicatePositiveScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(duplicatePositiveScore.blockers.some(blocker => /repeats the same .*case/.test(blocker)));
 
   const duplicateNegative = structuredClone(adjudication);
   duplicateNegative.negativeControls[1].path = paths[30];
-  const duplicateNegativeScore = scoreExternalBenchmark(report, duplicateNegative);
+  const duplicateNegativeScore = scoreExternalBenchmark(report, duplicateNegative, trustStore);
   assert.equal(duplicateNegativeScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(duplicateNegativeScore.blockers.some(blocker => /repeats the same .*case/.test(blocker)));
 
   const alertOutsideCoverage = structuredClone(report);
   alertOutsideCoverage.projects[0].scannedPaths = paths.slice(1);
-  const outsideCoverageScore = scoreExternalBenchmark(alertOutsideCoverage, adjudication);
+  const outsideCoverageScore = scoreExternalBenchmark(alertOutsideCoverage, adjudication, trustStore);
   assert.equal(outsideCoverageScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(outsideCoverageScore.blockers.some(blocker => /scanned safe path/.test(blocker)));
 
   const unsafeNegative = structuredClone(adjudication);
   unsafeNegative.negativeControls[0].path = '../escape.ts';
-  const unsafeNegativeScore = scoreExternalBenchmark(report, unsafeNegative);
+  const unsafeNegativeScore = scoreExternalBenchmark(report, unsafeNegative, trustStore);
   assert.equal(unsafeNegativeScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(unsafeNegativeScore.blockers.some(blocker => /safe path/.test(blocker)));
 
   const unsafePositive = structuredClone(adjudication);
   unsafePositive.knownVulnerabilities[0].path = 'src/../escape.ts';
-  const unsafePositiveScore = scoreExternalBenchmark(report, unsafePositive);
+  const unsafePositiveScore = scoreExternalBenchmark(report, unsafePositive, trustStore);
   assert.equal(unsafePositiveScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(unsafePositiveScore.blockers.some(blocker => /safe path/.test(blocker)));
 
   const reviewerCollision = structuredClone(adjudication);
   reviewerCollision.alerts[0].reviewer2.reviewerId = 'REVIEWER-A';
-  const reviewerCollisionScore = scoreExternalBenchmark(report, reviewerCollision);
+  const reviewerCollisionScore = scoreExternalBenchmark(report, reviewerCollision, trustStore);
   assert.equal(reviewerCollisionScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(reviewerCollisionScore.blockers.some(blocker => /distinct reviewer identities/.test(blocker)));
 
@@ -405,7 +427,7 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   duplicateCanonical.alerts[0].reviewer1.label = 'duplicate';
   duplicateCanonical.alerts[0].reviewer2.label = 'duplicate';
   duplicateCanonical.alerts[0].canonicalAlertId = 'missing-canonical';
-  const duplicateCanonicalScore = scoreExternalBenchmark(report, duplicateCanonical);
+  const duplicateCanonicalScore = scoreExternalBenchmark(report, duplicateCanonical, trustStore);
   assert.equal(duplicateCanonicalScore.releaseEvidenceReadyForHumanDecision, false);
   assert.ok(duplicateCanonicalScore.blockers.some(blocker => /canonical alert/.test(blocker)));
 });
