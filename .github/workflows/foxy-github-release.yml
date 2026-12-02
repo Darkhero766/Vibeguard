@@ -402,6 +402,7 @@ jobs:
           '
 
       - name: Verify PR #72 is merged and independently approved on its final head
+        id: pr-review
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -422,6 +423,7 @@ jobs:
               packageDigest,
               72
             );
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "reviewed_head_sha=" + result.reviewedHeadSha + "\\n");
             process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
           '
 
@@ -529,6 +531,46 @@ jobs:
           fs.appendFileSync(process.env.GITHUB_OUTPUT,
             'archive=' + archive + '\nevidence=' + evidencePath + '\nversion=' + evidence.version
               + '\nsha256=' + digest + '\nevidence_sha256=' + evidenceDigest + '\n');
+          NODE
+
+      - name: Recompute signed external scanner accuracy evidence against the release binary
+        env:
+          FOXY_ARCHIVE: ${{ steps.evidence.outputs.archive }}
+          FOXY_REVIEWED_HEAD_SHA: ${{ steps.pr-review.outputs.reviewed_head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          evidence_dir="artifacts/api-server/release-evidence/foxy-beta6"
+          report="$evidence_dir/external-benchmark-report.json"
+          adjudication="$evidence_dir/external-benchmark-adjudication.json"
+          reviewer_trust="$evidence_dir/benchmark-reviewer-trust.json"
+          for required_file in "$report" "$adjudication" "$reviewer_trust"; do
+            if [[ ! -s "$required_file" ]]; then
+              echo "Missing signed Foxy external accuracy evidence file: $required_file" >&2
+              exit 1
+            fi
+          done
+          node artifacts/api-server/scripts/score-agentshield-external.mjs "$report" "$adjudication" "$reviewer_trust"
+          scanner_sha="$(tar -xOzf "$FOXY_ARCHIVE" package/dist/agentshield.mjs | sha256sum | awk '{print $1}')"
+          dataset_sha="$(sha256sum artifacts/api-server/scripts/benchmark-external-projects.v1.json | awk '{print $1}')"
+          FOXY_SCANNER_SHA="$scanner_sha" FOXY_DATASET_SHA="$dataset_sha" FOXY_REVIEWED_HEAD_SHA="$FOXY_REVIEWED_HEAD_SHA" node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import { verifyExternalAccuracyReleaseEvidence } from './artifacts/api-server/scripts/foxy-release-governance.mjs';
+          const score = JSON.parse(fs.readFileSync(
+            'artifacts/api-server/release-evidence/foxy-beta6/external-benchmark-score-report.json', 'utf8'));
+          const result = verifyExternalAccuracyReleaseEvidence(
+            score,
+            process.env.FOXY_SCANNER_SHA,
+            process.env.FOXY_DATASET_SHA
+          );
+          if (!/^[a-f0-9]{40}$/.test(process.env.FOXY_REVIEWED_HEAD_SHA || '')) {
+            throw new Error('The independently approved PR head SHA is unavailable.');
+          }
+          console.log(JSON.stringify({
+            ...result,
+            approvedPrHeadSha: process.env.FOXY_REVIEWED_HEAD_SHA,
+            binding: 'reviewer signatures -> adjudication payload -> scan report -> scanner binary shipped in verified archive',
+          }, null, 2));
           NODE
 
       - name: Verify signed SLSA provenance from the exact release workflow and source
