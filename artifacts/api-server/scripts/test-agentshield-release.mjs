@@ -266,7 +266,7 @@ function validReleaseEnvironment() {
 }
 
 function validEnvironmentPolicies() {
-  return { branch_policies: [{ name: 'foxy-v*', type: 'tag' }] };
+  return { branch_policies: [{ name: 'foxy-v*' }] };
 }
 
 function validBetaTagRuleset() {
@@ -339,9 +339,9 @@ test('release environment permits exactly one protected foxy-v* tag deployment p
   selfReview.protection_rules[0].prevent_self_review = false;
   assert.throws(() => verifyReleaseEnvironment(selfReview, validEnvironmentPolicies(), true), /prevent self-review/);
 
-  const branchPolicy = validEnvironmentPolicies();
-  branchPolicy.branch_policies[0].type = 'branch';
-  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), branchPolicy, true), /exactly one deployment policy/);
+  const wrongPattern = validEnvironmentPolicies();
+  wrongPattern.branch_policies[0].name = 'main';
+  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), wrongPattern, true), /exactly one deployment policy/);
 
   const broadPolicy = validEnvironmentPolicies();
   broadPolicy.branch_policies.push({ name: 'main', type: 'branch' });
