@@ -187,6 +187,21 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(governance.includes('review.user.login !== pr.user?.login'));
   assert.ok(governance.includes('review.user?.type === "User"'));
   assert.ok(governance.includes('Foxy immutable beta tags'));
+  assert.ok(governance.includes('verifyExternalAccuracyReleaseEvidence'));
+  assert.ok(workflow.includes('Recompute signed external scanner accuracy evidence against the release binary'));
+  assert.ok(workflow.includes('score-agentshield-external.mjs "$report" "$adjudication" "$reviewer_trust"'));
+  assert.ok(workflow.includes('package/dist/agentshield.mjs'));
+  assert.ok(workflow.includes('external-benchmark-score-report.json'));
+  assert.ok(workflow.includes('external-benchmark-adjudication.json'));
+  assert.ok(workflow.includes('benchmark-reviewer-trust.json'));
+  assert.equal(qualification.split('artifacts/api-server/release-evidence/**').length - 1, 2,
+    'Push and PR qualification must run when committed adjudication evidence changes.');
+  const scorer = await read('artifacts/api-server/scripts/score-agentshield-external.mjs');
+  assert.ok(scorer.includes('scannerBinarySha256: report.scannerBinarySha256'));
+  assert.ok(scorer.includes('verifiedPositiveCases: knownCaseKeys.size'));
+  const accuracyEvidenceReadme = await read('artifacts/api-server/release-evidence/foxy-beta6/README.md');
+  assert.ok(accuracyEvidenceReadme.includes('Never add example labels, fabricated cases, or a placeholder score.'));
+
   assert.ok(workflow.includes('refs/tags/foxy-v*'));
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
   assert.ok(workflow.includes('inputs.confirm_tag_ruleset_no_bypass_actors == true'));
