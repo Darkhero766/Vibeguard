@@ -98,7 +98,7 @@ export default function FoxyPage() {
                 <span className="text-[36px] font-semibold tracking-[-0.05em]">Foxy</span>
                 <span className="font-mono text-[10px] text-[#a8ada5]">Beta 0.7.0-beta.6</span>
               </div>
-              <p className="mt-2 text-[13px] leading-6 text-[#c2c6be]">The candidate is undergoing independent security and real-host acceptance review. Public installation is intentionally disabled until those gates are complete.</p>
+              <p className="mt-2 text-[13px] leading-6 text-[#c2c6be]">The candidate is undergoing independent security, scanner-accuracy adjudication, and real-host acceptance review. No precision, recall, or vulnerability-free claim is published; public installation remains disabled until the release gates are complete.</p>
               <div className="mt-6 border border-[#495047] bg-[#101311] p-4">
                 <div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#a8ada5]">
                   <Terminal size={13} /> Installer status
