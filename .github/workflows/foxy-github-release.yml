@@ -370,6 +370,7 @@ jobs:
       attestations: read
       contents: write
       issues: read
+      pull-requests: read
     steps:
       - name: Checkout exact release source for governance verification
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -396,6 +397,25 @@ jobs:
             const result = verifyMainBranchProtection(
               JSON.parse(process.env.FOXY_BRANCH_JSON),
               JSON.parse(process.env.FOXY_PROTECTION_JSON)
+            );
+            process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+          '
+
+      - name: Verify PR #72 is merged and independently approved on its final head
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/72")"
+          review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/72/reviews?per_page=100")"
+          FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
+            import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
+            const result = verifyMergedPullRequestReview(
+              JSON.parse(process.env.FOXY_PR_JSON),
+              JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON),
+              process.env.FOXY_RELEASE_SHA,
+              72
             );
             process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
           '
