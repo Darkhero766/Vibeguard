@@ -36,12 +36,10 @@ export function verifyMainBranchProtection(branchSummary, protection) {
     reject("main must require approval of the latest reviewable push.");
   }
   const bypass = reviews.bypass_pull_request_allowances;
-  if (bypass !== undefined && bypass !== null) {
-    if (typeof bypass !== "object" || Array.isArray(bypass)
-      || ["users", "teams", "apps"].some(key =>
-        bypass[key] !== undefined && (!Array.isArray(bypass[key]) || bypass[key].length > 0))) {
-      reject("Pull-request review bypass actors are not permitted for main.");
-    }
+  if (!bypass || typeof bypass !== "object" || Array.isArray(bypass)
+    || ["users", "teams", "apps"].some(key =>
+      !Array.isArray(bypass[key]) || bypass[key].length !== 0)) {
+    reject("main must explicitly expose empty user, team and app pull-request review bypass lists.");
   }
   if (protection.enforce_admins?.enabled !== true) {
     reject("main branch protections must also be enforced for administrators.");
