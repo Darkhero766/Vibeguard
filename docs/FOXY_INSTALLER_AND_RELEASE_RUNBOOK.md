@@ -1,3 +1,15 @@
+# Current release-state notice — 2 December 2026
+
+PR #72's live head is the only authoritative candidate revision. The dated candidate snapshots later in this file are historical evidence and must not be reused to qualify a newer head. Always bind qualification, package digest, independent review, external benchmark and host acceptance to the exact live PR head.
+
+The release publisher's governance checks were hardened on this branch to fail closed unless main has at least one approving review, stale reviews are dismissed, the latest push is approved by someone else, administrator enforcement is active, force-push and deletion are disabled, and the strict three-platform checks are required. It also requires the release environment to have exactly one foxy-v* tag policy. These source checks still require passing CI and owner/admin configuration in GitHub Settings.
+
+New reviewer handoff: [FOXY_BETA6_INDEPENDENT_REVIEW_PROTOCOL.md](FOXY_BETA6_INDEPENDENT_REVIEW_PROTOCOL.md). It defines a clean-room review, a separate model-challenge pass, an independent human review, mandatory security scope, reviewer report format and exact repository governance settings.
+
+**Do not treat model review as independent human approval.** Do not publish, merge or deploy production until the human review, Issue #62 adjudication, real-host acceptance, rights verification and governance settings are all complete.
+
+---
+
 # Foxy installer and release runbook
 
 Status: implementation and release-operational guidance for the unpublished beta candidate. No package publication or deployment is performed by this document.
