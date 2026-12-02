@@ -1,0 +1,137 @@
+const REQUIRED_QUALIFICATION_CHECKS = Object.freeze([
+  "Foxy release qualification (ubuntu-latest)",
+  "Foxy release qualification (macos-latest)",
+  "Foxy release qualification (windows-latest)",
+]);
+
+function reject(message) {
+  throw new Error(message);
+}
+
+function explicitlyDisabled(value) {
+  if (value === false) return true;
+  return Boolean(value && typeof value === "object" && value.enabled === false);
+}
+
+export function verifyMainBranchProtection(branch) {
+  if (!branch || branch.name !== "main" || branch.protected !== true) {
+    reject("The main branch must be protected.");
+  }
+  const protection = branch.protection || {};
+  if (protection.enabled !== true) {
+    reject("Classic branch protection must be enabled on main.");
+  }
+  const reviews = protection.required_pull_request_reviews || {};
+  if (!Number.isSafeInteger(reviews.required_approving_review_count)
+    || reviews.required_approving_review_count < 1
+    || reviews.required_approving_review_count > 6) {
+    reject("main must require between one and six approving pull-request reviews.");
+  }
+  if (reviews.dismiss_stale_reviews !== true) {
+    reject("main must dismiss stale approvals after new commits.");
+  }
+  if (reviews.require_last_push_approval !== true) {
+    reject("main must require approval of the latest reviewable push.");
+  }
+  const bypass = reviews.bypass_pull_request_allowances || {};
+  if (["users", "teams", "apps"].some(key =>
+    Array.isArray(bypass[key]) && bypass[key].length > 0)) {
+    reject("Pull-request review bypass actors are not permitted for main.");
+  }
+  if (protection.enforce_admins?.enabled !== true) {
+    reject("main branch protections must also be enforced for administrators.");
+  }
+  if (!explicitlyDisabled(protection.allow_force_pushes)) {
+    reject("Force pushes must be explicitly disabled on main.");
+  }
+  if (!explicitlyDisabled(protection.allow_deletions)) {
+    reject("Deletion of main must be explicitly disabled.");
+  }
+  const checks = protection.required_status_checks || {};
+  if (checks.strict !== true) {
+    reject("main must require strict up-to-date status checks.");
+  }
+  const configured = new Set([
+    ...(Array.isArray(checks.contexts) ? checks.contexts : []),
+    ...(Array.isArray(checks.checks)
+      ? checks.checks.map(item => item?.context).filter(Boolean)
+      : []),
+  ]);
+  const missing = REQUIRED_QUALIFICATION_CHECKS.filter(name => !configured.has(name));
+  if (missing.length) {
+    reject("main is missing required Foxy qualification checks: " + missing.join(", "));
+  }
+  return {
+    verified: true,
+    branch: "main",
+    requiredApprovals: reviews.required_approving_review_count,
+    dismissStaleReviews: true,
+    latestPushApproval: true,
+    enforceAdmins: true,
+    forcePushesDisabled: true,
+    deletionDisabled: true,
+    strictQualificationChecks: [...REQUIRED_QUALIFICATION_CHECKS],
+  };
+}
+
+export function verifyReleaseEnvironment(environment, policyResponse) {
+  if (!environment || !environment.name || environment.name !== "foxy-github-release") {
+    reject("The foxy-github-release environment is missing or has an unexpected name.");
+  }
+  const rules = Array.isArray(environment.protection_rules)
+    ? environment.protection_rules : [];
+  const reviewers = rules.find(rule => rule?.type === "required_reviewers");
+  if (!Array.isArray(reviewers?.reviewers) || reviewers.reviewers.length < 1
+    || reviewers.prevent_self_review !== true) {
+    reject("foxy-github-release must require an independent reviewer and prevent self-review.");
+  }
+  const deployment = environment.deployment_branch_policy || {};
+  if (deployment.custom_branch_policies !== true || deployment.protected_branches !== false) {
+    reject("foxy-github-release must use explicit custom deployment policies only.");
+  }
+  const policies = Array.isArray(policyResponse?.branch_policies)
+    ? policyResponse.branch_policies : [];
+  if (policies.length !== 1 || policies[0]?.name !== "foxy-v*"
+    || policies[0]?.type !== "tag") {
+    reject("foxy-github-release must allow exactly one deployment policy: tag foxy-v*.");
+  }
+  return {
+    verified: true,
+    environment: environment.name,
+    requiredReviewers: reviewers.reviewers.length,
+    preventSelfReview: true,
+    deploymentPolicy: { name: "foxy-v*", type: "tag" },
+  };
+}
+
+export function verifyImmutableBetaTagRuleset(ruleset, ownerConfirmedNoBypass) {
+  if (!ruleset || ruleset.name !== "Foxy immutable beta tags"
+    || ruleset.target !== "tag"
+    || !["active", "enabled"].includes(ruleset.enforcement)) {
+    reject("The active Foxy immutable beta tag ruleset is missing or invalid.");
+  }
+  const include = ruleset.conditions?.ref_name?.include;
+  const exclude = ruleset.conditions?.ref_name?.exclude || [];
+  const types = (Array.isArray(ruleset.rules) ? ruleset.rules : []).map(rule => rule?.type);
+  if (!Array.isArray(include) || include.length !== 1
+    || include[0] !== "refs/tags/foxy-v*" || exclude.length !== 0) {
+    reject("The tag ruleset must target only refs/tags/foxy-v* with no exclusions.");
+  }
+  if (!types.includes("deletion") || !types.includes("non_fast_forward")) {
+    reject("The tag ruleset must block deletion and non-fast-forward updates.");
+  }
+  if (!Array.isArray(ruleset.bypass_actors) || ruleset.bypass_actors.length !== 0
+    || ownerConfirmedNoBypass !== true) {
+    reject("The tag ruleset must expose an empty bypass list and receive explicit owner confirmation.");
+  }
+  return {
+    verified: true,
+    ruleset: ruleset.name,
+    scope: "refs/tags/foxy-v*",
+    deletionBlocked: true,
+    nonFastForwardBlocked: true,
+    bypassActors: 0,
+  };
+}
+
+export { REQUIRED_QUALIFICATION_CHECKS };
