@@ -19,7 +19,12 @@ on:
         type: boolean
         default: false
       confirm_tag_ruleset_no_bypass_actors:
-        description: "Owner verifies the foxy-v* tag ruleset has no bypass actors; GITHUB_TOKEN may not expose this field."
+        description: "Owner inspects GitHub Settings and confirms the Foxy immutable beta tag ruleset has zero bypass actors; read-only API responses may omit this field."
+        required: true
+        type: boolean
+        default: false
+      confirm_environment_foxy_v_is_tag_only:
+        description: "Owner confirms the only foxy-v* deployment policy in foxy-github-release was created with type=tag; GitHub's list response omits policy type."
         required: true
         type: boolean
         default: false
@@ -355,7 +360,7 @@ jobs:
   publish-github-release:
     name: Publish verified GitHub prerelease asset
     needs: [validate-ref, qualify, build-release-archive]
-    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_main_branch_protection == true && inputs.confirm_scanner_accuracy_evidence == true && inputs.confirm_distribution_rights == true && inputs.confirm_operational_rollback == true }}
+    if: ${{ inputs.confirm_github_release == true && inputs.confirm_independent_security_review == true && inputs.confirm_real_host_acceptance == true && inputs.confirm_tag_ruleset_no_bypass_actors == true && inputs.confirm_environment_foxy_v_is_tag_only == true && inputs.confirm_main_branch_protection == true && inputs.confirm_scanner_accuracy_evidence == true && inputs.confirm_distribution_rights == true && inputs.confirm_operational_rollback == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment:
@@ -366,122 +371,93 @@ jobs:
       contents: write
       issues: read
     steps:
-      - name: Verify protected main branch and closed scanner-accuracy gate
+      - name: Checkout exact release source for governance verification
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify main protection using the read-only governance token
+        env:
+          GH_TOKEN: ${{ secrets.FOXY_GOVERNANCE_READ_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN:-}" ]]; then
+            echo "FOXY_GOVERNANCE_READ_TOKEN is required in the protected foxy-github-release environment." >&2
+            echo "Create a repository-scoped fine-grained token with Administration: read only; do not paste it into chat." >&2
+            exit 1
+          fi
+          branch_json="$(gh api "repos/$GITHUB_REPOSITORY/branches/main")"
+          protection_json="$(gh api "repos/$GITHUB_REPOSITORY/branches/main/protection")"
+          FOXY_BRANCH_JSON="$branch_json" FOXY_PROTECTION_JSON="$protection_json" node --input-type=module -e '
+            import { verifyMainBranchProtection } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
+            const result = verifyMainBranchProtection(
+              JSON.parse(process.env.FOXY_BRANCH_JSON),
+              JSON.parse(process.env.FOXY_PROTECTION_JSON)
+            );
+            process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+          '
+
+      - name: Verify scanner-accuracy issue closure
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          main_json="$(gh api "repos/$GITHUB_REPOSITORY/branches/main")"
-          FOXY_MAIN_BRANCH_JSON="$main_json" node -e '
-          const branch=JSON.parse(process.env.FOXY_MAIN_BRANCH_JSON);
-          const protection=branch.protection||{};
-          const reviews=protection.required_pull_request_reviews||{};
-          const checks=protection.required_status_checks||{};
-          const settingDisabled=(value)=>value===false
-            ||Boolean(value&&typeof value==="object"&&value.enabled===false);
-          const configured=new Set([
-            ...(Array.isArray(checks.contexts)?checks.contexts:[]),
-            ...(Array.isArray(checks.checks)?checks.checks.map(item=>item.context).filter(Boolean):[]),
-          ]);
-          const required=[
-            "Foxy release qualification (ubuntu-latest)",
-            "Foxy release qualification (macos-latest)",
-            "Foxy release qualification (windows-latest)",
-          ];
-          if(branch.name!=="main"||branch.protected!==true||protection.enabled!==true) {
-            throw new Error("The main branch must have active branch protection.");
-          }
-          if(!Number.isSafeInteger(reviews.required_approving_review_count)
-            ||reviews.required_approving_review_count<1
-            ||reviews.dismiss_stale_reviews!==true
-            ||reviews.require_last_push_approval!==true) {
-            throw new Error("main must require at least one approval, dismiss stale approvals, and require approval of the latest push.");
-          }
-          if(protection.enforce_admins?.enabled!==true) {
-            throw new Error("main branch protections must also be enforced for administrators.");
-          }
-          if(!settingDisabled(protection.allow_force_pushes)
-            ||!settingDisabled(protection.allow_deletions)) {
-            throw new Error("Force-pushes and branch deletion must be explicitly disabled on main.");
-          }
-          const reviewBypass=reviews.bypass_pull_request_allowances||{};
-          if(["users","teams","apps"].some(key=>Array.isArray(reviewBypass[key])&&reviewBypass[key].length>0)) {
-            throw new Error("Pull-request review bypass actors are not permitted for main.");
-          }
-          if(checks.strict!==true||required.some(name=>!configured.has(name))) {
-            throw new Error("main must require strict up-to-date checks for Ubuntu, macOS and Windows Foxy qualification.");
-          }
-          console.log("main protection verified: approvals, strict three-platform qualification, no force-push or deletion.");
-          '
           accuracy_json="$(gh api "repos/$GITHUB_REPOSITORY/issues/62")"
           FOXY_ACCURACY_ISSUE_JSON="$accuracy_json" node -e '
-          const issue=JSON.parse(process.env.FOXY_ACCURACY_ISSUE_JSON);
-          if(issue.number!==62||issue.state!=="closed") {
-            throw new Error("Scanner accuracy issue #62 must be closed after independent external TP/FP/FN adjudication.");
-          }
-          console.log("Scanner-accuracy gate #62 is closed; owner attestation for independently reviewed evidence is required.");
+            const issue=JSON.parse(process.env.FOXY_ACCURACY_ISSUE_JSON);
+            if(issue.number!==62||issue.state!=="closed") {
+              throw new Error("Scanner accuracy issue #62 must be closed after independent external TP/FP/FN adjudication.");
+            }
+            console.log("Scanner-accuracy gate #62 is closed; owner attestation for independently reviewed evidence is required.");
           '
 
-      - name: Verify protected release environment and tag policy
+      - name: Verify release environment and attested tag-only deployment policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FOXY_CONFIRM_ENVIRONMENT_TAG_ONLY: ${{ inputs.confirm_environment_foxy_v_is_tag_only && 'true' || 'false' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          environment_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/foxy-github-release")"
+          policies_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/foxy-github-release/deployment-branch-policies?per_page=100")"
+          FOXY_ENVIRONMENT_JSON="$environment_json" FOXY_POLICIES_JSON="$policies_json" node --input-type=module -e '
+            import { verifyReleaseEnvironment } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
+            const result = verifyReleaseEnvironment(
+              JSON.parse(process.env.FOXY_ENVIRONMENT_JSON),
+              JSON.parse(process.env.FOXY_POLICIES_JSON),
+              process.env.FOXY_CONFIRM_ENVIRONMENT_TAG_ONLY === "true"
+            );
+            process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+          '
+
+      - name: Verify immutable beta tag ruleset
         env:
           GH_TOKEN: ${{ github.token }}
           FOXY_CONFIRM_NO_BYPASS: ${{ inputs.confirm_tag_ruleset_no_bypass_actors && 'true' || 'false' }}
         shell: bash
         run: |
           set -euo pipefail
-          environment_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/foxy-github-release")"
-          policies_json="$(gh api "repos/$GITHUB_REPOSITORY/environments/foxy-github-release/deployment-branch-policies?per_page=100")"
-          FOXY_ENVIRONMENT_JSON="$environment_json" FOXY_POLICIES_JSON="$policies_json" node -e '
-          const environment=JSON.parse(process.env.FOXY_ENVIRONMENT_JSON);
-          const policies=JSON.parse(process.env.FOXY_POLICIES_JSON);
-          const rules=Array.isArray(environment.protection_rules)?environment.protection_rules:[];
-          const reviewers=rules.find(rule=>rule.type==="required_reviewers");
-          const hasIndependentReviewers=Array.isArray(reviewers?.reviewers)&&reviewers.reviewers.length>0;
-          if (!hasIndependentReviewers || reviewers.prevent_self_review!==true) {
-            throw new Error("foxy-github-release must require at least one reviewer and prevent self-review.");
-          }
-          const branchPolicy=environment.deployment_branch_policy;
-          if (branchPolicy?.custom_branch_policies!==true || branchPolicy?.protected_branches!==false) {
-            throw new Error("foxy-github-release must restrict deployments using custom tag policies.");
-          }
-          const tagPolicies=Array.isArray(policies.branch_policies)?policies.branch_policies:[];
-          if (tagPolicies.length!==1
-            ||tagPolicies[0].name!=="foxy-v*"
-            ||tagPolicies[0].type!=="tag") {
-            throw new Error("foxy-github-release must allow only the exact foxy-v* tag policy, not a branch pattern or additional deployment source.");
-          }
-          console.log("Protected release environment verified: required reviewers, no self-review, and foxy-v* deployment policy.");
-          '
           rulesets_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets?per_page=100&includes_parents=true&targets=tag")"
           ruleset_id="$(FOXY_RULESETS_JSON="$rulesets_json" node -e '
-          const rulesets=JSON.parse(process.env.FOXY_RULESETS_JSON);
-          const match=rulesets.find(item=>item.name==="Foxy immutable beta tags");
-          if(!match)throw new Error("A tag ruleset named Foxy immutable beta tags is required.");
-          process.stdout.write(String(match.id));
+            const rulesets=JSON.parse(process.env.FOXY_RULESETS_JSON);
+            const match=rulesets.find(item=>item.name==="Foxy immutable beta tags");
+            if(!match)throw new Error("A tag ruleset named Foxy immutable beta tags is required.");
+            process.stdout.write(String(match.id));
           ')"
           ruleset_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets/$ruleset_id?includes_parents=true")"
-          FOXY_RULESET_JSON="$ruleset_json" node -e '
-          const ruleset=JSON.parse(process.env.FOXY_RULESET_JSON);
-          const include=ruleset.conditions?.ref_name?.include;
-          const exclude=ruleset.conditions?.ref_name?.exclude||[];
-          const ruleTypes=(ruleset.rules||[]).map(rule=>rule.type);
-          const bypass=ruleset.bypass_actors;
-          const bypassFieldVisible=Array.isArray(bypass);
-          if(ruleset.name!=="Foxy immutable beta tags"
-            ||ruleset.target!=="tag"
-            ||!["active","enabled"].includes(ruleset.enforcement)
-            ||!Array.isArray(include)||include.length!==1||include[0]!=="refs/tags/foxy-v*"
-            ||exclude.length!==0
-            ||!ruleTypes.includes("deletion")
-            ||!ruleTypes.includes("non_fast_forward")
-            ||(bypassFieldVisible&&bypass.length!==0)
-            ||(bypass!==undefined&&!bypassFieldVisible)
-            ||process.env.FOXY_CONFIRM_NO_BYPASS!=="true") {
-            throw new Error("Foxy immutable beta tag ruleset is missing, too broad, bypassable, unreadable without owner attestation, or incomplete.");
-          }
-          console.log("Immutable tag ruleset verified: exact foxy-v* scope, deletion and force-update blocked, no bypass actors.");
+          FOXY_RULESET_JSON="$ruleset_json" node --input-type=module -e '
+            import { verifyImmutableBetaTagRuleset } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
+            const result = verifyImmutableBetaTagRuleset(
+              JSON.parse(process.env.FOXY_RULESET_JSON),
+              process.env.FOXY_CONFIRM_NO_BYPASS === "true"
+            );
+            process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
           '
+
       - name: Download verified archive
         uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6 verified commit
         with:
