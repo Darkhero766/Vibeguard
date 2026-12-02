@@ -296,3 +296,16 @@ acceptance and public installer delivery before any tag or publication.
 
 The npm registry channel is deferred. No npm publication workflow or Trusted
 Publisher is part of PR #72. Production has not been modified by this integration.
+
+
+## Exact-head qualification evidence binding
+
+A green check on an older commit is not evidence for the current candidate. For every release decision, record the immutable PR head SHA from the live PR metadata and bind all three platform jobs, their source-identity logs, package manifest digests and artifacts to that SHA.
+
+- For a `pull_request` run, treat the PR event's `pull_request.head.sha` and the workflow's `FOXY_EXPECTED_SHA` as the candidate source identity. GitHub's top-level run SHA may represent a synthetic merge ref; it is not a substitute for the candidate head.
+- For a `push` run, the event SHA identifies the pushed commit at trigger time. Compare it with the live branch ref before accepting it as the current candidate; a later branch update makes the earlier run historical evidence only.
+- Require every platform to emit the successful `verify-foxy-source.mjs` identity check for the same 40-character source SHA. Do not infer source identity from a run title, branch label, PR association, or artifact filename alone.
+- Require Linux, macOS and Windows to complete successfully, all release-qualification stages to pass, and the canonical package-content digest to match across all three platforms. Any missing, skipped, cancelled, stale or mismatched platform result is a release stop.
+- Keep the PR draft and unmerged while these checks, independent security review, scanner-accuracy adjudication, real-host acceptance and owner-level repository protections remain incomplete.
+
+The workflow must be re-run on every material candidate update. A successful result for a prior source SHA remains useful historical evidence, but it must never be described as qualification of a newer head.
