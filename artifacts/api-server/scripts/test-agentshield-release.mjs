@@ -167,6 +167,10 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('verifyMainBranchProtection'));
   assert.ok(workflow.includes('verifyReleaseEnvironment'));
   assert.ok(workflow.includes('verifyImmutableBetaTagRuleset'));
+  assert.ok(workflow.includes('verifyMergedPullRequestReview'));
+  assert.ok(workflow.includes('pull-requests: read'));
+  assert.ok(workflow.includes('pulls/72/reviews?per_page=100'));
+  assert.ok(workflow.includes('FOXY_RELEASE_SHA'));
   const governance = await read('artifacts/api-server/scripts/foxy-release-governance.mjs');
   assert.ok(governance.includes('reviews.required_approving_review_count'));
   assert.ok(governance.includes('reviews.dismiss_stale_reviews !== true'));
@@ -178,6 +182,9 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(governance.includes('checks.strict !== true'));
   assert.ok(governance.includes('ownerConfirmedTagOnly !== true'));
   assert.ok(governance.includes('ownerConfirmedNoBypass !== true'));
+  assert.ok(governance.includes('review.commit_id === pr.head.sha'));
+  assert.ok(governance.includes('review.user.login !== pr.user?.login'));
+  assert.ok(governance.includes('review.user?.type === "User"'));
   assert.ok(governance.includes('Foxy immutable beta tags'));
   assert.ok(workflow.includes('refs/tags/foxy-v*'));
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
