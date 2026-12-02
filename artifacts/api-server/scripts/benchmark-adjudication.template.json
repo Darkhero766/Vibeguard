@@ -6,7 +6,7 @@
   "scannerRevision": null,
   "scannerBinarySha256": null,
   "reportSha256": null,
-  "reviewerInstructions": "Change status to independently_reviewed only after independent source-based review of every emitted alert, independently verified positive cases and negative controls bound to exact scanned paths, third-party adjudication of disagreements, and two-person final signoff. Absence of an alert is not proof of safety.",
+  "reviewerInstructions": "Change status to independently_reviewed only after independent source-based review of every emitted alert, independently verified positive cases and negative controls bound to exact scanned paths, third-party adjudication of disagreements, and two-person final signoff. Absence of an alert is not proof of safety. Final signoff must include at least two Ed25519 signatures over the canonical adjudication payload; signatures are checked against benchmark-reviewer-trust.json. Maintainers must independently verify reviewer identity and public-key ownership out of band before adding active public keys.",
   "alerts": [],
   "knownVulnerabilities": [],
   "negativeControls": [],
@@ -16,6 +16,7 @@
     "reviewers": [],
     "signedAt": null,
     "noReproducibleFalsePositiveFloods": false,
-    "notes": null
+    "notes": null,
+    "reviewAttestations": []
   }
 }
