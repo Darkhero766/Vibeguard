@@ -70,3 +70,14 @@ The local CLI \`--max-files\` contract counts supported source paths after exten
 
 The external benchmark is a descriptive deterministic hash-priority discovery sample with hard file/byte limits and post-fetch exclusions. It is not a probability-weighted sample, and its per-language or aggregate coverage ratios cannot be used to infer population-level precision or recall. Candidate alerts remain unconfirmed until source-based human adjudication.
 
+## 2026-12-02 — evidence reproducibility and reviewer access
+
+The external benchmark workflow artifact is authenticated, not anonymously downloadable. Reviewers must use a GitHub-authenticated account and download the exact artifact:
+\`\`\`bash
+gh run download <RUN_ID> -n foxy-external-benchmark-<COMMIT_SHA> -D ./foxy-evidence
+node ./foxy-evidence/verify-foxy-external-benchmark.mjs ./foxy-evidence <COMMIT_SHA>
+\`\`\`
+The evidence bundle now carries the exact scanner binary, pinned dataset manifest, runner/scorer sources, empty reviewer trust template, report, adjudication template and a SHA-256 manifest. The verifier recomputes bundled file hashes, report sidecar, scanner-binary hash and dataset-manifest hash, and checks revision/report/adjudication bindings. Supply the expected scanner commit from the workflow run independently.
+
+Per-source-category file and byte coverage is descriptive telemetry only. The deterministic SHA-256 priority sample is capped, has post-fetch exclusions and is not probability weighted. It cannot produce whole-repository population precision/recall estimates. The output remains a candidate-alert discovery benchmark until source-level human adjudication is finished.
+
