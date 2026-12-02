@@ -379,6 +379,12 @@ test('scoring accepts complete path-bound evidence but rejects a false-negative 
   assert.equal(accepted.totals.fp, 0);
   assert.equal(accepted.precision, 1);
   assert.equal(accepted.recall, 1 / 30);
+  assert.equal(accepted.scannerBinarySha256, report.scannerBinarySha256);
+  assert.equal(accepted.datasetManifestSha256, report.datasetManifestSha256);
+  assert.equal(accepted.verifiedPositiveCases, 30);
+  assert.equal(accepted.sourceReportSha256, adjudication.reportSha256);
+  assert.equal(accepted.adjudicationPayloadSha256.length, 64);
+  assert.equal(accepted.reviewerIdentityVerification.verifiedReviewerIds.length, 2);
 
   const forged = structuredClone(adjudication);
   forged.reviewerSignoff.reviewAttestations[0].signatureBase64 = 'A'.repeat(88);
