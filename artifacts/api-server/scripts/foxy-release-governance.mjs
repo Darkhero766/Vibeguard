@@ -214,3 +214,74 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
     reviewerLogins: independentApprovals.map(({ review }) => review.user.login).sort(),
   };
 }
+
+
+/**
+ * Verifies the recomputed, independently adjudicated external accuracy score
+ * against the exact scanner executable and frozen dataset shipped with the
+ * release. The score itself is produced by score-agentshield-external.mjs,
+ * which re-verifies the Ed25519 reviewer attestations from the evidence files.
+ */
+export function verifyExternalAccuracyReleaseEvidence(score, expectedScannerBinarySha256, expectedDatasetManifestSha256) {
+  if (!score || score.schemaVersion !== 1
+    || score.benchmarkType !== "independently_adjudicated_external_project_accuracy"
+    || score.releaseEvidenceReadyForHumanDecision !== true
+    || !Array.isArray(score.blockers) || score.blockers.length !== 0) {
+    reject("External scanner accuracy evidence is incomplete or has unresolved adjudication blockers.");
+  }
+  if (!/^[a-f0-9]{40}$/.test(score.scannerRevision || "")
+    || !/^[a-f0-9]{64}$/.test(score.sourceReportSha256 || "")
+    || !/^[a-f0-9]{64}$/.test(score.adjudicationPayloadSha256 || "")) {
+    reject("External accuracy evidence is not bound to valid source, report and signed adjudication hashes.");
+  }
+  if (score.scannerBinarySha256 !== expectedScannerBinarySha256
+    || !/^[a-f0-9]{64}$/.test(expectedScannerBinarySha256 || "")) {
+    reject("The adjudicated benchmark scanner binary does not match the scanner shipped in the release archive.");
+  }
+  if (score.datasetManifestSha256 !== expectedDatasetManifestSha256
+    || !/^[a-f0-9]{64}$/.test(expectedDatasetManifestSha256 || "")) {
+    reject("The adjudicated benchmark dataset does not match the frozen release dataset manifest.");
+  }
+  const reviewerIds = score.reviewerIdentityVerification?.verifiedReviewerIds;
+  if (!Array.isArray(reviewerIds) || reviewerIds.length < 2
+    || reviewerIds.some(id => typeof id !== "string" || !id.trim())
+    || new Set(reviewerIds.map(id => id.normalize("NFKC").trim().toLowerCase())).size < 2) {
+    reject("At least two independently trusted Ed25519 reviewer identities must be verified.");
+  }
+  if (!Number.isSafeInteger(score.verifiedPositiveCases) || score.verifiedPositiveCases < 30
+    || !Number.isSafeInteger(score.negativeControls?.reviewed) || score.negativeControls.reviewed < 30) {
+    reject("External accuracy evidence requires at least 30 independently verified positive cases and 30 negative controls.");
+  }
+  if (!score.totals || !Number.isSafeInteger(score.totals.tp) || !Number.isSafeInteger(score.totals.fp)
+    || !Number.isSafeInteger(score.totals.fn) || !Number.isSafeInteger(score.totals.uncertain)
+    || score.totals.uncertain !== 0 || score.totals.tp + score.totals.fn < score.verifiedPositiveCases) {
+    reject("External accuracy TP/FP/FN totals are incomplete or contain unresolved uncertain alerts.");
+  }
+  if (!Number.isFinite(score.criticalHighPrecision) || score.criticalHighPrecision < 0.9
+    || !Number.isFinite(score.precision) || !Number.isFinite(score.recall)
+    || !Number.isFinite(score.negativeControls.specificity)) {
+    reject("Critical/High precision must meet 90%, and precision, recall and negative-control specificity must be measurable.");
+  }
+  if (!score.metrics || score.metrics.scanFailureRate !== 0
+    || score.metrics.coverage?.projectStatuses?.failed !== 0
+    || !Object.keys(score.perRule || {}).length
+    || !Object.keys(score.perSeverity || {}).length
+    || !Object.keys(score.perRuleSeverity || {}).length) {
+    reject("External accuracy evidence has scan failures or incomplete per-rule/per-severity metrics.");
+  }
+  return {
+    verified: true,
+    scannerRevision: score.scannerRevision,
+    scannerBinarySha256: score.scannerBinarySha256,
+    datasetManifestSha256: score.datasetManifestSha256,
+    sourceReportSha256: score.sourceReportSha256,
+    adjudicationPayloadSha256: score.adjudicationPayloadSha256,
+    verifiedReviewers: reviewerIds.length,
+    verifiedPositiveCases: score.verifiedPositiveCases,
+    negativeControls: score.negativeControls.reviewed,
+    criticalHighPrecision: score.criticalHighPrecision,
+    precision: score.precision,
+    recall: score.recall,
+    scanFailureRate: score.metrics.scanFailureRate,
+  };
+}
