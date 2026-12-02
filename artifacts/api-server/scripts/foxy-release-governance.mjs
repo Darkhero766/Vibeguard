@@ -132,9 +132,12 @@ export function verifyImmutableBetaTagRuleset(ruleset, ownerConfirmedNoBypass) {
   if (!types.includes("deletion") || !types.includes("non_fast_forward")) {
     reject("The tag ruleset must block deletion and non-fast-forward updates.");
   }
-  if (!Array.isArray(ruleset.bypass_actors) || ruleset.bypass_actors.length !== 0
-    || ownerConfirmedNoBypass !== true) {
-    reject("The tag ruleset must expose an empty bypass list and receive explicit owner confirmation.");
+  if (ruleset.bypass_actors !== undefined
+    && (!Array.isArray(ruleset.bypass_actors) || ruleset.bypass_actors.length !== 0)) {
+    reject("The tag ruleset exposes one or more bypass actors.");
+  }
+  if (ownerConfirmedNoBypass !== true) {
+    reject("The owner must attest that the ruleset has no bypass actors; GitHub omits this field from read-only responses.");
   }
   return {
     verified: true,
