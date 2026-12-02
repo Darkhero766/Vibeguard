@@ -52,6 +52,7 @@
     "test:agentshield:installer": "node --test ./scripts/test-agentshield-installer.mjs",
     "benchmark:agentshield:external": "node ./scripts/benchmark-agentshield-external.mjs",
     "benchmark:agentshield:external:score": "node ./scripts/score-agentshield-external.mjs",
+    "verify:agentshield:external": "node ./scripts/verify-foxy-external-benchmark.mjs",
     "test:agentshield:external-benchmark": "node --test ./scripts/test-agentshield-external-benchmark.mjs"
   },
   "dependencies": {
