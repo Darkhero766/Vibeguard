@@ -177,7 +177,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(governance.includes('checks.strict !== true'));
   assert.ok(governance.includes('ownerConfirmedTagOnly !== true'));
   assert.ok(governance.includes('ownerConfirmedNoBypass !== true'));
-  assert.ok(workflow.includes('Foxy immutable beta tags'));
+  assert.ok(governance.includes('Foxy immutable beta tags'));
   assert.ok(workflow.includes('refs/tags/foxy-v*'));
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
   assert.ok(workflow.includes('inputs.confirm_tag_ruleset_no_bypass_actors == true'));
@@ -193,8 +193,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('report.packageFileDigests.length !== 33'));
   assert.ok(workflow.includes('verifyPackageFileManifest'));
   assert.ok(workflow.includes('result.published !== false'));
-  assert.ok(workflow.includes('owner-attested'));
-  assert.equal(workflow.split('ref: ${{ github.sha }}').length - 1, 3);
+  assert.ok(governance.includes('typeVerification: "owner-attested"'));
+  assert.equal(workflow.split('ref: ${{ github.sha }}').length - 1, 4);
   assert.ok(!workflow.includes('npm publish'));
   assert.ok(!workflow.split(String.fromCharCode(10)).some(line => /^  (?:push|release):$/.test(line)));
 });
