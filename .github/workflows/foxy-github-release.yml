@@ -378,6 +378,8 @@ jobs:
           const protection=branch.protection||{};
           const reviews=protection.required_pull_request_reviews||{};
           const checks=protection.required_status_checks||{};
+          const settingDisabled=(value)=>value===false
+            ||Boolean(value&&typeof value==="object"&&value.enabled===false);
           const configured=new Set([
             ...(Array.isArray(checks.contexts)?checks.contexts:[]),
             ...(Array.isArray(checks.checks)?checks.checks.map(item=>item.context).filter(Boolean):[]),
@@ -389,6 +391,23 @@ jobs:
           ];
           if(branch.name!=="main"||branch.protected!==true||protection.enabled!==true) {
             throw new Error("The main branch must have active branch protection.");
+          }
+          if(!Number.isSafeInteger(reviews.required_approving_review_count)
+            ||reviews.required_approving_review_count<1
+            ||reviews.dismiss_stale_reviews!==true
+            ||reviews.require_last_push_approval!==true) {
+            throw new Error("main must require at least one approval, dismiss stale approvals, and require approval of the latest push.");
+          }
+          if(protection.enforce_admins?.enabled!==true) {
+            throw new Error("main branch protections must also be enforced for administrators.");
+          }
+          if(!settingDisabled(protection.allow_force_pushes)
+            ||!settingDisabled(protection.allow_deletions)) {
+            throw new Error("Force-pushes and branch deletion must be explicitly disabled on main.");
+          }
+          const reviewBypass=reviews.bypass_pull_request_allowances||{};
+          if(["users","teams","apps"].some(key=>Array.isArray(reviewBypass[key])&&reviewBypass[key].length>0)) {
+            throw new Error("Pull-request review bypass actors are not permitted for main.");
           }
           if(checks.strict!==true||required.some(name=>!configured.has(name))) {
             throw new Error("main must require strict up-to-date checks for Ubuntu, macOS and Windows Foxy qualification.");
@@ -427,8 +446,10 @@ jobs:
             throw new Error("foxy-github-release must restrict deployments using custom tag policies.");
           }
           const tagPolicies=Array.isArray(policies.branch_policies)?policies.branch_policies:[];
-          if (!tagPolicies.some(policy=>policy.name==="foxy-v*")) {
-            throw new Error("foxy-github-release must include an exact foxy-v* deployment tag policy.");
+          if (tagPolicies.length!==1
+            ||tagPolicies[0].name!=="foxy-v*"
+            ||tagPolicies[0].type!=="tag") {
+            throw new Error("foxy-github-release must allow only the exact foxy-v* tag policy, not a branch pattern or additional deployment source.");
           }
           console.log("Protected release environment verified: required reviewers, no self-review, and foxy-v* deployment policy.");
           '
