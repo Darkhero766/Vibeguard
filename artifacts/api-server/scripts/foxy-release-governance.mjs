@@ -222,7 +222,7 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
  * release. The score itself is produced by score-agentshield-external.mjs,
  * which re-verifies the Ed25519 reviewer attestations from the evidence files.
  */
-export function verifyExternalAccuracyReleaseEvidence(score, expectedScannerBinarySha256, expectedDatasetManifestSha256) {
+export function verifyExternalAccuracyReleaseEvidence(score, expectedScannerBinarySha256, expectedDatasetManifestSha256, expectedScannerRevision) {
   if (!score || score.schemaVersion !== 1
     || score.benchmarkType !== "independently_adjudicated_external_project_accuracy"
     || score.releaseEvidenceReadyForHumanDecision !== true
@@ -237,6 +237,10 @@ export function verifyExternalAccuracyReleaseEvidence(score, expectedScannerBina
   if (score.scannerBinarySha256 !== expectedScannerBinarySha256
     || !/^[a-f0-9]{64}$/.test(expectedScannerBinarySha256 || "")) {
     reject("The adjudicated benchmark scanner binary does not match the scanner shipped in the release archive.");
+  }
+  if (!/^[a-f0-9]{40}$/.test(expectedScannerRevision || "")
+    || score.scannerRevision !== expectedScannerRevision) {
+    reject("The signed external benchmark must have scanned the exact PR head approved by the independent reviewer.");
   }
   if (score.datasetManifestSha256 !== expectedDatasetManifestSha256
     || !/^[a-f0-9]{64}$/.test(expectedDatasetManifestSha256 || "")) {
