@@ -60,6 +60,21 @@ Issue #62 remains open until all of the following are supported by actual artifa
 
 The score gate cannot close Issue #62 by itself. A human must assess the benchmark report, limitations and reviewer evidence. Synthetic challenge-corpus results remain separate regression metrics and must not be represented as this external benchmark.
 
+## Durable release evidence and binary binding
+
+After the current candidate's external scan and independent adjudication are complete, commit the following files under `artifacts/api-server/release-evidence/foxy-beta6/`:
+
+- `external-benchmark-report.json` — the exact report bytes from the verified workflow artifact.
+- `external-benchmark-adjudication.json` — fully completed, source-grounded alert labels, positive vulnerability cases, negative controls and two-person final signoff, with the required Ed25519 reviewer attestations.
+- `benchmark-reviewer-trust.json` — maintainer-controlled public keys for the identities verified out of band. Never commit reviewer private keys.
+- `README.md` — the repository's evidence-retention and verification instructions.
+
+Do not replace or edit the original report JSON. The adjudication must carry the exact SHA-256 of those report bytes. The scorer recomputes the report hash, canonical adjudication payload hash, Ed25519 signatures, verified reviewer identities, positive and negative case counts, per-rule/per-severity metrics and blockers.
+
+The protected GitHub prerelease workflow re-runs the scorer from these committed files. It requires at least two verified reviewer identities, at least 30 verified positive cases and 30 negative controls, no unresolved uncertain alerts, no failed project scans, measured precision/recall and negative-control specificity, and Critical/High precision of at least 90%. The workflow then extracts `package/dist/agentshield.mjs` from the exact archive being released and compares its SHA-256 with the signed benchmark report's scanner-binary SHA-256. It also compares the score's dataset-manifest SHA-256 with the frozen manifest in the release source. A stale score or a report from a different scanner binary or dataset fails the release even when Issue #62 is closed.
+
+The resulting score JSON is generated beside the committed evidence during protected release validation. The release gate is not satisfied by a manually edited score file or a closed issue alone; the underlying report, signed adjudication and trusted public-key set must verify successfully.
+
 ## Safety and release boundaries
 
 No production database/Auth/billing/configuration/secret changes, deployment, migration, automatic remediation, PR merge, tag or release are authorized by this benchmark workflow. Keep PR #72 draft and unmerged until its independent security, host-acceptance, ownership and repository-governance gates are separately satisfied.
