@@ -363,7 +363,9 @@ test('immutable beta tag verifier rejects missing protections, exclusions and by
 
   const missingBypassField = validBetaTagRuleset();
   delete missingBypassField.bypass_actors;
-  assert.throws(() => verifyImmutableBetaTagRuleset(missingBypassField, true), /empty bypass list/);
+  assert.equal(verifyImmutableBetaTagRuleset(missingBypassField, true).verified, true,
+    'Read-only GitHub ruleset responses omit bypass_actors; the owner must attest that the UI list is empty.');
+  assert.throws(() => verifyImmutableBetaTagRuleset(missingBypassField, false), /owner must attest/);
 
   const wrongScope = validBetaTagRuleset();
   wrongScope.conditions.ref_name.include = ['refs/tags/*'];
