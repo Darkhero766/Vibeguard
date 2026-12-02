@@ -8,6 +8,8 @@ on:
       - "artifacts/api-server/scripts/benchmark-agentshield-external.mjs"
       - "artifacts/api-server/scripts/score-agentshield-external.mjs"
       - "artifacts/api-server/scripts/test-agentshield-external-benchmark.mjs"
+      - "artifacts/api-server/scripts/verify-foxy-external-benchmark.mjs"
+      - "artifacts/api-server/scripts/benchmark-reviewer-trust.template.json"
       - "artifacts/vibeguard/public/install.sh"
       - "artifacts/api-server/scripts/benchmark-external-projects.v1.json"
       - "artifacts/api-server/package.json"
@@ -67,6 +69,9 @@ jobs:
         env:
           FOXY_BENCHMARK_GITHUB_TOKEN: ${{ github.token }}
         run: pnpm --filter @workspace/api-server run benchmark:agentshield:external
+
+      - name: Verify the self-contained benchmark evidence bundle
+        run: node artifacts/api-server/scripts/verify-foxy-external-benchmark.mjs "$FOXY_EXTERNAL_BENCHMARK_OUTPUT"
 
       - name: Upload scan and blank adjudication evidence
         if: always()
