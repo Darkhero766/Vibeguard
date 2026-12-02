@@ -66,6 +66,33 @@ test('CLI bundle keeps the normal 100-file default and enables only explicit bou
   }
 });
 
+test('full-scan file cap counts supported source files after filtering arbitrary Git entries', async () => {
+  const bundleDir = await mkdtemp(path.join(here, '.foxy-cli-mixed-test-'));
+  const root = await mkdtemp(path.join(os.tmpdir(), 'foxy-cli-mixed-cap-'));
+  try {
+    const bundlePath = path.join(bundleDir, 'cli-test-bundle.mjs');
+    await build({ entryPoints: [path.join(here, 'agentshield-cli.mjs')], outfile: bundlePath,
+      bundle: true, platform: 'node', format: 'esm', target: 'node24', sourcemap: false, minify: false });
+    const cli = await import(pathToFileURL(bundlePath).href);
+    await import('node:child_process').then(({ execFileSync }) => execFileSync('git', ['init', '--quiet'], { cwd: root }));
+    await mkdir(path.join(root, 'docs'), { recursive: true });
+    await mkdir(path.join(root, 'src'), { recursive: true });
+    await Promise.all([
+      ...Array.from({ length: 240 }, (_, i) => writeFile(path.join(root, 'docs', 'legacy-' + String(i + 1).padStart(3, '0') + '.go'), 'package docs\n')),
+      ...Array.from({ length: 150 }, (_, i) => writeFile(path.join(root, 'src', 'file-' + String(i + 1).padStart(3, '0') + '.ts'), 'export const n' + i + ' = ' + i + ';\n')),
+    ]);
+    const result = await cli.loadFiles(cli.options(['scan', '--all', '--max-files', '200', '--cwd', root]));
+    assert.equal(result.files.length, 150);
+    assert.equal(result.selected, 150);
+    assert.equal(result.unsupportedChangedPaths.length, 240);
+    assert.equal(result.ignoredChangedPaths.length, 0);
+    assert.equal(result.files.some(file => file.path.endsWith('.go')), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+    await rm(bundleDir, { recursive: true, force: true });
+  }
+});
+
 test('scanner-reported coverage is reconciled rather than inferred from staged files', () => {
   const provided = [
     { path: 'src/a.ts', bytes: 10, lines: 2 },
