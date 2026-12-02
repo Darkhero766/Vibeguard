@@ -189,6 +189,9 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(governance.includes('Foxy immutable beta tags'));
   assert.ok(governance.includes('verifyExternalAccuracyReleaseEvidence'));
   assert.ok(workflow.includes('Recompute signed external scanner accuracy evidence against the release binary'));
+  assert.ok(workflow.includes('FOXY_REVIEWER_TRUST_STORE_SHA256'));
+  assert.ok(workflow.includes('FOXY_EXPECTED_REVIEWER_TRUST_SHA256'));
+  assert.ok(workflow.includes('exact PR head'));
   assert.ok(workflow.includes('score-agentshield-external.mjs "$report" "$adjudication" "$reviewer_trust"'));
   assert.ok(workflow.includes('package/dist/agentshield.mjs'));
   assert.ok(workflow.includes('external-benchmark-score-report.json'));
