@@ -172,9 +172,12 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
   for (const review of reviews) {
     const login = review?.user?.login;
     const submittedAt = Date.parse(review?.submitted_at || "");
-    if (typeof login !== "string" || !login || !Number.isFinite(submittedAt)) continue;
+    if (typeof login !== "string" || !login || !Number.isFinite(submittedAt)
+      || !["APPROVED", "CHANGES_REQUESTED", "COMMENTED", "DISMISSED"].includes(review?.state)) {
+      reject("The paginated PR review response contains an incomplete review record.");
+    }
     const previous = latestByReviewer.get(login);
-    if (!previous || submittedAt > previous.submittedAt) {
+    if (!previous || submittedAt >= previous.submittedAt) {
       latestByReviewer.set(login, { review, submittedAt });
     }
   }
