@@ -137,6 +137,15 @@ Create foxy-github-release:
 - Use custom deployment policies and allow exactly one policy: name foxy-v*, type tag.
 - Do not add a broad branch policy or extra deployment source.
 
+### Read-only governance verification credential
+The publisher fetches detailed branch protection from `GET /repos/{owner}/{repo}/branches/main/protection`. GitHub requires a fine-grained token with repository **Administration: read** for this endpoint. The ordinary Actions `GITHUB_TOKEN` used for release publication does not grant this permission.
+
+Create a fine-grained personal access token scoped to this repository only, grant **Administration: read** (no write permissions), set an expiry and rotation owner, then save it as the protected environment secret `FOXY_GOVERNANCE_READ_TOKEN` in `foxy-github-release`. Never paste the token into chat, issue comments, workflow files, or logs. The workflow fails closed when the secret is absent. The protected environment approval must occur before the release job can access it.
+
+The release environment and deployment-branch-policy read calls use the normal `GITHUB_TOKEN` with Actions read access. GitHub's list deployment branch policies response exposes pattern names but not the branch-versus-tag type. The workflow therefore requires a separate default-false owner attestation `confirm_environment_foxy_v_is_tag_only`; the owner must inspect Settings and confirm the sole `foxy-v*` policy was created with `type=tag`.
+
+GitHub also omits the `bypass_actors` field in ruleset GET responses unless the caller has write access to the ruleset. Do not grant write merely to make the workflow display this field. The workflow checks the returned field when available and otherwise requires the separate owner attestation `confirm_tag_ruleset_no_bypass_actors` after the owner inspects the persisted ruleset UI. The attestation is not a substitute for the owner actually checking the UI.
+
 ### Immutable tag ruleset
 Create an active tag ruleset named Foxy immutable beta tags:
 - Include exactly refs/tags/foxy-v*; no exclusions.
