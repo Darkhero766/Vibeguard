@@ -303,8 +303,13 @@ async function main() {
   // This makes the unpublished package reproducible across Windows and macOS.
   await normalizePackageTree(stage);
 
-  const packArgs = ['pack', '--ignore-scripts', '--json', '--pack-destination', out, stage];
+  // Run npm pack from the staged package directory and use a relative output
+  // directory. This avoids passing absolute Windows drive paths through cmd.exe,
+  // where shell argument rewriting can make npm misinterpret the package target
+  // or destination. Package contents and manifest inputs remain unchanged.
+  const packArgs = ['pack', '--ignore-scripts', '--json', '--pack-destination', '..', '.'];
   const { stdout } = await exec('npm', packArgs, {
+    cwd: stage,
     timeout: 30000,
     maxBuffer: 250000,
     windowsHide: true,
