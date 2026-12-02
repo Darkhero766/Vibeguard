@@ -13,6 +13,7 @@ import {
   verifyReleaseEnvironment,
   verifyImmutableBetaTagRuleset,
   verifyMergedPullRequestReview,
+  verifyExternalAccuracyReleaseEvidence,
 } from './foxy-release-governance.mjs';
 const exec=promisify(execFile);
 const scripts=path.dirname(fileURLToPath(import.meta.url));
@@ -458,4 +459,72 @@ test('release requires an independent human approval on the exact merged PR head
     ...validHumanApproval(), body: validHumanApproval().body.replace('none-open', 'one open critical'),
   }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   assert.throws(() => verifyMergedPullRequestReview(pr, pages, 'a'.repeat(40), 'bad-digest'), /package-content SHA-256/);
+});
+
+
+function validExternalAccuracyReleaseScore() {
+  return {
+    schemaVersion: 1,
+    benchmarkType: 'independently_adjudicated_external_project_accuracy',
+    releaseEvidenceReadyForHumanDecision: true,
+    blockers: [],
+    scannerRevision: 'a'.repeat(40),
+    scannerBinarySha256: 'b'.repeat(64),
+    datasetManifestSha256: 'c'.repeat(64),
+    sourceReportSha256: 'd'.repeat(64),
+    adjudicationPayloadSha256: 'e'.repeat(64),
+    reviewerIdentityVerification: { verifiedReviewerIds: ['reviewer-a', 'reviewer-b'] },
+    verifiedPositiveCases: 30,
+    negativeControls: { reviewed: 30, specificity: 0.99 },
+    totals: { tp: 27, fp: 1, fn: 3, uncertain: 0, duplicates: 2 },
+    criticalHighPrecision: 0.96,
+    precision: 0.96,
+    recall: 0.9,
+    perRule: { rule_a: {} },
+    perSeverity: { High: {} },
+    perRuleSeverity: { 'rule_a|High': {} },
+    metrics: {
+      scanFailureRate: 0,
+      coverage: { projectStatuses: { failed: 0 } },
+    },
+  };
+}
+
+test('external accuracy release gate binds signed adjudication to exact scanner and dataset', () => {
+  const score = validExternalAccuracyReleaseScore();
+  const result = verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'c'.repeat(64));
+  assert.equal(result.verified, true);
+  assert.equal(result.verifiedPositiveCases, 30);
+  assert.equal(result.negativeControls, 30);
+
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'f'.repeat(64), 'c'.repeat(64)), /scanner shipped/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'f'.repeat(64)), /dataset/);
+
+  const noSecondReviewer = validExternalAccuracyReleaseScore();
+  noSecondReviewer.reviewerIdentityVerification.verifiedReviewerIds = ['reviewer-a', 'reviewer-a'];
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(noSecondReviewer, 'b'.repeat(64), 'c'.repeat(64)), /two independently trusted/);
+
+  const tooFewPositives = validExternalAccuracyReleaseScore();
+  tooFewPositives.verifiedPositiveCases = 29;
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(tooFewPositives, 'b'.repeat(64), 'c'.repeat(64)), /30 independently verified positive/);
+
+  const tooFewNegatives = validExternalAccuracyReleaseScore();
+  tooFewNegatives.negativeControls.reviewed = 29;
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(tooFewNegatives, 'b'.repeat(64), 'c'.repeat(64)), /30 independently verified positive/);
+
+  const poorCriticalHigh = validExternalAccuracyReleaseScore();
+  poorCriticalHigh.criticalHighPrecision = 0.89;
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(poorCriticalHigh, 'b'.repeat(64), 'c'.repeat(64)), /90%/);
+
+  const uncertain = validExternalAccuracyReleaseScore();
+  uncertain.totals.uncertain = 1;
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(uncertain, 'b'.repeat(64), 'c'.repeat(64)), /uncertain alerts/);
+
+  const scanFailure = validExternalAccuracyReleaseScore();
+  scanFailure.metrics.scanFailureRate = 0.1;
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(scanFailure, 'b'.repeat(64), 'c'.repeat(64)), /scan failures/);
+
+  const blockers = validExternalAccuracyReleaseScore();
+  blockers.blockers = ['Missing signoff'];
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(blockers, 'b'.repeat(64), 'c'.repeat(64)), /unresolved adjudication blockers/);
 });
