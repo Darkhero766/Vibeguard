@@ -8,6 +8,15 @@ Before considering the Beta.6 release, add the following files from the current-
 - `external-benchmark-adjudication.json` — completed source-grounded labels, verified positive vulnerability cases, negative controls, reviewer signoff and Ed25519 attestations.
 - `benchmark-reviewer-trust.json` — maintainer-controlled public-key trust store containing only reviewer identities/keys that were independently verified out of band. Never commit private keys.
 
+The reviewer public-key trust store is **not trusted merely because it is committed here**. Obtain the two reviewers' public keys and identity details out of band, verify both identities independently, create the trust-store JSON, and compute its SHA-256:
+
+```bash
+sha256sum artifacts/api-server/release-evidence/foxy-beta6/benchmark-reviewer-trust.json
+```
+
+A repository owner must independently verify that file and set the resulting 64-character lowercase digest as the protected environment secret `FOXY_REVIEWER_TRUST_STORE_SHA256` in `foxy-github-release`. Do not derive or change this secret from the candidate branch. The publisher compares the committed keyring bytes to this protected environment anchor before running the scorer. Any later keyring change requires a separately reviewed trust decision and an explicit secret rotation by an owner/admin. The release workflow also requires the signed benchmark's scanner revision to equal the exact final PR head that received the human approval.
+
+
 The report and adjudication must bind the exact report SHA-256, dataset manifest SHA-256, scanner revision and scanner-binary SHA-256. The reviewer keyring must be the one used when the two independent reviewers signed the canonical adjudication payload.
 
 ## Recompute locally
