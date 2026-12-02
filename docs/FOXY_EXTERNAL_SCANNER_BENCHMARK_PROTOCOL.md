@@ -63,3 +63,10 @@ The score gate cannot close Issue #62 by itself. A human must assess the benchma
 ## Safety and release boundaries
 
 No production database/Auth/billing/configuration/secret changes, deployment, migration, automatic remediation, PR merge, tag or release are authorized by this benchmark workflow. Keep PR #72 draft and unmerged until its independent security, host-acceptance, ownership and repository-governance gates are separately satisfied.
+
+## 2026-12-02 review clarification
+
+The local CLI \`--max-files\` contract counts supported source paths after extension and ignore filtering. Documentation, README files and other non-source Git entries do not consume the source-analysis budget. The ordinary \`scan --all\` default remains 100 supported source paths; an explicit bounded override may raise this to 200. Unsupported source languages and supported files beyond the cap remain visible as partial coverage and must not be described as scanned.
+
+The external benchmark is a descriptive deterministic hash-priority discovery sample with hard file/byte limits and post-fetch exclusions. It is not a probability-weighted sample, and its per-language or aggregate coverage ratios cannot be used to infer population-level precision or recall. Candidate alerts remain unconfirmed until source-based human adjudication.
+
