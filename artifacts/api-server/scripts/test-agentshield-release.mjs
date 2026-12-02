@@ -507,39 +507,40 @@ function validExternalAccuracyReleaseScore() {
 
 test('external accuracy release gate binds signed adjudication to exact scanner and dataset', () => {
   const score = validExternalAccuracyReleaseScore();
-  const result = verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'c'.repeat(64));
+  const result = verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40));
   assert.equal(result.verified, true);
   assert.equal(result.verifiedPositiveCases, 30);
   assert.equal(result.negativeControls, 30);
 
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'f'.repeat(64), 'c'.repeat(64)), /scanner shipped/);
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'f'.repeat(64)), /dataset/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'f'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /scanner shipped/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'f'.repeat(64), 'a'.repeat(40)), /dataset/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(score, 'b'.repeat(64), 'c'.repeat(64), 'f'.repeat(40)), /exact PR head/);
 
   const noSecondReviewer = validExternalAccuracyReleaseScore();
   noSecondReviewer.reviewerIdentityVerification.verifiedReviewerIds = ['reviewer-a', 'reviewer-a'];
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(noSecondReviewer, 'b'.repeat(64), 'c'.repeat(64)), /two independently trusted/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(noSecondReviewer, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /two independently trusted/);
 
   const tooFewPositives = validExternalAccuracyReleaseScore();
   tooFewPositives.verifiedPositiveCases = 29;
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(tooFewPositives, 'b'.repeat(64), 'c'.repeat(64)), /30 independently verified positive/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(tooFewPositives, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /30 independently verified positive/);
 
   const tooFewNegatives = validExternalAccuracyReleaseScore();
   tooFewNegatives.negativeControls.reviewed = 29;
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(tooFewNegatives, 'b'.repeat(64), 'c'.repeat(64)), /30 independently verified positive/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(tooFewNegatives, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /30 independently verified positive/);
 
   const poorCriticalHigh = validExternalAccuracyReleaseScore();
   poorCriticalHigh.criticalHighPrecision = 0.89;
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(poorCriticalHigh, 'b'.repeat(64), 'c'.repeat(64)), /90%/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(poorCriticalHigh, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /90%/);
 
   const uncertain = validExternalAccuracyReleaseScore();
   uncertain.totals.uncertain = 1;
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(uncertain, 'b'.repeat(64), 'c'.repeat(64)), /uncertain alerts/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(uncertain, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /uncertain alerts/);
 
   const scanFailure = validExternalAccuracyReleaseScore();
   scanFailure.metrics.scanFailureRate = 0.1;
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(scanFailure, 'b'.repeat(64), 'c'.repeat(64)), /scan failures/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(scanFailure, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /scan failures/);
 
   const blockers = validExternalAccuracyReleaseScore();
   blockers.blockers = ['Missing signoff'];
-  assert.throws(() => verifyExternalAccuracyReleaseEvidence(blockers, 'b'.repeat(64), 'c'.repeat(64)), /unresolved adjudication blockers/);
+  assert.throws(() => verifyExternalAccuracyReleaseEvidence(blockers, 'b'.repeat(64), 'c'.repeat(64), 'a'.repeat(40)), /unresolved adjudication blockers/);
 });
