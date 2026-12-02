@@ -18,6 +18,7 @@ const MAX_FILE_BYTES = 1_000_000;
 const MAX_TOTAL_BYTES = 8_000_000;
 const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml)$/i;
 const ENV_FILE = /(^|\/)\.env(?:\.[\w-]+)?$/i;
+const SOURCE_LIKE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml|go|rs|php|java|rb|cs|c|cc|cpp|h|hpp|kt|kts|swift|sh)$/i;
 const IGNORE_PARTS = new Set(['.git', 'node_modules', '.next', 'dist', 'build', 'coverage', 'vendor']);
 const severities = { Critical: 4, High: 3, Medium: 2, Low: 1 };
 
@@ -175,15 +176,22 @@ export async function loadFiles(opts) {
     : opts.all
       ? (await git(cwd, ['ls-files', '--cached', '--others', '--exclude-standard', '-z'])).split('\0').filter(Boolean).sort()
       : [...new Set([...worktreePaths, ...committedPaths])].sort();
-  const boundedTargets = opts.all ? targets.slice(0, maxFiles) : targets;
-  const overLimitPaths = opts.all ? targets.slice(maxFiles) : [];
-  const selected = boundedTargets.filter(validFile);
-  const ignoredChangedPaths = opts.file ? [] : boundedTargets.filter((file) => {
+  // --max-files counts supported source paths, not arbitrary Git entries.
+  // Filter first so README/docs/assets cannot consume the source-analysis budget.
+  const sourceTargets = opts.all ? targets.filter(validFile) : targets;
+  const boundedTargets = opts.all ? sourceTargets.slice(0, maxFiles) : targets;
+  const overLimitPaths = opts.all ? sourceTargets.slice(maxFiles) : [];
+  const selected = opts.all ? boundedTargets : boundedTargets.filter(validFile);
+  const ignoredChangedPaths = opts.file ? [] : targets.filter((file) => {
     const normalized = file.replaceAll('\\', '/');
     return !normalized.startsWith('/') && !normalized.split('/').includes('..')
       && normalized.split('/').some((part) => IGNORE_PARTS.has(part));
   });
-  const unsupportedChangedPaths = opts.file ? [] : [...boundedTargets.filter((file) => !ignoredPath(file) && !validFile(file)), ...overLimitPaths];
+  const unsupportedTargetPaths = opts.file ? [] : targets.filter((file) => {
+    const normalized = file.replaceAll('\\', '/');
+    return !ignoredPath(file) && !validFile(file) && SOURCE_LIKE.test(normalized);
+  });
+  const unsupportedChangedPaths = [...unsupportedTargetPaths, ...overLimitPaths];
   if (opts.file && selected.length === 0) throw new Error('The specified file is outside the repository or has an unsupported extension.');
   if (!opts.all && targets.length > DEFAULT_MAX_FILES) throw new Error('Changed-file limit exceeded (' + DEFAULT_MAX_FILES + '); narrow the scan.');
   const files = [];
