@@ -17,6 +17,7 @@ import { Footer } from '@/components/Footer';
 
 const INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';
 const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
+// No precision, recall, or vulnerability-free claim is published before independent review is complete.
 
 const principles = [
   {
@@ -320,8 +321,8 @@ export default function FoxyPage() {
               <div className="bg-[#102017] p-7 text-[#f1f4ed] sm:p-9">
                 <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#c4dda9]">Foxy release channel</p>
                 <div className="mt-5 flex items-center gap-3">
-                  <h2 className="text-[34px] font-semibold tracking-[-0.05em]">Beta</h2>
-                  <span className="rounded-full border border-white/20 px-3 py-1 font-mono text-[10px] text-[#cbd8ce]">0.7.0-beta.6</span>
+                  <h2 className="text-[34px] font-semibold tracking-[-0.05em]">Foxy</h2>
+                  <span className="rounded-full border border-white/20 px-3 py-1 font-mono text-[10px] text-[#cbd8ce]">Beta 0.7.0-beta.6</span>
                 </div>
                 <p className="mt-4 max-w-[440px] text-[13px] leading-6 text-[#b9c7bc]">
                   The candidate is still subject to independent security review,
