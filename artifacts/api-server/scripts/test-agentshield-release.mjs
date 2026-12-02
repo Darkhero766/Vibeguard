@@ -230,13 +230,12 @@ test('Foxy-owned workflow actions are pinned to immutable 40-character commits',
 
 function validMainProtection() {
   return {
-    name: 'main',
-    protected: true,
+    summary: { name: 'main', protected: true },
     protection: {
-      enabled: true,
       enforce_admins: { enabled: true },
       allow_force_pushes: { enabled: false },
       allow_deletions: { enabled: false },
+      required_conversation_resolution: { enabled: true },
       required_pull_request_reviews: {
         required_approving_review_count: 1,
         dismiss_stale_reviews: true,
@@ -286,7 +285,7 @@ function validBetaTagRuleset() {
 }
 
 test('release governance verifier accepts only fully protected main policy', () => {
-  const result = verifyMainBranchProtection(validMainProtection());
+  const result = verifyMainBranchProtection(validMainProtection().summary, validMainProtection().protection);
   assert.equal(result.verified, true);
   assert.equal(result.requiredApprovals, 1);
   assert.equal(result.latestPushApproval, true);
@@ -294,57 +293,63 @@ test('release governance verifier accepts only fully protected main policy', () 
 
   const noApproval = validMainProtection();
   noApproval.protection.required_pull_request_reviews.required_approving_review_count = 0;
-  assert.throws(() => verifyMainBranchProtection(noApproval), /approving pull-request reviews/);
+  assert.throws(() => verifyMainBranchProtection(noApproval.summary, noApproval.protection), /approving pull-request reviews/);
 
   const staleReview = validMainProtection();
   staleReview.protection.required_pull_request_reviews.dismiss_stale_reviews = false;
-  assert.throws(() => verifyMainBranchProtection(staleReview), /dismiss stale approvals/);
+  assert.throws(() => verifyMainBranchProtection(staleReview.summary, staleReview.protection), /dismiss stale approvals/);
 
   const lastPush = validMainProtection();
   lastPush.protection.required_pull_request_reviews.require_last_push_approval = false;
-  assert.throws(() => verifyMainBranchProtection(lastPush), /latest reviewable push/);
+  assert.throws(() => verifyMainBranchProtection(lastPush.summary, lastPush.protection), /latest reviewable push/);
 
   const adminBypass = validMainProtection();
   adminBypass.protection.enforce_admins.enabled = false;
-  assert.throws(() => verifyMainBranchProtection(adminBypass), /administrators/);
+  assert.throws(() => verifyMainBranchProtection(adminBypass.summary, adminBypass.protection), /administrators/);
 
   const forcePush = validMainProtection();
   forcePush.protection.allow_force_pushes.enabled = true;
-  assert.throws(() => verifyMainBranchProtection(forcePush), /Force pushes/);
+  assert.throws(() => verifyMainBranchProtection(forcePush.summary, forcePush.protection), /Force pushes/);
 
   const deleteBranch = validMainProtection();
   deleteBranch.protection.allow_deletions = { enabled: true };
-  assert.throws(() => verifyMainBranchProtection(deleteBranch), /Deletion of main/);
+  assert.throws(() => verifyMainBranchProtection(deleteBranch.summary, deleteBranch.protection), /Deletion of main/);
 
   const bypass = validMainProtection();
   bypass.protection.required_pull_request_reviews.bypass_pull_request_allowances.apps = ['automation'];
-  assert.throws(() => verifyMainBranchProtection(bypass), /bypass actors/);
+  assert.throws(() => verifyMainBranchProtection(bypass.summary, bypass.protection), /bypass actors/);
 
   const staleChecks = validMainProtection();
   staleChecks.protection.required_status_checks.strict = false;
-  assert.throws(() => verifyMainBranchProtection(staleChecks), /strict up-to-date/);
+  assert.throws(() => verifyMainBranchProtection(staleChecks.summary, staleChecks.protection), /strict up-to-date/);
 
   const missingCheck = validMainProtection();
   missingCheck.protection.required_status_checks.contexts.pop();
-  assert.throws(() => verifyMainBranchProtection(missingCheck), /missing required Foxy qualification checks/);
+  assert.throws(() => verifyMainBranchProtection(missingCheck.summary, missingCheck.protection), /missing required Foxy qualification checks/);
+  assert.throws(() => verifyMainBranchProtection(validMainProtection().summary, null), /detailed main branch-protection response/);
+  const unresolved = validMainProtection();
+  unresolved.protection.required_conversation_resolution.enabled = false;
+  assert.throws(() => verifyMainBranchProtection(unresolved.summary, unresolved.protection), /conversations to be resolved/);
+  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), validEnvironmentPolicies(), false), /created as type=tag/);
+
 });
 
 test('release environment permits exactly one protected foxy-v* tag deployment policy', () => {
-  const result = verifyReleaseEnvironment(validReleaseEnvironment(), validEnvironmentPolicies());
+  const result = verifyReleaseEnvironment(validReleaseEnvironment(), validEnvironmentPolicies(), true);
   assert.equal(result.verified, true);
   assert.deepEqual(result.deploymentPolicy, { name: 'foxy-v*', type: 'tag' });
 
   const selfReview = validReleaseEnvironment();
   selfReview.protection_rules[0].prevent_self_review = false;
-  assert.throws(() => verifyReleaseEnvironment(selfReview, validEnvironmentPolicies()), /prevent self-review/);
+  assert.throws(() => verifyReleaseEnvironment(selfReview, validEnvironmentPolicies(), true), /prevent self-review/);
 
   const branchPolicy = validEnvironmentPolicies();
   branchPolicy.branch_policies[0].type = 'branch';
-  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), branchPolicy), /exactly one deployment policy/);
+  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), branchPolicy, true), /exactly one deployment policy/);
 
   const broadPolicy = validEnvironmentPolicies();
   broadPolicy.branch_policies.push({ name: 'main', type: 'branch' });
-  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), broadPolicy), /exactly one deployment policy/);
+  assert.throws(() => verifyReleaseEnvironment(validReleaseEnvironment(), broadPolicy, true), /exactly one deployment policy/);
 });
 
 test('immutable beta tag verifier rejects missing protections, exclusions and bypass actors', () => {
