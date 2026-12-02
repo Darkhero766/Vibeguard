@@ -423,7 +423,10 @@ export function scoreExternalBenchmark(report, adjudication, trustedReviewerKeyr
     datasetId: report.datasetId,
     datasetManifestSha256: report.datasetManifestSha256,
     scannerRevision: report.scannerRevision,
+    scannerBinarySha256: report.scannerBinarySha256,
+    verifiedPositiveCases: knownCaseKeys.size,
     sourceReportSha256: adjudication.reportSha256,
+    adjudicationPayloadSha256: reviewerVerification.payloadSha256,
     generatedAt: new Date().toISOString(),
     reviewerIdentityVerification: {
       method: 'Ed25519 signatures verified against the maintainer-pinned reviewer keyring',
