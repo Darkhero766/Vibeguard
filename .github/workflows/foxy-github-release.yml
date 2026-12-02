@@ -398,7 +398,7 @@ jobs:
               JSON.parse(process.env.FOXY_BRANCH_JSON),
               JSON.parse(process.env.FOXY_PROTECTION_JSON)
             );
-            process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+            process.stdout.write(JSON.stringify(result, null, 2) + "\n");
           '
 
       - name: Verify PR #72 is merged and independently approved on its final head
@@ -423,7 +423,7 @@ jobs:
               packageDigest,
               72
             );
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, "reviewed_head_sha=" + result.reviewedHeadSha + "\\n");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "reviewed_head_sha=" + result.reviewedHeadSha + "\n");
             process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
           '
 
