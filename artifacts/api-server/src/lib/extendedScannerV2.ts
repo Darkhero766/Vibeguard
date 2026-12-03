@@ -1,6 +1,7 @@
 import { scanExtendedFiles, type ExtendedFinding } from "./extendedScanner";
 import { readRepositoryFilesWithStats, type RepositoryReadCoverage } from "./githubRepoReader";
 import { SECURITY_CHECK_CATALOG } from "./securityCheckCatalog";
+import { contextualizeTestFixtureFinding } from "./scannerFindingContext";
 
 type RepoFile = { path: string; content: string };
 
@@ -155,18 +156,19 @@ function contextualSeverity(finding: ExtendedFinding, files: RepoFile[]): Extend
       };
     }
   }
-  if (finding.check !== "weak_hash") return finding;
-  const file = files.find(f => f.path === finding.filePath);
-  const line = file ? lineAt(file.content, finding.line) : "";
-  if (/\breq\.(?:query|body)\.token\s*={1,3}\s*md5\s*\(\s*req\.(?:query|body)\.login\s*\)/i.test(line)) {
-    return {
-      ...finding,
-      severity: "Critical",
-      title: "Predictable password reset token may enable account takeover",
-      description: "A reset token is compared with a deterministic MD5 of a request-controlled login identifier. Verify the password-reset flow and use single-use, high-entropy, expiring server-stored tokens.",
-    };
+  if (finding.check === "weak_hash") {
+    const file = files.find(f => f.path === finding.filePath);
+    const line = file ? lineAt(file.content, finding.line) : "";
+    if (/\\breq\\.(?:query|body)\\.token\\s*={1,3}\\s*md5\\s*\\(\\s*req\\.(?:query|body)\\.login\\s*\\)/i.test(line)) {
+      return {
+        ...finding,
+        severity: "Critical",
+        title: "Predictable password reset token may enable account takeover",
+        description: "A reset token is compared with a deterministic MD5 of a request-controlled login identifier. Verify the password-reset flow and use single-use, high-entropy, expiring server-stored tokens.",
+      };
+    }
   }
-  return finding;
+  return contextualizeTestFixtureFinding(finding);
 }
 
 function deduplicate(findings: ExtendedFinding[]): ExtendedFinding[] {
