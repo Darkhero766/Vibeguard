@@ -1,12 +1,12 @@
 # Foxy Beta.6 release runbook and current candidate state
 
-**Last consolidated:** 3 December 2026  
+**Last consolidated:** 4 December 2026  
 **Repository:** `Darkhero766/Vibeguard`  
 **Authoritative candidate PR:** [#74](https://github.com/Darkhero766/Vibeguard/pull/74) — draft, unmerged  
 **Candidate branch:** `fix/foxy-sql-rls-policy-false-negatives`  
-**Production main:** `0492eef0013a4363cf10d457adb4f2dfdc80174a`  
+**Production main:** `main` (current; website deployment verified separately)  
 **Package:** `@vibesane/foxy@0.7.0-beta.6` — unpublished local candidate  
-**Candidate package-content SHA-256:** `ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714` (verify against the live PR head before review)
+**Candidate package-content SHA-256:** `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5e7c595b56e` (verify against the live PR head before review)
 
 This is the single current runbook. Earlier dated candidate snapshots in archived docs are historical and must not be reused to qualify the current head.
 
@@ -45,7 +45,7 @@ Before human review, the maintainer must record in the PR #74 description:
 - external report SHA-256, scanner binary SHA-256, dataset manifest SHA-256 and interpreted coverage;
 - current canonical 33-file package-content SHA-256 and confirmation that the bootstrap pin matches the generated package.
 
-The candidate package-content SHA-256 last measured after the scanner/runtime changes is `ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714`. Verify it again on the final exact PR head. Any changed packaged file invalidates this digest. The qualification workflow must reject a stale pin or any cross-platform package manifest mismatch.
+The candidate package-content SHA-256 reproduced on Node 26 Ubuntu and macOS at the 3 December 2026 19:08 UTC qualification attempt is `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5e7c595b56e`. Both platforms agreed on the 33-file manifest, but package smoke correctly failed because the installer still carried the previous `5a891...` pin. Main installer and the page-contract digest assertion were then synchronized to `4ffe...` and merged into the refreshed candidate. Re-run all exact-head platforms; do not treat the earlier package smoke as a pass. Any changed packaged file invalidates this digest. The qualification workflow must reject a stale pin or any cross-platform package manifest mismatch.
 
 A successful historical check is useful regression history only. Never transfer its pass status to a newer candidate commit.
 
@@ -144,3 +144,14 @@ See [FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md](FOXY_BETA6_OPERATIONS_AND_ROLLBACK.m
 ## 10. Disposition
 
 **Foxy is an unpublished release candidate, not production-release-ready.** Keep PR #74 draft until exact-head checks and independent review complete. Keep PR #61 draft for the separate hosted SaaS security gate. Do not merge, tag, publish, enable install, or change production based solely on green CI.
+
+
+## 11. Current engineering continuation — 4 December 2026
+
+- Candidate branch was refreshed on current `main` using a two-parent merge; the PR remains draft and unmerged.
+- Shared `scannerFindingContext.ts` is now used by both core and extended scanner engines. It labels non-secret Critical/High alerts found in test/spec/e2e/fixture paths and reduces them to Medium for triage. Credential/key checks retain original severity. Regression tests cover both behaviors.
+- RLS auto-exposure inference is limited to standard Supabase API-exposed `public` and `storage` schemas. Internal `auth` and other internal schemas are not assumed to be public API tables. Custom exposed schemas require project configuration and remain an explicit coverage limitation.
+- Exact-head SUE run `47180913302` passed on source `781270dec99ede10c8cf89f1fd0f62515c39cdf9`; this is prior to the final two-parent refresh and therefore historical for the current head.
+- Node 26 Ubuntu and macOS on source `781270...` independently produced package-content digest `4ffe...`; package/MCP/SQLite tests (41/41) and release-contract tests (26/26) passed on both. Both package smoke jobs correctly failed only because the public bootstrap pin was stale at that time. The pin is now synchronized on current main and the candidate refresh.
+- Latest 30-project benchmark run `47180901569` on source `781270...` was still running at the time of this consolidation; it is not evidence for the current merged head. A new push benchmark was queued on the refreshed head.
+- Exact-head cross-platform qualification must complete again after the digest correction. Public install remains disabled until a valid immutable GitHub prerelease asset exists and owner-controlled release gates are satisfied.
