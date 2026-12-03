@@ -1,4 +1,35 @@
-# Current release-state notice — 2 December 2026
+# Current release state — 3 December 2026
+
+This section supersedes the 2 December status notice and every older candidate snapshot below. Dated sections are retained as historical evidence only.
+
+## Repository and production state
+
+- PR [#72](https://github.com/Darkhero766/Vibeguard/pull/72) was squash-merged into \`main\` as \`29f243cd571c00f3d0187afe4b9d66e6f131f202\`. Its recorded production website and API deployments were live on that revision.
+- PR [#73](https://github.com/Darkhero766/Vibeguard/pull/73) added a generated, crawlable static \`/foxy\` route and a build-time source-contract check. It was squash-merged as \`0492eef0013a4363cf10d457adb4f2dfdc80174a\`; the production Render static website deploy for that commit reported \`live\` and the build generated 12 static pages and passed the Foxy page contract.
+- Current \`main\`: \`0492eef0013a4363cf10d457adb4f2dfdc80174a\`.
+- PR [#74](https://github.com/Darkhero766/Vibeguard/pull/74) is a draft scanner-fix candidate at \`6ba70ed047d0d3a902236bbc645f5f34cea865df\`. It fixes PostgreSQL quoted-identifier RLS-state collisions and permissive UPDATE-policy composition, adds regression tests, and refreshes the bootstrap package-content pin. Node 26 LTS compatibility passed on Ubuntu, macOS and Windows; SUE Live Benchmark passed. The full three-OS release qualification is still running and must be checked against this exact head before relying on it.
+- PR [#75](https://github.com/Darkhero766/Vibeguard/pull/75) is a draft documentation change containing the incident-response/rollback playbook and this status refresh.
+
+## Release state
+
+- The \`foxy-v0.7.0-beta.6\` tag and GitHub Release do not exist (GitHub tag and release lookups returned 404).
+- The public page is available in the production website, but the installer control remains fail-closed by default. No public release, npm publication or installer enablement has occurred.
+- No Supabase migration, production SQL grant, Auth setting, billing, customer-data, API secret or production service-configuration change was made as part of PRs #73–#75.
+- The refreshed 33-file package-content SHA-256 from PR #74 qualification is \`ed6ca183303eccafc0380aab865061b88e5cf2fefc1aa943cbcf62b380a2ea2f\`; the PR updates \`artifacts/vibeguard/public/install.sh\` to pin that rebuilt package. This is a candidate package digest, not a published archive digest.
+
+## Gates still open
+
+- [Issue #62](https://github.com/Darkhero766/Vibeguard/issues/62): the 30-project source-only benchmark on scanner SHA \`da5544778ea54ce8b5cedc3e58ee3a9917f1daa3\` recorded 502 candidate alerts, 5,194/62,350 supported candidate files (8.33%), 33,759,801/416,490,408 bytes (8.11%), and \`accuracyMetrics: null\`. The adjudication file is still template-only; no independently verified TP/FP/FN, two reviewer signatures, positive/negative ground truth, precision or recall exist. PR #74 changes scanner logic, so a fresh benchmark is needed on the final post-fix source before this issue can close.
+- [Issue #63](https://github.com/Darkhero766/Vibeguard/issues/63): migration/catalog reconciliation, independent SQL review, restorable-backup and rollback rehearsal, credentialed staging OAuth/billing/Auth E2E, Auth security-advisor review, and separate explicit production authorization remain open. Do not run its proposed SQL against production from this runbook.
+- Actual Codex CLI, Claude Code and Cursor app-level acceptance remains separate from CI. Do not advertise an adapter/OS combination until its real-host result is recorded.
+- GitHub reports \`main.protected=false\`; the repository tag-ruleset query returns an empty list. Detailed branch-protection API access is not available to the current connection, and the \`foxy-github-release\` environment's reviewer/policy settings remain unverified. Do not treat the workflow's source checks as persisted account-level configuration.
+- No independent human security approval, legal ownership/assignment confirmation, incident-owner assignment, or rollback rehearsal has been recorded. AI/maintainer review and CI are not substitutes.
+
+**Disposition: not release-ready.** Keep PR #74 and #75 draft/unmerged while their exact-head checks and required review are pending. Keep the installer disabled, create no release tag, publish no asset/npm package, and do not change production DB/Auth/billing/secrets. The incident and rollback procedure is in [FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md](FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md); its owner assignments and rehearsals are explicitly incomplete.
+
+---
+
+## Historical release-state notice — 2 December 2026 (superseded)
 
 PR #72's live head is the only authoritative candidate revision. The dated candidate snapshots later in this file are historical evidence and must not be reused to qualify a newer head. Always bind qualification, package digest, independent review, external benchmark and host acceptance to the exact live PR head.
 
