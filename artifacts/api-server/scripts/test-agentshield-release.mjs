@@ -163,7 +163,6 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('environment:') && workflow.includes('name: foxy-github-release'));
   assert.ok(workflow.includes('FOXY_GOVERNANCE_READ_TOKEN'));
   assert.ok(workflow.includes('name: Node 26 LTS runtime compatibility'));
-  assert.ok(governance.includes('Foxy runtime compatibility (Node 26 LTS)'));
 
   assert.ok(workflow.includes('node-version: "26.14.0"'));
   assert.ok(workflow.includes('needs: [qualify, runtime-compatibility]'));
@@ -180,6 +179,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('pulls/72/reviews?per_page=100'));
   assert.ok(workflow.includes('FOXY_RELEASE_SHA'));
   const governance = await read('artifacts/api-server/scripts/foxy-release-governance.mjs');
+  assert.ok(governance.includes('Foxy runtime compatibility (Node 26 LTS)'));
   assert.ok(governance.includes('reviews.required_approving_review_count'));
   assert.ok(governance.includes('reviews.dismiss_stale_reviews !== true'));
   assert.ok(governance.includes('reviews.require_last_push_approval !== true'));
