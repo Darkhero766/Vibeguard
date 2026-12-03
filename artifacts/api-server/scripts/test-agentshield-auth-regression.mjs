@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const scripts=path.dirname(fileURLToPath(import.meta.url));
 let scan;
-async function scanCode(content) {
+async function scanFiles(files) {
   if(!scan){
     // Test the production API detection function in memory. There are no
     // shell commands, Git writes, external credentials, or network requests.
@@ -18,8 +18,14 @@ async function scanCode(content) {
       Buffer.from(bundle.outputFiles[0].contents).toString('base64');
     scan=(await import(url)).scanApiFiles;
   }
-  const findings=scan([{path:'app/api/orders/route.ts',content}]);
+  return scan(files);
+}
+async function scanCode(content) {
+  const findings=await scanFiles([{path:'app/api/orders/route.ts',content}]);
   return findings.some(f=>f.check==='unauthenticated_write');
+}
+async function scanSql(content, filePath='supabase/migrations/001.sql') {
+  return scanFiles([{path:filePath,content}]);
 }
 test('bare auth.getUser call cannot suppress missing authorization warning',async()=>{
  assert.equal(await scanCode('export async function POST(){await auth.getUser();db.from("orders").insert({});}'),true);
@@ -71,4 +77,251 @@ test('a fake authorization denial inside a quoted string is not accepted',async(
 });
 test('an inline comment cannot supply an authorization denial',async()=>{
  assert.equal(await scanCode('export async function POST(){const s=await getServerSession();//if(!s)return\ndb.from("orders").insert({});}'),true);
+});
+
+
+test('test-path context never downgrades literal JWT signing secrets',async()=>{
+ const findings=await scanFiles([{path:'src/auth.test.ts',content:"const JWT_SECRET = '0123456789abcdef0123456789abcdef';"}]);
+ const secret=findings.find(f=>f.check==='hardcoded_jwt_secret');
+ assert.ok(secret);
+ assert.equal(secret.severity,'High');
+ assert.match(secret.title,/^\\[Test fixture\\]/);
+});
+
+test('internal Supabase auth schema tables are not assumed to be API-exposed',async()=>{
+ const findings=await scanSql('CREATE TABLE auth.users(id uuid);');
+ assert.equal(findings.filter(f=>f.check==='rls').length,0);
+});
+
+test('standard storage schema tables remain in the RLS coverage boundary',async()=>{
+ const findings=await scanSql('CREATE TABLE storage.objects(id uuid);');
+ const rls=findings.filter(f=>f.check==='rls');
+ assert.equal(rls.length,1);
+ assert.equal(rls[0].severity,'Critical');
+});
+
+test('RLS findings in test migration fixtures are contextualized and downgraded',async()=>{
+ const findings=await scanSql('CREATE TABLE public.users(id uuid);','packages/client/test/supabase/migrations/001.sql');
+ const rls=findings.find(f=>f.check==='rls');
+ assert.ok(rls);
+ assert.equal(rls.severity,'Medium');
+ assert.match(rls.title,/^\[Test fixture\]/);
+ assert.match(rls.description,/not by itself evidence of production exposure/);
+});
+
+test('quoted PostgreSQL table names preserve case in RLS tracking',async()=>{
+ const findings=await scanSql([
+  'CREATE TABLE public.notes(id uuid);',
+  'CREATE TABLE public."Notes"(id uuid);',
+  'ALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;',
+ ].join('\n'));
+ const rls=findings.filter(f=>f.check==='rls');
+ assert.equal(rls.length,1);
+ assert.equal(rls[0].line,2);
+});
+test('quoted PostgreSQL table names match their quoted RLS enable statement',async()=>{
+ const findings=await scanSql([
+  'CREATE TABLE "public"."Notes"(id uuid);',
+  'ALTER TABLE "public"."Notes" ENABLE ROW LEVEL SECURITY;',
+ ].join('\n'));
+ assert.equal(findings.filter(f=>f.check==='rls').length,0);
+});
+const rolePromotionSql=(extra, grant='GRANT UPDATE ON TABLE public.profiles TO authenticated;')=>[
+ 'CREATE TABLE public.profiles(id uuid, owner_id uuid, role text);',
+ grant,
+ 'CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+ extra,
+ "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE role = 'admin') $$;",
+ 'SELECT public.is_platform_admin();',
+].join('\n');
+test('detects a surviving broad permissive UPDATE policy after an owner policy',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('detects a surviving broad permissive UPDATE policy before an owner policy',async()=>{
+ const broad='CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);';
+ const owner='CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);';
+ const findings=await scanSql(rolePromotionSql('').replace(owner,broad+'\n'+owner));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a dropped broad UPDATE policy no longer contributes to the effective policy set',async()=>{
+ const sql=rolePromotionSql('CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);')
+  +'\nDROP POLICY broad_update ON public.profiles;';
+ const findings=await scanSql(sql);
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a broad RESTRICTIVE UPDATE policy is not mistaken for a permissive widening policy',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_restrictive ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('a policy without an explicit command defaults to FOR ALL and is included',async()=>{
+ const broad='CREATE POLICY broad_default ON public.profiles AS PERMISSIVE TO authenticated USING (true) WITH CHECK (true);';
+ const findings=await scanSql(rolePromotionSql(broad));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('quoted profile table names use PostgreSQL quoted-name semantics',async()=>{
+ const sql=[
+  'CREATE TABLE public.profiles(id uuid, role text);',
+  'GRANT UPDATE ON TABLE public.profiles TO authenticated;',
+  'CREATE POLICY owner_update ON "public"."profiles" FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'CREATE POLICY broad_update ON "public"."profiles" FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT role = 'admin' $$;",
+  'SELECT public.is_platform_admin();',
+ ].join('\n');
+ const findings=await scanSql(sql);
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('detects a column-only UPDATE grant on the role column',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('quoted role column UPDATE grant is recognized with quoted relation names',async()=>{
+ const sql=[
+  'GRANT UPDATE ("role") ON TABLE "public"."profiles" TO authenticated;',
+  'CREATE POLICY owner_update ON "public"."profiles" FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'CREATE POLICY broad_update ON "public"."profiles" AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT role = 'admin' $$;",
+  'SELECT public.is_platform_admin();',
+ ].join('\n');
+ const findings=await scanSql(sql);
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('an UPDATE grant limited to an unrelated column is not treated as role write access',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (display_name) ON TABLE public.profiles TO authenticated;'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('revoking a role-column UPDATE grant removes the role-promotion signal',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;\nREVOKE UPDATE (role) ON TABLE public.profiles FROM authenticated;'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('revoking table-wide UPDATE does not erase a separate role-column grant',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;\nGRANT UPDATE ON TABLE public.profiles TO authenticated;\nREVOKE UPDATE ON TABLE public.profiles FROM authenticated;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('a role-column UPDATE grant to PUBLIC is treated as authenticated write access',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO PUBLIC;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a broad policy scoped only to service_role does not widen authenticated policy access',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_service_update ON public.profiles AS PERMISSIVE FOR UPDATE TO service_role USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a PUBLIC grant revocation does not erase a separate authenticated grant',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;\nGRANT UPDATE (role) ON TABLE public.profiles TO PUBLIC;\nREVOKE UPDATE (role) ON TABLE public.profiles FROM PUBLIC;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a PUBLIC role-column grant revoked from PUBLIC removes its own signal',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO PUBLIC;\nREVOKE UPDATE (role) ON TABLE public.profiles FROM PUBLIC;'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a multi-grantee column grant recognizes authenticated among other roles',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO anon, authenticated;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a PUBLIC policy is included in the effective authenticated policy set',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_public_update ON public.profiles AS PERMISSIVE FOR UPDATE TO PUBLIC USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+
+test('ALTER POLICY WITH CHECK broadening is reflected in effective policy state',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
+ ].join('\n')));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY USING broadening is reflected while omitted WITH CHECK is preserved',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (true);',
+  'ALTER POLICY secondary_update ON public.profiles USING (true);',
+ ].join('\n')));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY USING preserves the stored default WITH CHECK expression when omitted',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles USING (true);',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY TO authenticated updates the effective role scope',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
+  'ALTER POLICY service_update ON public.profiles TO authenticated;',
+ ].join('\n')));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY without TO preserves the original service_role-only scope',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
+  'ALTER POLICY service_update ON public.profiles USING (true);',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('dropping an altered broad policy removes its contribution',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
+  'DROP POLICY secondary_update ON public.profiles;',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('renaming an altered policy preserves its identity for a later DROP POLICY',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
+  'ALTER POLICY secondary_update ON public.profiles RENAME TO widened_update;',
+  'DROP POLICY widened_update ON public.profiles;',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY on a different table does not alter profile policy state',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.other_table WITH CHECK (true);',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
 });

@@ -7,8 +7,31 @@ function lineAt(content: string, index: number): number {
   return content.slice(0, index).split("\n").length;
 }
 
+function isTestFixturePath(filePath: string): boolean {
+  const normalized = filePath.replace(/\\/g, "/");
+  return /(^|\/)(?:test|tests|__tests__|spec|e2e|fixtures|mocks)(?:\/|$)/i.test(normalized)
+    || /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(normalized);
+}
+
 function finding(id: string, severity: Finding["severity"], title: string, description: string, filePath: string, line: number, check: Finding["check"]): Finding {
-  return { id, severity, title, description, filePath, line, check };
+  const testFixture = isTestFixturePath(filePath);
+  // Test location alone must never downgrade likely real credentials or key material.
+  const secretChecks = new Set(["hardcoded_secret", "hardcoded_jwt_secret", "hardcoded_bearer", "private_key", "committed_env_file"]);
+  const contextualSeverity = testFixture && !secretChecks.has(String(check))
+    && (severity === "Critical" || severity === "High")
+    ? "Medium"
+    : severity;
+  return {
+    id,
+    severity: contextualSeverity,
+    title: testFixture ? "[Test fixture] " + title : title,
+    description: testFixture
+      ? description + " Source location is a recognized test/fixture path; this is not by itself evidence of production exposure."
+      : description,
+    filePath,
+    line,
+    check,
+  };
 }
 
 function stripSqlComments(sql: string): string {
@@ -84,12 +107,25 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     return found ? normalized.slice(0, (found.index ?? 0) + found[0].length)
       : normalized.slice(0, normalized.lastIndexOf("/") + 1);
   };
-  const tableDdl = /\b(create\s+table\s+(?:if\s+not\s+exists\s+)?|drop\s+table\s+(?:if\s+exists\s+)?|alter\s+table\s+(?:if\s+exists\s+)?)(?:"?([A-Za-z_]\w*)"?\s*\.\s*)?"?([A-Za-z_]\w*)"?/gi;
+  const sqlIdentifier = (quoted: string | undefined, bare: string | undefined, fallback = "public") => {
+    if (quoted !== undefined) return quoted.replace(/""/g, '"');
+    return (bare ?? fallback).toLowerCase();
+  };
+  // PostgreSQL folds unquoted identifiers to lowercase but preserves quoted
+  // identifier case. Keeping the two forms distinct prevents "Notes" and
+  // notes from sharing one synthetic RLS state.
+  const tableDdl = /\b(create\s+table\s+(?:if\s+not\s+exists\s+)?|drop\s+table\s+(?:if\s+exists\s+)?|alter\s+table\s+(?:if\s+exists\s+)?)(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))/gi;
+  // Only schemas exposed by the standard Supabase API are assumed reachable by
+  // untrusted API callers. Internal schemas such as auth and extensions are not
+  // automatically reported. Custom exposed schemas require project API config,
+  // which is outside this bounded static inference.
+  const automaticallyExposedSchemas = new Set(["public", "storage"]);
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     for (const match of sql.matchAll(tableDdl)) {
-      const schema = (match[2] || "public").toLowerCase();
-      const table = match[3].toLowerCase();
+      const schema = sqlIdentifier(match[2], match[3]);
+      const table = sqlIdentifier(match[4], match[5]);
+      if (!automaticallyExposedSchemas.has(schema)) continue;
       const id = lineage(file.path) + "\u0000" + schema + "." + table;
       const action = match[1].trim().toLowerCase();
       const line = lineAt(file.content, match.index ?? 0);
@@ -207,48 +243,154 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
   // grant plus owner-only profile RLS may permit role self-promotion if a
   // privileged admin function trusts that role. Separate migration roots
   // never contribute evidence to one another.
+  type ProfilePolicy = {
+    command: string;
+    roles: string[];
+    permissive: boolean;
+    usingExpression: string;
+    checkExpression: string;
+  };
+  type GrantEvidence = { path: string; line: number };
   const profileScopes = new Map<string, {
-    grant: { path: string; line: number } | null;
-    selfUpdate: boolean;
+    tableUpdateGrants: Map<string, GrantEvidence>;
+    roleColumnUpdateGrants: Map<string, GrantEvidence>;
+    policies: Map<string, ProfilePolicy>;
     trustsRole: boolean;
   }>();
+  const profilePolicyPattern = /\b(create|alter|drop)\s+policy\s+(?:if\s+exists\s+)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))(?=\s|;)([^;]*);/gi;
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     const key = lineage(file.path);
-    const state = profileScopes.get(key) ?? { grant: null, selfUpdate: false, trustsRole: false };
-    for (const policy of sql.matchAll(/\b(?:create|drop)\s+policy\b[^;]{0,1600}\bon\s+(?:public\.)?profiles\b[^;]*;/gi)) {
-      if (/^\s*drop\b/i.test(policy[0])) {
-        state.selfUpdate = false;
+    const state = profileScopes.get(key) ?? {
+      tableUpdateGrants: new Map<string, GrantEvidence>(),
+      roleColumnUpdateGrants: new Map<string, GrantEvidence>(),
+      policies: new Map<string, ProfilePolicy>(),
+      trustsRole: false,
+    };
+    for (const policy of sql.matchAll(profilePolicyPattern)) {
+      const schema = sqlIdentifier(policy[4], policy[5]);
+      const table = sqlIdentifier(policy[6], policy[7]);
+      if (schema !== "public" || table !== "profiles") continue;
+
+      const policyName = sqlIdentifier(policy[2], policy[3], "");
+      const action = policy[1].toLowerCase();
+      const tail = policy[8] ?? "";
+      if (action === "drop") {
+        state.policies.delete(policyName);
         continue;
       }
-      if (!/\bfor\s+update\b/i.test(policy[0])) continue;
-      const sections = policy[0].split(/\bwith\s+check\b/i);
-      const using = sections[0];
-      const checked = sections[1] ?? "";
-      state.selfUpdate = /\busing\s*\(/i.test(using) &&
-        /\bauth\.uid\s*\(/i.test(using) &&
-        /\bauth\.uid\s*\(/i.test(checked) &&
-        !/\brole\b/i.test(checked);
+
+      if (action === "alter") {
+        const existing = state.policies.get(policyName);
+        if (!existing) continue;
+
+        // ALTER POLICY replaces only clauses it explicitly names.
+        // Omitted TO / USING / WITH CHECK clauses retain their old values.
+        const rename = /^\s*rename\s+to\s+(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*$/i.exec(tail);
+        if (rename) {
+          const renamed = sqlIdentifier(rename[1], rename[2], "");
+          state.policies.delete(policyName);
+          state.policies.set(renamed, existing);
+          continue;
+        }
+
+        const roleClause = /\bto\s+((?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*)(?:\s*,\s*(?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*))*)/i.exec(tail)?.[1];
+        if (roleClause !== undefined) {
+          existing.roles = roleClause.split(",").map((role) => {
+            const value = role.trim();
+            const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+            const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+            return sqlIdentifier(quoted?.[1], bare?.[1], "");
+          });
+        }
+        const usingMatch = /\busing\s*\(([^)]*)\)/i.exec(tail);
+        const checkMatch = /\bwith\s+check\s*\(([^)]*)\)/i.exec(tail);
+        if (usingMatch) existing.usingExpression = usingMatch[1];
+        if (checkMatch) existing.checkExpression = checkMatch[1];
+        state.policies.set(policyName, existing);
+        continue;
+      }
+
+      const command = /\bfor\s+(all|select|insert|update|delete)\b/i.exec(tail)?.[1]?.toLowerCase() ?? "all";
+      const roleClause = /\bto\s+((?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*)(?:\s*,\s*(?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*))*)/i.exec(tail)?.[1];
+      const roles = roleClause
+        ? roleClause.split(",").map((role) => {
+            const value = role.trim();
+            const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+            const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+            return sqlIdentifier(quoted?.[1], bare?.[1], "");
+          })
+        : ["public"];
+      const usingExpression = /\busing\s*\(([^)]*)\)/i.exec(tail)?.[1] ?? "";
+      // PostgreSQL defaults WITH CHECK to USING for ALL/UPDATE policies.
+      const checkExpression = /\bwith\s+check\s*\(([^)]*)\)/i.exec(tail)?.[1] ?? usingExpression;
+      const permissive = !/\bas\s+restrictive\b/i.test(tail);
+      state.policies.set(policyName, { command, roles, permissive, usingExpression, checkExpression });
+    }
+    // Table-wide UPDATE and a column-only UPDATE grant on "role" are both
+    // sufficient privileges for self-promotion when effective RLS policies
+    // permit the row update. Track both privilege forms independently.
+    const profileGrantPattern = /\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\(([^)]*)\))?)\s+on\s+(?:table\s+)?(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+(?:to|from)\s+((?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*)(?:\s*,\s*(?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*))*)\s*;/gi;
+    for (const grant of sql.matchAll(profileGrantPattern)) {
+      const schema = sqlIdentifier(grant[4], grant[5]);
+      const table = sqlIdentifier(grant[6], grant[7]);
+      if (schema !== "public" || table !== "profiles") continue;
+      const grantees = grant[8].split(",").map((role) => {
+        const value = role.trim();
+        const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+        const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+        return sqlIdentifier(quoted?.[1], bare?.[1], "");
+      }).filter((role) => role === "authenticated" || role === "public");
+      if (grantees.length === 0) continue;
+      const action = grant[1].toLowerCase();
+      const privilege = grant[2].trim();
+      const columns = grant[3];
+      const evidence = { path: file.path, line: lineAt(file.content, grant.index ?? 0) };
+      const tableUpdate = /^all(?:\s+privileges)?$/i.test(privilege) ||
+        (/^update\b/i.test(privilege) && columns === undefined);
+      const roleColumnUpdate = /^update\b/i.test(privilege) && columns !== undefined &&
+        columns.split(",").some((column) => {
+          const value = column.trim();
+          const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+          const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+          return sqlIdentifier(quoted?.[1], bare?.[1], "") === "role";
+        });
+      for (const grantee of grantees) {
+        const tableGrants = state.tableUpdateGrants;
+        const roleGrants = state.roleColumnUpdateGrants;
+        if (tableUpdate) {
+          if (action === "revoke") tableGrants.delete(grantee);
+          else tableGrants.set(grantee, evidence);
+        } else if (roleColumnUpdate) {
+          if (action === "revoke") roleGrants.delete(grantee);
+          else roleGrants.set(grantee, evidence);
+        }
+      }
     }
     if (/\bis_platform_admin\s*\(/i.test(sql) && /\brole\s*=\s*'admin'/i.test(sql)) {
       state.trustsRole = true;
     }
-    for (const grant of sql.matchAll(/\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\([^)]*\))?)\s+on\s+(?:table\s+)?(?:public\.)?profiles\s+(?:to|from)\s+authenticated\s*;/gi)) {
-      if (grant[1].toLowerCase() === "revoke") state.grant = null;
-      else if (!/\bupdate\s*\(/i.test(grant[2])) state.grant = {
-        path: file.path, line: lineAt(file.content, grant.index ?? 0),
-      };
-    }
     profileScopes.set(key, state);
   }
   for (const state of profileScopes.values()) {
-    if (!state.grant || !state.selfUpdate || !state.trustsRole) continue;
+    const survivingPolicies = [...state.policies.values()].filter((policy) =>
+      (policy.command === "all" || policy.command === "update")
+      && policy.roles.some((role) => role === "public" || role === "authenticated"));
+    const hasSelfUpdate = survivingPolicies.some((policy) =>
+      policy.permissive
+      && /\bauth\.uid\s*\(/i.test(policy.usingExpression)
+      && /\bauth\.uid\s*\(/i.test(policy.checkExpression)
+      && !/\brole\b/i.test(policy.checkExpression));
+    const hasUnconditionalPermissiveCheck = survivingPolicies.some((policy) =>
+      policy.permissive && /^\s*true\s*$/i.test(policy.checkExpression));
+    const grantEvidence = [...state.tableUpdateGrants.values(), ...state.roleColumnUpdateGrants.values()][0];
+    if (!grantEvidence || !hasSelfUpdate || !hasUnconditionalPermissiveCheck || !state.trustsRole) continue;
     findings.push(finding(
-      "role-self-promotion-" + state.grant.path + "-" + state.grant.line,
+      "role-self-promotion-" + grantEvidence.path + "-" + grantEvidence.line,
       "High",
       "Profile self-update may permit promotion to an administrative role",
-      "A table-wide authenticated UPDATE grant, self-update RLS policy and role-based admin helper appear together. Check column privileges, all effective policies and deployed migration order before confirming the escalation.",
-      state.grant.path, state.grant.line, "role_self_promotion",
+      "An authenticated table-wide UPDATE grant or a column-level UPDATE grant on the role column, an owner-scoped self-update policy and a separate permissive policy with an unconditional WITH CHECK expression appear together. PostgreSQL OR-combines permissive policies. Check effective column privileges, remaining restrictive policies and deployed migration order before confirming the escalation.",
+      grantEvidence.path, grantEvidence.line, "role_self_promotion",
     ));
   }
 
