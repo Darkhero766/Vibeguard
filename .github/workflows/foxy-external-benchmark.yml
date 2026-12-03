@@ -5,13 +5,11 @@ on:
     branches:
       - integration/foxy-beta6
     paths:
-      - "artifacts/api-server/scripts/benchmark-agentshield-external.mjs"
-      - "artifacts/api-server/scripts/score-agentshield-external.mjs"
-      - "artifacts/api-server/scripts/test-agentshield-external-benchmark.mjs"
-      - "artifacts/api-server/scripts/verify-foxy-external-benchmark.mjs"
-      - "artifacts/api-server/scripts/benchmark-reviewer-trust.template.json"
+      # Re-run on any scanner, package, installer or evidence-pipeline change so
+      # the report revision and packaged scanner cannot silently drift apart.
+      - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/vibeguard/public/install.sh"
-      - "artifacts/api-server/scripts/benchmark-external-projects.v1.json"
       - "artifacts/api-server/package.json"
       - ".github/workflows/foxy-external-benchmark.yml"
   workflow_dispatch:
