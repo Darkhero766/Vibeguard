@@ -217,8 +217,8 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
   type ProfilePolicy = { selfUpdate: boolean; unconditionalCheck: boolean; permissive: boolean };
   type GrantEvidence = { path: string; line: number };
   const profileScopes = new Map<string, {
-    tableUpdateGrant: GrantEvidence | null;
-    roleColumnUpdateGrant: GrantEvidence | null;
+    tableUpdateGrants: Map<string, GrantEvidence>;
+    roleColumnUpdateGrants: Map<string, GrantEvidence>;
     policies: Map<string, ProfilePolicy>;
     trustsRole: boolean;
   }>();
@@ -227,8 +227,8 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const sql = stripSqlComments(file.content);
     const key = lineage(file.path);
     const state = profileScopes.get(key) ?? {
-      tableUpdateGrant: null,
-      roleColumnUpdateGrant: null,
+      tableUpdateGrants: new Map<string, GrantEvidence>(),
+      roleColumnUpdateGrants: new Map<string, GrantEvidence>(),
       policies: new Map<string, ProfilePolicy>(),
       trustsRole: false,
     };
@@ -249,6 +249,18 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       const command = /\bfor\s+(all|select|insert|update|delete)\b/i.exec(tail)?.[1]?.toLowerCase();
       // PostgreSQL defaults an omitted command clause to FOR ALL.
       if (command && command !== "all" && command !== "update") continue;
+      // An omitted TO clause defaults to PUBLIC. Policies limited to another
+      // database role do not establish authenticated-user exposure.
+      const roleClause = /\bto\s+((?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*)(?:\s*,\s*(?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*))*)/i.exec(tail)?.[1];
+      const policyRoles = roleClause
+        ? roleClause.split(",").map((role) => {
+            const value = role.trim();
+            const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+            const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+            return sqlIdentifier(quoted?.[1], bare?.[1], "");
+          })
+        : ["public"];
+      if (!policyRoles.some((role) => role === "public" || role === "authenticated")) continue;
       const permissive = !/\bas\s+restrictive\b/i.test(tail);
       const usingMatch = /\busing\s*\(([^)]*)\)/i.exec(tail);
       const checkMatch = /\bwith\s+check\s*\(([^)]*)\)/i.exec(tail);
@@ -263,29 +275,41 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     // Table-wide UPDATE and a column-only UPDATE grant on "role" are both
     // sufficient privileges for self-promotion when effective RLS policies
     // permit the row update. Track both privilege forms independently.
-    const profileGrantPattern = /\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\(([^)]*)\))?)\s+on\s+(?:table\s+)?(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+(?:to|from)\s+authenticated\s*;/gi;
+    const profileGrantPattern = /\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\(([^)]*)\))?)\s+on\s+(?:table\s+)?(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+(?:to|from)\s+((?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*)(?:\s*,\s*(?:"(?:""|[^"])*"|[A-Za-z_][A-Za-z0-9_$]*))*)\s*;/gi;
     for (const grant of sql.matchAll(profileGrantPattern)) {
       const schema = sqlIdentifier(grant[4], grant[5]);
       const table = sqlIdentifier(grant[6], grant[7]);
       if (schema !== "public" || table !== "profiles") continue;
+      const grantees = grant[8].split(",").map((role) => {
+        const value = role.trim();
+        const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+        const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+        return sqlIdentifier(quoted?.[1], bare?.[1], "");
+      }).filter((role) => role === "authenticated" || role === "public");
+      if (grantees.length === 0) continue;
       const action = grant[1].toLowerCase();
       const privilege = grant[2].trim();
       const columns = grant[3];
       const evidence = { path: file.path, line: lineAt(file.content, grant.index ?? 0) };
-      if (/^all(?:\s+privileges)?$/i.test(privilege) ||
-          (/^update\b/i.test(privilege) && columns === undefined)) {
-        state.tableUpdateGrant = action === "revoke" ? null : evidence;
-        continue;
-      }
-      if (!/^update\b/i.test(privilege) || columns === undefined) continue;
-      const includesRole = columns.split(",").some((column) => {
-        const value = column.trim();
-        const quoted = /^"((?:""|[^"])*)"$/.exec(value);
-        const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
-        return sqlIdentifier(quoted?.[1], bare?.[1], "") === "role";
-      });
-      if (includesRole) {
-        state.roleColumnUpdateGrant = action === "revoke" ? null : evidence;
+      const tableUpdate = /^all(?:\s+privileges)?$/i.test(privilege) ||
+        (/^update\b/i.test(privilege) && columns === undefined);
+      const roleColumnUpdate = /^update\b/i.test(privilege) && columns !== undefined &&
+        columns.split(",").some((column) => {
+          const value = column.trim();
+          const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+          const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+          return sqlIdentifier(quoted?.[1], bare?.[1], "") === "role";
+        });
+      for (const grantee of grantees) {
+        const tableGrants = state.tableUpdateGrants;
+        const roleGrants = state.roleColumnUpdateGrants;
+        if (tableUpdate) {
+          if (action === "revoke") tableGrants.delete(grantee);
+          else tableGrants.set(grantee, evidence);
+        } else if (roleColumnUpdate) {
+          if (action === "revoke") roleGrants.delete(grantee);
+          else roleGrants.set(grantee, evidence);
+        }
       }
     }
     if (/\bis_platform_admin\s*\(/i.test(sql) && /\brole\s*=\s*'admin'/i.test(sql)) {
@@ -298,7 +322,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const hasSelfUpdate = survivingPolicies.some(policy => policy.permissive && policy.selfUpdate);
     const hasUnconditionalPermissiveCheck = survivingPolicies.some(policy =>
       policy.permissive && policy.unconditionalCheck);
-    const grantEvidence = state.tableUpdateGrant ?? state.roleColumnUpdateGrant;
+    const grantEvidence = [...state.tableUpdateGrants.values(), ...state.roleColumnUpdateGrants.values()][0];
     if (!grantEvidence || !hasSelfUpdate || !hasUnconditionalPermissiveCheck || !state.trustsRole) continue;
     findings.push(finding(
       "role-self-promotion-" + grantEvidence.path + "-" + grantEvidence.line,
