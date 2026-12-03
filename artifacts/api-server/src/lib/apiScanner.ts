@@ -228,7 +228,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     policies: Map<string, ProfilePolicy>;
     trustsRole: boolean;
   }>();
-  const profilePolicyPattern = /\b(create|alter|drop)\s+policy\s+(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))(?=\s|;)([^;]*);/gi;
+  const profilePolicyPattern = /\b(create|alter|drop)\s+policy\s+(?:if\s+exists\s+)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))(?=\s|;)([^;]*);/gi;
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     const key = lineage(file.path);

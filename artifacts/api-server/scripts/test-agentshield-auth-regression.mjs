@@ -228,3 +228,63 @@ test('a PUBLIC policy is included in the effective authenticated policy set',asy
  ));
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
+
+
+test('ALTER POLICY WITH CHECK broadening is reflected in effective policy state',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
+ ].join('\n')));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY USING broadening is reflected while omitted WITH CHECK is preserved',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (true);',
+  'ALTER POLICY secondary_update ON public.profiles USING (true);',
+ ].join('\n')));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY TO authenticated updates the effective role scope',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
+  'ALTER POLICY service_update ON public.profiles TO authenticated;',
+ ].join('\n')));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY without TO preserves the original service_role-only scope',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
+  'ALTER POLICY service_update ON public.profiles USING (true);',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('dropping an altered broad policy removes its contribution',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
+  'DROP POLICY secondary_update ON public.profiles;',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('renaming an altered policy preserves its identity for a later DROP POLICY',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
+  'ALTER POLICY secondary_update ON public.profiles RENAME TO widened_update;',
+  'DROP POLICY widened_update ON public.profiles;',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('ALTER POLICY on a different table does not alter profile policy state',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.other_table WITH CHECK (true);',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
