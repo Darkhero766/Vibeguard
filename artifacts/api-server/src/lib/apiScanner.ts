@@ -15,7 +15,10 @@ function isTestFixturePath(filePath: string): boolean {
 
 function finding(id: string, severity: Finding["severity"], title: string, description: string, filePath: string, line: number, check: Finding["check"]): Finding {
   const testFixture = isTestFixturePath(filePath);
-  const contextualSeverity = testFixture && (severity === "Critical" || severity === "High")
+  // Test location alone must never downgrade likely real credentials or key material.
+  const secretChecks = new Set(["hardcoded_secret", "hardcoded_jwt_secret", "hardcoded_bearer", "private_key", "committed_env_file"]);
+  const contextualSeverity = testFixture && !secretChecks.has(String(check))
+    && (severity === "Critical" || severity === "High")
     ? "Medium"
     : severity;
   return {
