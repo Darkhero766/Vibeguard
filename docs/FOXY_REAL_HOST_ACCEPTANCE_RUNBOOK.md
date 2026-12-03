@@ -199,7 +199,7 @@ This is the current source of truth; older Beta.5 and pre-fix Beta.6 evidence bl
 
 - Exact code candidate: `e6ab2fcfd373f3473bc6d282eabebfcc105db2c6`; workflow [#46167652859](https://github.com/Darkhero766/Vibeguard/actions/runs/46167652859) passed on Windows, macOS and Ubuntu/Linux.
 - All three reports: 477/477 regression tests, successful workspace/frontend/API typechecks and builds, connector regression, MCP STDIO, curated/holdout/additional-adversarial benchmarks, offline install/CLI/MCP smoke; zero failed qualification steps.
-- Package: `@vibesane/foxy@0.7.0-beta.6`, 33 files, Node.js >=24.15.0, content SHA-256 `39bb5a4893f49c2a035454bb9ac063eb09e41b5a05a826621558bd2280818b98`; unpublished.
+- Package: `@vibesane/foxy@0.7.0-beta.6`, 33 files, Node.js ^24.22.3 || ^26.13.1, content SHA-256 `39bb5a4893f49c2a035454bb9ac063eb09e41b5a05a826621558bd2280818b98`; unpublished.
 - The intended post-approval beta command is `npx @vibesane/foxy@beta install`; it is not available until the owner approves publication and npm namespace/provenance checks pass.
 - Real-host matrix remains pending for each host/OS version. Automated CI does not verify that a live coding-agent app loads or trusts its MCP entry, runs hooks, or enforces completion behavior.
 - Do not enable enforcement in the first pilot. Use disposable repositories and fake data only. Keep PR #70 draft/unmerged; no npm publication, production deployment or production configuration was performed.

@@ -119,7 +119,7 @@ curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent codex
 
 On Windows, install Git for Windows, open Git Bash (not native PowerShell or Command Prompt), navigate to the project root, and run the same command. Git Bash supplies the Bash runtime used by the installer; Node.js, Git, curl and tar must be available there. Native PowerShell is not a supported shell for this `curl | bash` command.
 
-The bootstrap is pinned to Foxy `0.7.0-beta.6` and its matching GitHub prerelease tag. It requires Node.js 24.15.0 or newer, Git, curl and tar. It checks the GitHub release API for a published, non-draft prerelease, verifies the exact release asset name and GitHub SHA-256 digest, rejects unsafe archive paths and links, validates the package identity/runtime/license metadata, and installs a user-local copy under `~/.local/share/foxy` with `~/.local/bin` launchers for `foxy`, `vibesane`, `vibesane-mcp` and `vibesane-cursor-stop`. It does not use npm, modify a global npm installation, run package lifecycle scripts, or execute repository code. The only project configuration changes occur later through `foxy install`, which previews the exact workspace MCP entries and requires interactive consent unless the user explicitly supplies `--yes`. In a non-interactive bootstrap, the verified CLI is installed but the consent prompt is not started; the user runs `foxy install` from an interactive project terminal.
+The bootstrap is pinned to Foxy `0.7.0-beta.6` and its matching GitHub prerelease tag. It requires Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS), Git, curl and tar. It checks the GitHub release API for a published, non-draft prerelease, verifies the exact release asset name and GitHub SHA-256 digest, rejects unsafe archive paths and links, validates the package identity/runtime/license metadata, and installs a user-local copy under `~/.local/share/foxy` with `~/.local/bin` launchers for `foxy`, `vibesane`, `vibesane-mcp` and `vibesane-cursor-stop`. It does not use npm, modify a global npm installation, run package lifecycle scripts, or execute repository code. The only project configuration changes occur later through `foxy install`, which previews the exact workspace MCP entries and requires interactive consent unless the user explicitly supplies `--yes`. In a non-interactive bootstrap, the verified CLI is installed but the consent prompt is not started; the user runs `foxy install` from an interactive project terminal.
 
 The archive contains the Foxy-scoped Apache-2.0 `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt`. That makes the package self-describing; it does not by itself establish that every contribution is legally owned or cleared for public distribution. Complete the ownership and attribution review below before publishing a public release.
 
@@ -169,7 +169,7 @@ The GitHub installer also checks the release asset SHA-256 returned by the GitHu
 
 ## One-command local qualification
 
-From the repository root, with Node.js 24.15.0 or newer, enable pnpm 10.34.9 and install the frozen workspace dependencies once:
+From the repository root, with Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS), enable pnpm 10.34.9 and install the frozen workspace dependencies once:
 
 ```bash
 corepack enable
@@ -264,7 +264,7 @@ Foxy remains local-first and account-independent. Clerk is an optional VibeSane 
 
 The Foxy code candidate `c472bc8cb63ba1f64518c7d7697e545f2be724b2`
 passed [Foxy PR qualification run #46377475437](https://github.com/Darkhero766/Vibeguard/actions/runs/46377475437)
-on Windows x64, macOS and Ubuntu/Linux with Node.js 24.15.0. Every platform
+on Windows x64, macOS and Ubuntu/Linux with Node.js 24.23.0. Every platform
 reported 431/431 release regression tests passed and zero failures. Source
 syntax, workspace project-reference build, standalone scanner build,
 connector/installer regressions, MCP STDIO integration smoke,

@@ -13,10 +13,10 @@ readonly RELEASE_BASE="https://github.com/$REPO/releases/download/$TAG"
 
 fail() { printf 'Foxy installer: %s\n' "$1" >&2; exit 2; }
 for command_name in node git curl tar; do
-  command -v "$command_name" >/dev/null 2>&1 || fail "Install Node.js 24.15+, Git, curl and tar first (missing $command_name)."
+  command -v "$command_name" >/dev/null 2>&1 || fail "Install Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS), Git, curl and tar first (missing $command_name)."
 done
 NODE_BIN="$(command -v node)"
-node -e 'const [a,b]=process.versions.node.split(".").map(Number);if(a<24||(a===24&&b<15))throw Error("Node.js 24.15+ is required")' || fail 'Unsupported Node.js version.'
+node -e 'const [a,b,c]=process.versions.node.split(".").map(Number);const supported=(a===24&&(b>22||(b===22&&c>=3)))||(a===26&&(b>13||(b===13&&c>=1)));if(!supported)throw Error("Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS) is required")' || fail 'Unsupported Node.js version.'
 [[ -n "$HOME" && "$HOME" = /* ]] || fail 'HOME must be an absolute path.'
 
 RELEASE_JSON="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 \
@@ -101,7 +101,7 @@ if(actual!==process.env.FOXY_EXPECTED_PACKAGE_CONTENT_SHA256)throw Error("Packag
 FOXY_PACKAGE_DIR="$PACKAGE_DIR" FOXY_VERSION="$VERSION" node -e '
 const fs=require("node:fs"),p=process.env.FOXY_PACKAGE_DIR,m=JSON.parse(fs.readFileSync(p+"/package.json","utf8"));
 if(m.name!=="@vibesane/foxy"||m.version!==process.env.FOXY_VERSION||m.license!=="Apache-2.0"
- ||m.engines?.node!==">=24.15.0"||m.bin?.foxy!=="./scripts/vibesane.mjs"
+ ||m.engines?.node!=="^24.22.3 || ^26.13.1"||m.bin?.foxy!=="./scripts/vibesane.mjs"
  ||m.bin?.vibesane!=="./scripts/vibesane.mjs"
  ||m.bin?.["vibesane-mcp"]!=="./scripts/agentshield-mcp-stdio.mjs"
  ||m.bin?.["vibesane-cursor-stop"]!=="./scripts/agentshield-cursor-stop.mjs")throw Error("Package identity, license or runtime mismatch");

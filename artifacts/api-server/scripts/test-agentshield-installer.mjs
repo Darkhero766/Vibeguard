@@ -12,14 +12,17 @@ import {
 const root = path.resolve(path.parse(process.cwd()).root, 'foxy-installer-fixture');
 
 
-test('installer runtime preflight rejects unsupported Node versions and operating systems', () => {
-  assert.deepEqual(checkInstallerRuntime('24.15.0', 'linux'), {
-    nodeVersion: 'v24.15.0', platform: 'linux', supported: true,
-  });
-  assert.deepEqual(checkInstallerRuntime('25.1.0', 'darwin').supported, true);
-  assert.throws(() => checkInstallerRuntime('24.14.9', 'linux'), /Node.js 24.15.0 or newer/);
-  assert.throws(() => checkInstallerRuntime('23.99.0', 'win32'), /Node.js 24.15.0 or newer/);
-  assert.throws(() => checkInstallerRuntime('24.22.0', 'freebsd'), /does not support this operating system/);
+test('installer runtime preflight accepts only patched Node.js 24.x and 26.x LTS floors', () => {
+  for (const version of ['24.22.3', '24.23.0', '26.13.1', '26.14.0']) {
+    assert.equal(checkInstallerRuntime(version, 'linux').supported, true, version);
+  }
+  assert.equal(checkInstallerRuntime('24.30.0', 'darwin').supported, true);
+  assert.equal(checkInstallerRuntime('26.20.0', 'win32').supported, true);
+  for (const version of ['24.22.2', '26.13.0', '25.1.0', '23.99.0', '27.0.0']) {
+    assert.throws(() => checkInstallerRuntime(version, 'linux'), /24.22.3\+.*26.13.1\+/,
+      version + ' must remain outside the supported LTS runtime policy');
+  }
+  assert.throws(() => checkInstallerRuntime('24.23.0', 'freebsd'), /does not support this operating system/);
 });
 
 test('installer arguments default to automatic detection and reject unsafe or unknown flags', () => {

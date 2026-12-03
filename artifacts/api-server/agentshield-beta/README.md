@@ -7,7 +7,7 @@ No remote telemetry is collected or transmitted by the local scanner. No source 
 
 ## Requirements and supported hosts
 
-- Node.js **24.15.0 or newer** and Git.
+- Node.js **24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS)** and Git.
 - The packaged runtime is self-contained and has no runtime npm dependencies; package installation must disable lifecycle scripts.
 - MCP STDIO clients: Claude Code, Codex CLI, Cursor, Gemini CLI, Roo Code, VS Code GitHub Copilot, and other compatible clients using MCP STDIO.
 - CI qualification is exercised on Windows, macOS, and Ubuntu/Linux. Actual acceptance in each advertised coding-agent host remains a separate requirement.

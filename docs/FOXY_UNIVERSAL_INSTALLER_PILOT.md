@@ -36,7 +36,7 @@ Keep this source worktree separate from the disposable test repository.
 
 ## 2. Build and test the implementation
 
-Use the repository's pinned toolchain (Node.js 24.15.0 or newer and pnpm 10.34.9):
+Use the repository's pinned toolchain (Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS) and pnpm 10.34.9):
 
 ```bash
 node --version

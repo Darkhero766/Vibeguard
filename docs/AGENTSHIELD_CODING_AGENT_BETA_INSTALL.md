@@ -17,7 +17,7 @@ The intended loop is:
 
 ## Requirements
 
-- Node.js 24.15.0 or newer (the MCP queue uses the built-in `node:sqlite` module)
+- Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS) (the MCP queue uses the built-in `node:sqlite` module)
 - Git
 - Windows and macOS are included in the automated Foxy qualification workflow. Linux is supported by the runtime design but is not covered by that two-platform qualification run.
 - Automated CI does not equal live-host acceptance: each supported host/version combination still requires authenticated setup, restart, approval, tool-call and disconnect validation on a real machine.

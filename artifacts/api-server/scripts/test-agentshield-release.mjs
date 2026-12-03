@@ -162,6 +162,11 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('merge-base --is-ancestor'));
   assert.ok(workflow.includes('environment:') && workflow.includes('name: foxy-github-release'));
   assert.ok(workflow.includes('FOXY_GOVERNANCE_READ_TOKEN'));
+  assert.ok(workflow.includes('name: Node 26 LTS runtime compatibility'));
+  assert.ok(workflow.includes('node-version: "26.14.0"'));
+  assert.ok(workflow.includes('needs: [qualify, runtime-compatibility]'));
+  assert.ok(qualification.includes('node-version: "24.23.0"'));
+  assert.ok(qualification.includes('needs: runtime-compatibility'));
   assert.ok(workflow.includes('branches/main/protection'));
   assert.ok(workflow.includes('confirm_environment_foxy_v_is_tag_only'));
   assert.ok(workflow.includes('FOXY_CONFIRM_ENVIRONMENT_TAG_ONLY'));
@@ -227,7 +232,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('verifyPackageFileManifest'));
   assert.ok(workflow.includes('result.published !== false'));
   assert.ok(governance.includes('typeVerification: "owner-attested"'));
-  assert.equal(workflow.split('ref: ${{ github.sha }}').length - 1, 4);
+  assert.equal(workflow.split('ref: ${{ github.sha }}').length - 1, 5);
   assert.ok(!workflow.includes('npm publish'));
   assert.ok(!workflow.split(String.fromCharCode(10)).some(line => /^  (?:push|release):$/.test(line)));
 });

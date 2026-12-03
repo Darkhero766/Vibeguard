@@ -128,7 +128,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "24.15"
+          node-version: "24.23.0"
           cache: pnpm
 
       - name: Install frozen workspace dependencies
@@ -164,9 +164,50 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  runtime-compatibility:
+    name: Node 26 LTS runtime compatibility
+    needs: validate-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout exact release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # verified immutable commit
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Setup Node 26 LTS
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "26.14.0"
+          cache: pnpm
+
+      - name: Install frozen workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build standalone scanner
+        run: pnpm --filter @workspace/api-server run build:agentshield
+
+      - name: Verify installer, MCP, SQLite queue, package and release compatibility
+        run: |
+          pnpm --filter @workspace/api-server run test:agentshield:installer
+          pnpm --filter @workspace/api-server run test:agentshield:mcp
+          pnpm --filter @workspace/api-server run test:agentshield:jobs
+          pnpm --filter @workspace/api-server run test:agentshield:release
+          pnpm --filter @workspace/api-server run test:agentshield:package
+
   build-release-archive:
     name: Verify matrix, build archive and sign provenance
-    needs: qualify
+    needs: [qualify, runtime-compatibility]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
@@ -261,7 +302,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "24.15"
+          node-version: "24.23.0"
           cache: pnpm
 
       - name: Install frozen workspace dependencies
@@ -305,7 +346,7 @@ jobs:
           if (manifest.name !== '@vibesane/foxy' || manifest.version !== expectedVersion
             || manifest.license !== 'Apache-2.0' || manifest.private === true
             || manifest.repository?.url !== 'https://github.com/Darkhero766/Vibeguard.git'
-            || manifest.engines?.node !== '>=24.15.0'
+            || manifest.engines?.node !== '^24.22.3 || ^26.13.1'
             || requiredFiles.some(file => !manifest.files?.includes(file))) {
             throw new Error('Generated package manifest does not match the approved Foxy release contract.');
           }
@@ -494,7 +535,7 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
-          node-version: "24.15"
+          node-version: "24.23.0"
           package-manager-cache: false
 
       - name: Verify archive and owner attestations before creating a draft release

@@ -17,9 +17,12 @@ const SUPPORTED_HOSTS = Object.freeze(['claude', 'codex', 'cursor', 'gemini', 'r
 export function checkInstallerRuntime(nodeVersion = process.versions.node, platform = process.platform) {
   const match = /^v?(\d+)\.(\d+)\.(\d+)$/.exec(String(nodeVersion));
   if (!match) throw new Error('Could not parse the Node.js runtime version.');
-  const [major, minor] = match.slice(1).map((part) => Number(part));
-  const supportedNode = major > 24 || (major === 24 && minor >= 15);
-  if (!supportedNode) throw new Error('Foxy requires Node.js 24.15.0 or newer; current runtime is v' + nodeVersion + '.');
+  const [major, minor, patch] = match.slice(1).map((part) => Number(part));
+  const supportedNode = (major === 24 && (minor > 22 || (minor === 22 && patch >= 3)))
+    || (major === 26 && (minor > 13 || (minor === 13 && patch >= 1)));
+  if (!supportedNode) {
+    throw new Error('Foxy requires Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS); current runtime is v' + nodeVersion + '.');
+  }
   if (!['win32', 'darwin', 'linux'].includes(platform)) {
     throw new Error('Foxy installer does not support this operating system: ' + platform + '.');
   }
