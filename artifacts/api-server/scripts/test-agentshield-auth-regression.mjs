@@ -97,7 +97,7 @@ test('RLS findings in test migration fixtures are contextualized and downgraded'
  const rls=findings.find(f=>f.check==='rls');
  assert.ok(rls);
  assert.equal(rls.severity,'Medium');
- assert.match(rls.title,/^\\[Test fixture\\]/);
+ assert.match(rls.title,/^\[Test fixture\]/);
  assert.match(rls.description,/not by itself evidence of production exposure/);
 });
 
