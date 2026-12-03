@@ -187,3 +187,44 @@ test('revoking table-wide UPDATE does not erase a separate role-column grant',as
  ));
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
+
+test('a role-column UPDATE grant to PUBLIC is treated as authenticated write access',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO PUBLIC;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a broad policy scoped only to service_role does not widen authenticated policy access',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_service_update ON public.profiles AS PERMISSIVE FOR UPDATE TO service_role USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a PUBLIC grant revocation does not erase a separate authenticated grant',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;\\nGRANT UPDATE (role) ON TABLE public.profiles TO PUBLIC;\\nREVOKE UPDATE (role) ON TABLE public.profiles FROM PUBLIC;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a PUBLIC role-column grant revoked from PUBLIC removes its own signal',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO PUBLIC;\\nREVOKE UPDATE (role) ON TABLE public.profiles FROM PUBLIC;'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a multi-grantee column grant recognizes authenticated among other roles',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO anon, authenticated;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a PUBLIC policy is included in the effective authenticated policy set',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_public_update ON public.profiles AS PERMISSIVE FOR UPDATE TO PUBLIC USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
