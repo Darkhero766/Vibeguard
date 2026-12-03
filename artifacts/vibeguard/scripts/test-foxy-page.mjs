@@ -35,7 +35,7 @@ assert.ok(styles.includes('foxy-orbit-system') && styles.includes('preserve-3d')
 assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'), 'The Foxy 3D motion must respect reduced-motion preferences.');
 assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.includes('Cursor'), 'The target host integrations must be visible.');
 assert.ok(page.includes('Get Foxy for your agent') && page.includes('id="install"'), 'The hero install CTA must navigate to the installer panel.');
-assert.ok(page.includes('aria-label="AI agent install target"'), 'The host selector must be labelled for assistive technology.');
+assert.ok(page.includes('aria-labelledby="foxy-agent-target-label"') && page.includes('id="foxy-agent-target-label"'), 'The host selector must be labelled for assistive technology.');
 assert.ok(page.includes('INSTALL_COMMANDS'), 'The page must expose a host-specific one-command installer map.');
 for (const host of ['auto', 'codex', 'claude', 'cursor']) {
   assert.ok(page.includes('--agent ' + host), 'The one-command installer must support the ' + host + ' target.');
