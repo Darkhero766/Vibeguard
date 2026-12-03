@@ -183,7 +183,10 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(governance.includes('checks.strict !== true'));
   assert.ok(governance.includes('ownerConfirmedTagOnly !== true'));
   assert.ok(governance.includes('ownerConfirmedNoBypass !== true'));
-  assert.ok(governance.includes('review.commit_id === pr.head.sha'));
+  assert.ok(governance.includes('review.commit_id !== pr.head.sha'),
+    'The approval filter must reject reviews not tied to the exact final PR head.');
+  assert.ok(governance.includes('review.state !== "APPROVED"'),
+    'The approval filter must reject reviews that are not approvals.');
   assert.ok(governance.includes('review.user.login !== pr.user?.login'));
   assert.ok(governance.includes('review.user?.type === "User"'));
   assert.ok(governance.includes('Foxy immutable beta tags'));
@@ -340,7 +343,7 @@ test('release governance verifier accepts only fully protected main policy', () 
 
   const bypass = validMainProtection();
   bypass.protection.required_pull_request_reviews.bypass_pull_request_allowances.apps = ['automation'];
-  assert.throws(() => verifyMainBranchProtection(bypass.summary, bypass.protection), /bypass actors/);
+  assert.throws(() => verifyMainBranchProtection(bypass.summary, bypass.protection), /explicitly expose empty user, team and app pull-request review bypass lists/);
 
   const missingReviewBypass = validMainProtection();
   delete missingReviewBypass.protection.required_pull_request_reviews.bypass_pull_request_allowances;
