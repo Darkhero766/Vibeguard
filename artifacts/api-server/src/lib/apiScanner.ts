@@ -1,5 +1,6 @@
 import type { Finding, ScanReport } from "@workspace/api-zod";
 import { readRepositoryFilesWithStats, type RepositoryReadCoverage } from "./githubRepoReader";
+import { contextualizeTestFixtureFinding } from "./scannerFindingContext";
 
 type RepositoryFile = { path: string; content: string };
 
@@ -7,33 +8,10 @@ function lineAt(content: string, index: number): number {
   return content.slice(0, index).split("\n").length;
 }
 
-function isTestFixturePath(filePath: string): boolean {
-  const normalized = filePath.replace(/\\/g, "/");
-  return /(^|\/)(?:test|tests|__tests__|spec|e2e|fixtures|mocks)(?:\/|$)/i.test(normalized)
-    || /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(normalized);
-}
 
 function finding(id: string, severity: Finding["severity"], title: string, description: string, filePath: string, line: number, check: Finding["check"]): Finding {
-  const testFixture = isTestFixturePath(filePath);
-  // Test location alone must never downgrade likely real credentials or key material.
-  const secretChecks = new Set(["hardcoded_secret", "hardcoded_jwt_secret", "hardcoded_bearer", "private_key", "committed_env_file"]);
-  const contextualSeverity = testFixture && !secretChecks.has(String(check))
-    && (severity === "Critical" || severity === "High")
-    ? "Medium"
-    : severity;
-  return {
-    id,
-    severity: contextualSeverity,
-    title: testFixture ? "[Test fixture] " + title : title,
-    description: testFixture
-      ? description + " Source location is a recognized test/fixture path; this is not by itself evidence of production exposure."
-      : description,
-    filePath,
-    line,
-    check,
-  };
+  return contextualizeTestFixtureFinding({ id, severity, title, description, filePath, line, check });
 }
-
 function stripSqlComments(sql: string): string {
   // Retain character offsets and newlines for precise findings and event order.
   const blank = (match: string) => match.replace(/[^\n]/g, " ");
