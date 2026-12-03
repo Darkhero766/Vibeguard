@@ -8,9 +8,9 @@ function lineAt(content: string, index: number): number {
 }
 
 function isTestFixturePath(filePath: string): boolean {
-  const normalized = filePath.replace(/\\\\/g, "/");
-  return /(^|\\/)(?:test|tests|__tests__|spec|e2e|fixtures|mocks)(?:\\/|$)/i.test(normalized)
-    || /\\.(?:test|spec)\\.[cm]?[jt]sx?$/i.test(normalized);
+  const normalized = filePath.replace(/\\/g, "/");
+  return /(^|\/)(?:test|tests|__tests__|spec|e2e|fixtures|mocks)(?:\/|$)/i.test(normalized)
+    || /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(normalized);
 }
 
 function finding(id: string, severity: Finding["severity"], title: string, description: string, filePath: string, line: number, check: Finding["check"]): Finding {
