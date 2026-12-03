@@ -52,7 +52,7 @@ test('extended non-secret Critical findings in test fixtures are contextualized'
  };
  const result = await contextFinding(finding);
  assert.equal(result.severity, 'Medium');
- assert.match(result.title, /^\\[Test fixture\\]/);
+ assert.match(result.title, /^\[Test fixture\]/);
  assert.match(result.description, /not by itself evidence of production exposure/);
 });
 
@@ -69,7 +69,7 @@ test('extended credential findings remain Critical inside test fixtures', async 
   };
   const result = await contextFinding(finding);
   assert.equal(result.severity, 'Critical', check);
-  assert.doesNotMatch(result.title, /^\\[Test fixture\\]/, check);
+  assert.doesNotMatch(result.title, /^\[Test fixture\]/, check);
  }
 });
 
@@ -131,7 +131,7 @@ test('test-path context never downgrades literal JWT signing secrets',async()=>{
  const secret=findings.find(f=>f.check==='hardcoded_jwt_secret');
  assert.ok(secret);
  assert.equal(secret.severity,'High');
- assert.match(secret.title,/^\\[Test fixture\\]/);
+ assert.match(secret.title,/^\[Test fixture\]/);
 });
 
 test('internal Supabase auth schema tables are not assumed to be API-exposed',async()=>{
