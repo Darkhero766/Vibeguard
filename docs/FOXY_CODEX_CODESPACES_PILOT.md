@@ -1,4 +1,4 @@
-> **Current exact-source evidence (28 November 2026):** `a0651317c1cb16170d563867adcf5ddff08d5927`, [three-OS Actions run #46169706820](https://github.com/Darkhero766/Vibeguard/actions/runs/46169706820): Windows, macOS and Ubuntu/Linux all passed; 479/479 regression tests per OS; 33-file package content SHA-256 `2a0405717fd3a8873e74eded393de73a286c70fd71a2626c24cab841cc7a95fa`. Every packaged file digest matches across OSes. The release report remains `candidate_for_independent_human_review`; this is not independent review or launch approval. The last non-documentation code/UI delta was four commits beyond this package source and changed only the website Foxy page, SEO generation and related assertions; no packaged runtime files changed. Later commits in the resumed session refreshed documentation only. Fetch the live PR head before checkout; the web/SEO delta still needs an exact-head build check.
+> **Historical pilot instructions:** the SHA and run IDs below are from 28 November and are not current release evidence. For a current acceptance session, fetch the live PR #74 head, verify its exact package manifest, and use a locally built package from that exact checkout. The current Foxy review/installer runbook is `docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md`. The last non-documentation code/UI delta was four commits beyond this package source and changed only the website Foxy page, SEO generation and related assertions; no packaged runtime files changed. Later commits in the resumed session refreshed documentation only. Fetch the live PR head before checkout; the web/SEO delta still needs an exact-head build check.
 
 # Foxy beta.6 — Codex CLI pilot in GitHub Codespaces
 
@@ -25,7 +25,7 @@ This leaves your current checkout and any uncommitted work untouched.
 
 ```bash
 git status --short
-git fetch origin feat/agentshield-cross-platform-autoconnect
+git fetch origin fix/foxy-sql-rls-policy-false-negatives
 git worktree add --detach ../foxy-codex-pilot-source a0651317c1cb16170d563867adcf5ddff08d5927
 cd ../foxy-codex-pilot-source
 git rev-parse HEAD
