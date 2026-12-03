@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile, readFile, readdir, rename } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -163,6 +163,29 @@ export async function mapWithConcurrency(items, concurrency, mapper) {
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, () => worker()));
   return results;
+}
+
+/**
+ * Persist one completed project result as an atomic, source-free checkpoint.
+ * The benchmark artifact can still be diagnosed when a runner is cancelled
+ * before the consolidated report is written.
+ */
+export async function writeProjectCheckpoint(outputDirectory, project) {
+  if (!project || typeof project !== 'object' || !/^[A-Z]\\d{2}$/.test(project.id || '')) {
+    throw new TypeError('Project checkpoint requires a valid frozen project ID.');
+  }
+  await mkdir(outputDirectory, { recursive: true });
+  const destination = path.join(outputDirectory, 'progress-' + project.id + '.json');
+  const temporary = destination + '.tmp';
+  const payload = JSON.stringify({ schemaVersion: 1, project }, null, 2) + '\\n';
+  await writeFile(temporary, payload, { mode: 0o600, flag: 'wx' });
+  try {
+    await rename(temporary, destination);
+  } catch (error) {
+    await rm(temporary, { force: true });
+    throw error;
+  }
+  return destination;
 }
 
 export function reconcileScannedFiles(scannerReport, providedFiles) {
@@ -509,6 +532,18 @@ async function main() {
     ? path.resolve(process.env.FOXY_EXTERNAL_BENCHMARK_OUTPUT)
     : await mkdtemp(path.join(os.tmpdir(), 'foxy-external-output-'));
   await mkdir(outputDir, { recursive: true });
+  const progressStatePath = path.join(outputDir, 'progress-run.json');
+  await writeFile(progressStatePath, JSON.stringify({
+    schemaVersion: 1,
+    state: 'running',
+    startedAt: runStartedAt,
+    scannerRevision,
+    scannerBinarySha256,
+    datasetManifestSha256: manifestSha256,
+    datasetId: manifest.datasetId,
+    expectedProjects: manifest.projects.map(project => project.id),
+    note: 'Per-project progress-*.json files are completed, source-free scan checkpoints; missing files were not completed.',
+  }, null, 2) + '\\n', { mode: 0o600 });
   let projects = [];
   try {
     projects = await mapWithConcurrency(manifest.projects, MAX_CONCURRENT_PROJECTS, async project => {
@@ -530,8 +565,22 @@ async function main() {
       console.log('  ' + result.id + ' ' + result.status + ' | files ' + String(result.scannedFileCount ?? 0)
         + '/' + String(result.supportedCandidateFileCount ?? 0)
         + ' | alerts ' + result.findingCount);
+      await writeProjectCheckpoint(outputDir, result);
       return result;
     });
+    await writeFile(progressStatePath, JSON.stringify({
+      schemaVersion: 1,
+      state: 'completed',
+      startedAt: runStartedAt,
+      completedAt: new Date().toISOString(),
+      scannerRevision,
+      scannerBinarySha256,
+      datasetManifestSha256: manifestSha256,
+      datasetId: manifest.datasetId,
+      expectedProjects: manifest.projects.map(project => project.id),
+      completedProjects: projects.map(project => project.id),
+    }, null, 2) + '\\n', { mode: 0o600 });
+
     const alerts = projects.flatMap(project => project.findings.map(f => ({
       ...f, projectId: project.id, repository: project.repository, commit: project.commit,
     })));
@@ -619,6 +668,12 @@ async function main() {
     evidenceFileHashes['external-benchmark-report.sha256'] = createHash('sha256').update(reportSidecar).digest('hex');
     const adjudicationBytes = Buffer.from(JSON.stringify(adjudication, null, 2) + '\n', 'utf8');
     evidenceFileHashes['external-benchmark-adjudication.template.json'] = createHash('sha256').update(adjudicationBytes).digest('hex');
+    // Bind progress checkpoints into the final evidence manifest as well.
+    const progressFiles = (await readdir(outputDir)).filter(name =>
+      name === 'progress-run.json' || /^progress-[A-Z]\\d{2}\\.json$/.test(name)).sort();
+    for (const name of progressFiles) {
+      evidenceFileHashes[name] = createHash('sha256').update(await readFile(path.join(outputDir, name))).digest('hex');
+    }
     const evidenceManifest = {
       schemaVersion: 1, datasetId: report.datasetId, scannerRevision, scannerBinarySha256,
       datasetManifestSha256: manifestSha256, reportSha256, fileHashAlgorithm: 'sha256',
