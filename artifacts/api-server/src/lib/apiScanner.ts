@@ -7,8 +7,28 @@ function lineAt(content: string, index: number): number {
   return content.slice(0, index).split("\n").length;
 }
 
+function isTestFixturePath(filePath: string): boolean {
+  const normalized = filePath.replace(/\\\\/g, "/");
+  return /(^|\\/)(?:test|tests|__tests__|spec|e2e|fixtures|mocks)(?:\\/|$)/i.test(normalized)
+    || /\\.(?:test|spec)\\.[cm]?[jt]sx?$/i.test(normalized);
+}
+
 function finding(id: string, severity: Finding["severity"], title: string, description: string, filePath: string, line: number, check: Finding["check"]): Finding {
-  return { id, severity, title, description, filePath, line, check };
+  const testFixture = isTestFixturePath(filePath);
+  const contextualSeverity = testFixture && (severity === "Critical" || severity === "High")
+    ? "Medium"
+    : severity;
+  return {
+    id,
+    severity: contextualSeverity,
+    title: testFixture ? "[Test fixture] " + title : title,
+    description: testFixture
+      ? description + " Source location is a recognized test/fixture path; this is not by itself evidence of production exposure."
+      : description,
+    filePath,
+    line,
+    check,
+  };
 }
 
 function stripSqlComments(sql: string): string {
@@ -92,11 +112,17 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
   // identifier case. Keeping the two forms distinct prevents "Notes" and
   // notes from sharing one synthetic RLS state.
   const tableDdl = /\b(create\s+table\s+(?:if\s+not\s+exists\s+)?|drop\s+table\s+(?:if\s+exists\s+)?|alter\s+table\s+(?:if\s+exists\s+)?)(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))/gi;
+  // Only schemas exposed by the standard Supabase API are assumed reachable by
+  // untrusted API callers. Internal schemas such as auth and extensions are not
+  // automatically reported. Custom exposed schemas require project API config,
+  // which is outside this bounded static inference.
+  const automaticallyExposedSchemas = new Set(["public", "storage"]);
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     for (const match of sql.matchAll(tableDdl)) {
       const schema = sqlIdentifier(match[2], match[3]);
       const table = sqlIdentifier(match[4], match[5]);
+      if (!automaticallyExposedSchemas.has(schema)) continue;
       const id = lineage(file.path) + "\u0000" + schema + "." + table;
       const action = match[1].trim().toLowerCase();
       const line = lineAt(file.content, match.index ?? 0);
