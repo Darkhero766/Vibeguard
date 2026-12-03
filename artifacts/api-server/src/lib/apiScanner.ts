@@ -215,8 +215,10 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
   // privileged admin function trusts that role. Separate migration roots
   // never contribute evidence to one another.
   type ProfilePolicy = { selfUpdate: boolean; unconditionalCheck: boolean; permissive: boolean };
+  type GrantEvidence = { path: string; line: number };
   const profileScopes = new Map<string, {
-    grant: { path: string; line: number } | null;
+    tableUpdateGrant: GrantEvidence | null;
+    roleColumnUpdateGrant: GrantEvidence | null;
     policies: Map<string, ProfilePolicy>;
     trustsRole: boolean;
   }>();
@@ -225,7 +227,10 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const sql = stripSqlComments(file.content);
     const key = lineage(file.path);
     const state = profileScopes.get(key) ?? {
-      grant: null, policies: new Map<string, ProfilePolicy>(), trustsRole: false,
+      tableUpdateGrant: null,
+      roleColumnUpdateGrant: null,
+      policies: new Map<string, ProfilePolicy>(),
+      trustsRole: false,
     };
     for (const policy of sql.matchAll(profilePolicyPattern)) {
       const schema = sqlIdentifier(policy[4], policy[5]);
@@ -253,13 +258,35 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
         && /\bauth\.uid\s*\(/i.test(effectiveCheck)
         && !/\brole\b/i.test(effectiveCheck);
       const unconditionalCheck = permissive && /^\s*true\s*$/i.test(effectiveCheck);
-      state.policies.set(policyName, { selfUpdate, unconditionalCheck, permissive });
-    }
-    if (/\bis_platform_admin\s*\(/i.test(sql) && /\brole\s*=\s*'admin'/i.test(sql)) {
-      state.trustsRole = true;
-    }
-    for (const grant of sql.matchAll(/\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\([^)]*\))?)\s+on\s+(?:table\s+)?(?:public\.)?profiles\s+(?:to|from)\s+authenticated\s*;/gi)) {
-      if (grant[1].toLowerCase() === "revoke") state.grant = null;
+      state.policies.set(policyName, { selfUpdate, uncondit    // Table-wide UPDATE and a column-only UPDATE grant on "role" are both
+    // sufficient privileges for self-promotion when the effective RLS
+    // policies permit the row update. Track them independently so revoking one
+    // privilege form does not erase the other.
+    const profileGrantPattern = /\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\(([^)]*)\))?)\s+on\s+(?:table\s+)?(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+(?:to|from)\s+authenticated\s*;/gi;
+    for (const grant of sql.matchAll(profileGrantPattern)) {
+      const schema = sqlIdentifier(grant[4], grant[5]);
+      const table = sqlIdentifier(grant[6], grant[7]);
+      if (schema !== "public" || table !== "profiles") continue;
+      const action = grant[1].toLowerCase();
+      const privilege = grant[2].trim();
+      const columns = grant[3];
+      const evidence = { path: file.path, line: lineAt(file.content, grant.index ?? 0) };
+      if (/^all(?:\s+privileges)?$/i.test(privilege) ||
+          (/^update\b/i.test(privilege) && columns === undefined)) {
+        state.tableUpdateGrant = action === "revoke" ? null : evidence;
+        continue;
+      }
+      if (!/^update\b/i.test(privilege) || columns === undefined) continue;
+      const includesRole = columns.split(",").some((column) => {
+        const value = column.trim();
+        const quoted = /^"((?:""|[^"])*)"$/.exec(value);
+        const bare = /^([A-Za-z_][A-Za-z0-9_$]*)$/.exec(value);
+        return sqlIdentifier(quoted?.[1], bare?.[1], "") === "role";
+      });
+      if (includesRole) {
+        state.roleColumnUpdateGrant = action === "revoke" ? null : evidence;
+      }
+    }null;
       else if (!/\bupdate\s*\(/i.test(grant[2])) state.grant = {
         path: file.path, line: lineAt(file.content, grant.index ?? 0),
       };
@@ -271,13 +298,14 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const hasSelfUpdate = survivingPolicies.some(policy => policy.permissive && policy.selfUpdate);
     const hasUnconditionalPermissiveCheck = survivingPolicies.some(policy =>
       policy.permissive && policy.unconditionalCheck);
-    if (!state.grant || !hasSelfUpdate || !hasUnconditionalPermissiveCheck || !state.trustsRole) continue;
+    const grantEvidence = state.tableUpdateGrant ?? state.roleColumnUpdateGrant;
+    if (!grantEvidence || !hasSelfUpdate || !hasUnconditionalPermissiveCheck || !state.trustsRole) continue;
     findings.push(finding(
-      "role-self-promotion-" + state.grant.path + "-" + state.grant.line,
+      "role-self-promotion-" + grantEvidence.path + "-" + grantEvidence.line,
       "High",
       "Profile self-update may permit promotion to an administrative role",
-      "A table-wide authenticated UPDATE grant, owner-scoped self-update policy and a separate permissive policy with an unconditional WITH CHECK expression appear together. PostgreSQL OR-combines permissive policies. Check effective column privileges, remaining restrictive policies and deployed migration order before confirming the escalation.",
-      state.grant.path, state.grant.line, "role_self_promotion",
+      "An authenticated table-wide UPDATE grant or a column-level UPDATE grant on the role column, an owner-scoped self-update policy and a separate permissive policy with an unconditional WITH CHECK expression appear together. PostgreSQL OR-combines permissive policies. Check effective column privileges, remaining restrictive policies and deployed migration order before confirming the escalation.",
+      grantEvidence.path, grantEvidence.line, "role_self_promotion",
     ));
   }
 
