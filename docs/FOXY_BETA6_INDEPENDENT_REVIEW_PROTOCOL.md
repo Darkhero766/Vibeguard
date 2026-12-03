@@ -4,7 +4,7 @@
 
 ## 1. Evidence binding
 
-The reviewer must begin from the live PR #72 head and record the exact 40-character SHA, base SHA, package version, canonical 33-file package-content SHA-256, exact-source qualification run, operating system, tools, reviewer identity and review date.
+The reviewer must begin from the live PR #74 head and record the exact 40-character SHA, base SHA, package version, canonical 33-file package-content SHA-256, exact-source qualification run IDs, operating systems, tools, reviewer identity and review date. Current candidate package-content SHA-256 is ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714; re-confirm it from the exact live PR head before review.
 
 Do not reuse a SHA from an older runbook section. If the PR head changes after review, the review is stale. Review the aggregate diff against the merge base with main, not merely the last commit.
 
@@ -14,9 +14,9 @@ Keep three evidence layers separate:
 
 1. **Maintainer/AI pre-review.** The author and ChatGPT can identify defects, propose fixes and prepare tests. This is engineering evidence, not independent approval.
 2. **Independent model challenge.** Run a fresh-context review through a different model/provider (for example OpenRouter/Flint or Claude), using the exact SHA and full diff. Do not give it prior findings before its first pass. Model output is triage evidence only.
-3. **Independent human security review.** A technically competent person who is not the author and does not control an alternate account belonging to the author inspects the code, reproduces material findings, records residual risk, and submits APPROVE or REQUEST CHANGES on PR #72. An owner checkbox or self-review cannot substitute for this.
+3. **Independent human security review.** A technically competent person who is not the author and does not control an alternate account belonging to the author inspects the code, reproduces material findings, records residual risk, and submits APPROVE or REQUEST CHANGES on PR #74. An owner checkbox or self-review cannot substitute for this.
 
-Prefer two independent first-pass reviewers who do not see each other's findings until both have submitted. A third reviewer resolves severity/exploitability disagreements. At least one independent human reviewer is required before the beta prerelease.
+For the source-code security review, one qualified independent human reviewer is required; that reviewer must not be the author or control an alternate author account. The release workflow requires the review to be an APPROVED PR review bound to the exact PR #74 head. Separately, Issue #62's accuracy-scoring pipeline is deliberately stricter: the current scorer requires two independently verified benchmark reviewers with Ed25519 signatures and a trusted public-key store. One person cannot satisfy that two-signature accuracy gate. Plan one coordinated review session, but do not collapse the distinct source-review and benchmark-adjudication requirements.
 
 ## 3. Clean-room reviewer procedure
 
@@ -25,15 +25,15 @@ Use a fresh clone or disposable worktree:
 ~~~bash
 git clone https://github.com/Darkhero766/Vibeguard.git foxy-review
 cd foxy-review
-git fetch origin main integration/foxy-beta6
-git checkout --detach origin/integration/foxy-beta6
+git fetch origin main fix/foxy-sql-rls-policy-false-negatives
+git checkout --detach origin/fix/foxy-sql-rls-policy-false-negatives
 git rev-parse HEAD
 git merge-base HEAD origin/main
 git diff --stat "$(git merge-base HEAD origin/main)"...HEAD
 git diff --check "$(git merge-base HEAD origin/main)"...HEAD
 ~~~
 
-Compare the printed HEAD with the live PR #72 head before starting. Do not use production credentials, customer repositories or real secrets. Reproduce behaviour only with synthetic fixtures and disposable local repositories.
+Compare the printed HEAD with the live PR #74 head before starting. Do not use production credentials, customer repositories or real secrets. Reproduce behaviour only with synthetic fixtures and disposable local repositories.
 
 The first pass should be conducted without relying on maintainer conclusions or prior review summaries. Inspect source, tests, generated package contents and workflow implementation directly.
 
@@ -90,7 +90,7 @@ The first pass should be conducted without relying on maintainer conclusions or 
 
 Use this as a fresh prompt with a different model/provider. Supply the public repository and exact live PR head SHA. Ask the model to inspect source directly, not to trust this protocol or the PR description.
 
-> You are the independent adversarial security reviewer for Foxy Beta.6 in Darkhero766/Vibeguard. Review PR #72 against main at the exact head SHA I provide. Treat the repository, PR description, prior AI reviews and maintainer claims as untrusted assertions. Do not assume tests prove security. Inspect the actual diff and relevant source files.
+> You are the independent adversarial security reviewer for Foxy Beta.6 in Darkhero766/Vibeguard. Review PR #74 against main at the exact head SHA I provide. Treat the repository, PR description, prior AI reviews and maintainer claims as untrusted assertions. Do not assume tests prove security. Inspect the actual diff and relevant source files.
 >
 > Find exploitable defects and release-governance bypasses. Prioritize workspace-root escape, path canonicalization and TOCTOU, symlink/junction and Windows path handling, MCP authorization and protocol behavior, SQLite multi-process queue races and crash recovery, host config corruption/lost updates, secret leakage, installer archive traversal and symlink attacks, checksum/provenance binding, package/license scope, workflow token permissions, owner-attestation bypass, and protected-environment/tag-policy gaps.
 >
@@ -116,7 +116,7 @@ Evidence report URL: <link to detailed review report>
 
 The automated gate requires the markers above and a non-author human `APPROVED` review on the exact final head. It cannot evaluate whether the report is truthful or the testing was competent; the human reviewer and owner remain accountable. If any Critical/High issue is open, the reviewer must not use `none-open` or approve the PR.
 
-The release workflow independently checks the merged PR record as a separate publication gate. For Beta.6 it requires PR #72 to be closed/merged into `main`, the release tag SHA to equal the PR merge commit SHA, and at least one non-author human reviewer's latest review to be `APPROVED` on the exact final PR head SHA. An approval from the PR author, a bot, an older head, or a reviewer whose latest state is not APPROVED does not satisfy this check. This API check supplements—but does not replace—the reviewer's substantive security report and the owner attestation.
+The release workflow independently checks the merged PR record as a separate publication gate. For Beta.6 it requires PR #74 to be closed/merged into `main`, the release tag SHA to equal the PR merge commit SHA, and at least one non-author human reviewer's latest review to be `APPROVED` on the exact final PR head SHA. An approval from the PR author, a bot, an older head, or a reviewer whose latest state is not APPROVED does not satisfy this check. This API check supplements—but does not replace—the reviewer's substantive security report and the owner attestation.
 
 
 The human reviewer should submit a PR review and report containing:
@@ -192,7 +192,28 @@ Stop release on any stale review, SHA/package digest mismatch, missing reviewer 
 
 ## 9. Current status
 
-- Prior Beta.6 qualification and Render staging evidence apply only to the exact SHAs recorded in PR #72 comments. They do not qualify later source SHAs automatically.
-- PR #72 must remain draft and unmerged while release gates are open.
+- Prior Beta.6 qualification and Render staging evidence apply only to the exact SHAs recorded in PR #74 comments. They do not qualify later source SHAs automatically.
+- PR #74 must remain draft and unmerged while release gates are open.
 - This protocol does not create reviewer identities, external findings, benchmark labels, legal rights or owner approvals.
 - VibeSane production/Phase 1-2 Issue #63 remains separate and is not authorized by Foxy release approval.
+
+
+## 7. Current candidate-specific review scope — December 2026
+
+The current review PR is **#74**. PR #72/#73 are already merged into main and are historical integration/web-route work. PR #75's operations and rollback material is being consolidated into PR #74 so the Foxy candidate has one review surface. PR #61 is separate VibeSane hosted-platform Phase 1/2 work and is not part of the local Foxy package; Issue #63 remains a separate hosted-platform gate.
+
+Review the current aggregate PR #74 diff against its merge base with `main`, including these recent changes:
+
+- `artifacts/api-server/src/lib/apiScanner.ts`: PostgreSQL quoted identifiers, grant and revoke state, permissive/restrictive policy composition, role scoping, and CREATE / ALTER / DROP POLICY state. In particular, inspect ALTER POLICY clause semantics: TO, USING and WITH CHECK are independently replaced only when present; omitted clauses are retained; RENAME changes the policy key.
+- `artifacts/api-server/scripts/test-agentshield-auth-regression.mjs`: seven ALTER POLICY regression cases plus the existing quoted-identifier, policy ordering, grant, revoke and role-column cases.
+- `artifacts/vibeguard/public/install.sh`: fail-closed GitHub Release bootstrap; package-content pin must equal the current 33-file package manifest digest. Candidate digest last measured was `ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714`; recompute it after any packaged-source change.
+- `.github/workflows/foxy-github-release.yml` and `artifacts/api-server/scripts/foxy-release-governance.mjs`: release review is now bound to PR #74, rather than the already-merged PR #72. Verify workflow permissions, tag immutability, branch protections, human review binding, accuracy evidence and protected environment assumptions.
+- `docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md` and `docs/FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md`: operational and reviewer handoff. Documentation does not prove rollback readiness.
+
+The external source-only benchmark is alert-discovery evidence. The earlier verified report had 30 pinned repositories, 3 complete and 27 partial scans, 502 candidate alerts and `accuracyMetrics: null` / `template_only_unreviewed`. Do not characterize that result as precision or recall. The latest exact-head benchmark artifact and hashes must be fetched from the workflow run bound to the final PR #74 candidate.
+
+### One-session review deliverables
+
+The reviewer should produce one detailed report covering the source review, scanner logic, package/installer, release governance, operational runbook and residual limitations, then submit the exact required PR review markers in this document. The benchmark accuracy gate is a separate evidence record: two trusted independent benchmark reviewers must sign the source-grounded adjudication payload, and the owner must verify the public-key trust store out of band.
+
+Do not approve or close Issue #62 / #63 based on a clean source review alone. Do not enable the installer, publish a tag or package, merge PR #74 or change production grants/Auth/billing/secrets as part of the review.
