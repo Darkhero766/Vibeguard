@@ -1,0 +1,327 @@
+{
+  "schemaVersion": 1,
+  "datasetId": "foxy-external-corpus-2026-12-01-v1",
+  "frozenAt": "2026-12-01",
+  "selectionMethod": "Purposeful stratified candidate sample: three established intentionally vulnerable training applications plus 27 public JavaScript/TypeScript/backend reference projects. This is not a random sample and the 27 reference projects are unlabeled, not presumed clean.",
+  "policy": {
+    "sourceOnly": true,
+    "executeProjectCode": false,
+    "installProjectDependencies": false,
+    "submodules": false,
+    "maxSupportedFilesPerProject": 200,
+    "maxScannerFilesPerProject": 200,
+    "maxConcurrentProjects": 4,
+    "fileSelectionMethod": "sha256_priority_sample_without_replacement",
+    "maxFileBytes": 1000000,
+    "maxTotalBytesPerProject": 8000000,
+    "unsupportedAndIgnoredFilesMustBeReported": true,
+    "rawSourceMustNotBeIncludedInArtifacts": true
+  },
+  "licenseMetadata": {
+    "verifiedAt": "2026-12-01",
+    "provenance": "GitHub repository metadata SPDX license fields inspected when assembling this manifest; workflow additionally verifies a root license file is present.",
+    "limitation": "Metadata and a license file are not independent legal clearance. Per-project license obligations and redistribution rights still require review."
+  },
+  "projects": [
+    {
+      "id": "P01",
+      "repository": "OWASP/NodeGoat",
+      "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+      "licenseSpdx": "Apache-2.0",
+      "commitDate": "2023-06-21",
+      "cohort": "vulnerable_training_lab",
+      "rationale": "OWASP intentionally vulnerable Node.js learning application.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P02",
+      "repository": "juice-shop/juice-shop",
+      "commit": "bbcf269708853b5b0456566e66f812e9104117cc",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-28",
+      "cohort": "vulnerable_training_lab",
+      "rationale": "OWASP intentionally insecure web application; scanner findings still require rule-level adjudication.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P03",
+      "repository": "appsecco/dvna",
+      "commit": "9ba473add536f66ac9007966acb2a775dd31277a",
+      "licenseSpdx": "MIT",
+      "commitDate": "2023-11-08",
+      "cohort": "vulnerable_training_lab",
+      "rationale": "Damn Vulnerable NodeJS Application, intended for security testing and education.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P04",
+      "repository": "vercel/examples",
+      "commit": "687afb4fba21d554e5fd93fac549555722d3d56f",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-27",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Vercel examples collection; mixed example applications, not a clean negative control.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P05",
+      "repository": "supabase/supabase-js",
+      "commit": "11831cf723b4908439bfa1a6491b04ac39176da3",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Supabase JavaScript client library.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P06",
+      "repository": "supabase/supabase",
+      "commit": "3dcb524f9e8a542d11b9fdba6e8fd2a7dd479213",
+      "licenseSpdx": "Apache-2.0",
+      "commitDate": "2026-12-01",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Supabase monorepo; broad source scope may exceed bounded scanner coverage.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P07",
+      "repository": "expressjs/express",
+      "commit": "43fca52d28a422c8be48fd489cbd4f2d6152bab6",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-02",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Express web framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P08",
+      "repository": "fastify/fastify",
+      "commit": "a319fa2dfcfa03452a555c621afb867634946b23",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Fastify web framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P09",
+      "repository": "nestjs/nest",
+      "commit": "cc26a1d34fbf12ad74c69c011101b7c43bb973d1",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "NestJS framework source.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P10",
+      "repository": "honojs/hono",
+      "commit": "717dc17cb80bff270ddc557614fe3c3e1b916a1f",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-26",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Hono web framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P11",
+      "repository": "sveltejs/kit",
+      "commit": "ceaa5b7667f383c9f623856f02cd8e2ac081a536",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "SvelteKit framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P12",
+      "repository": "nuxt/nuxt",
+      "commit": "398ec114b7527699b5f6993bbe568fb8d9e944a6",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Nuxt framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P13",
+      "repository": "vitejs/vite",
+      "commit": "10889fad8973de24900212c2c487de433aa66763",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Vite build tool and development server.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P14",
+      "repository": "remix-run/react-router",
+      "commit": "2b87b3182acd12fb94dd48f8aba21941f83bfc8f",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "React Router framework and routing library.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P15",
+      "repository": "trpc/trpc",
+      "commit": "ebd9153308da5d49bf812d7933501c71de9432e2",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "tRPC type-safe API framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P16",
+      "repository": "prisma/prisma-examples",
+      "commit": "45d6bf6193c66bc869240df90c75b2e4b45d008f",
+      "licenseSpdx": "Apache-2.0",
+      "commitDate": "2026-11-10",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Prisma example applications.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P17",
+      "repository": "payloadcms/payload",
+      "commit": "96bb8bacd689fe7a1bd77e5907a9162a03a0096e",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-12-01",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Payload CMS source.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P18",
+      "repository": "appwrite/appwrite",
+      "commit": "04d5fa2eb26ff3fa40e00905015722e8a6cb8422",
+      "licenseSpdx": "BSD-3-Clause",
+      "commitDate": "2026-12-01",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Appwrite backend platform.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P19",
+      "repository": "parse-community/parse-server",
+      "commit": "84aa456e532167992b3d17993faa4492e9befb9d",
+      "licenseSpdx": "Apache-2.0",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Parse Server backend.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P20",
+      "repository": "TanStack/query",
+      "commit": "e7916a9e2eb695531fe3aa7bc9983e3bc734889a",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-27",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "TanStack Query data-fetching library.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P21",
+      "repository": "nextauthjs/next-auth",
+      "commit": "a1a16a5a7780488c7449feece410033f445d0b31",
+      "licenseSpdx": "ISC",
+      "commitDate": "2026-07-22",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "NextAuth.js authentication library.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P22",
+      "repository": "better-auth/better-auth",
+      "commit": "b7cae67d4eb8bf667e540e3ed0dddbc269db277d",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Better Auth authentication framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P23",
+      "repository": "vercel/nextjs-subscription-payments",
+      "commit": "bdd0813206e47e6b218d42f15a7976c8a0d3c3eb",
+      "licenseSpdx": "MIT",
+      "commitDate": "2025-01-23",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Next.js subscription and payments example.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P24",
+      "repository": "shadcn-ui/ui",
+      "commit": "c1ead5c92572ce6e95dc7bb3221feaf2b3aa59a7",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "shadcn UI components and examples.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P25",
+      "repository": "lucia-auth/lucia",
+      "commit": "e1ef2bc66a070f61813ed03d25c1ba8061c4d9f0",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-08-08",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Lucia authentication library and documentation source.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P26",
+      "repository": "elysiajs/elysia",
+      "commit": "e212071ad4197cadcb9d95027ba8b9d1dea9dd20",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-11",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Elysia TypeScript web framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P27",
+      "repository": "koajs/koa",
+      "commit": "22eb9fa6262c33a2083d64b5de0271aa6948bb92",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-29",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Koa web framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P28",
+      "repository": "adonisjs/core",
+      "commit": "75708040aeeffe44c7d8c96c7c2abdb127970a41",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "AdonisJS core framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P29",
+      "repository": "vuejs/core",
+      "commit": "6a04291c82f6e4f82864d5ac3b13970862d8bf91",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-11-30",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Vue core framework.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    },
+    {
+      "id": "P30",
+      "repository": "angular/angular",
+      "commit": "99535e17870888c4060674cd5f9d1c49cc46e7b7",
+      "licenseSpdx": "MIT",
+      "commitDate": "2026-12-01",
+      "cohort": "unlabeled_natural_project",
+      "rationale": "Angular framework monorepo.",
+      "knownVulnerabilityGroundTruth": "not adjudicated; reviewer must identify specific source evidence before measuring recall"
+    }
+  ]
+}

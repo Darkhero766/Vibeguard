@@ -3,7 +3,7 @@ import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
 import { scanPublicRepository } from "../lib/scanner";
 import { scanRepositoryViaApi } from "../lib/apiScanner";
 import { runExtendedSecurityChecksV2 } from "../lib/extendedScannerV2";
-import { TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
+import { CORE_SECURITY_CHECKS, TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
 import { optionalAuth, type AuthedRequest } from "../middlewares/auth";
 import { getGithubTokenForUser } from "../lib/github";
 import { cacheScanResult } from "../lib/scanCache";
@@ -11,7 +11,6 @@ import { ensurePlanForUser, consumePublicScan } from "../lib/plan";
 import { rateLimit } from "../middlewares/rateLimit";
 
 const router: IRouter = Router();
-const CORE_SECURITY_CHECKS = 8;
 
 function errorStatus(error: unknown): number | null {
   if (typeof error === "object" && error !== null && "status" in error) {
@@ -84,7 +83,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       }
     }
 
-    let extendedFindings = [];
+    let extendedFindings: Awaited<ReturnType<typeof runExtendedSecurityChecksV2>> = [];
     let extendedSucceeded = false;
     try {
       extendedFindings = await extendedPromise;

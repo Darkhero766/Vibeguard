@@ -1,0 +1,81 @@
+name: Foxy external scanner benchmark
+
+on:
+  push:
+    branches:
+      - integration/foxy-beta6
+    paths:
+      # Re-run on any scanner, package, installer or evidence-pipeline change so
+      # the report revision and packaged scanner cannot silently drift apart.
+      - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/src/lib/**"
+      - "artifacts/vibeguard/public/install.sh"
+      - "artifacts/api-server/package.json"
+      - ".github/workflows/foxy-external-benchmark.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foxy-external-benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  external-source-only-benchmark:
+    name: 30-project pinned source-only scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      CI: "true"
+      npm_config_audit: "false"
+      npm_config_fund: "false"
+      npm_config_update_notifier: "false"
+    steps:
+      - name: Prepare benchmark output directory
+        run: echo "FOXY_EXTERNAL_BENCHMARK_OUTPUT=$RUNNER_TEMP/foxy-external-benchmark" >> "$GITHUB_ENV"
+
+      - name: Checkout exact scanner revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # immutable revision
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24.23.0"
+          cache: pnpm
+
+      - name: Install scanner workspace dependencies only
+        run: pnpm install --frozen-lockfile
+
+      - name: Run benchmark scorer and sampling regression tests
+        run: pnpm --filter @workspace/api-server run test:agentshield:external-benchmark
+
+      - name: Build the pinned AgentShield scanner
+        run: pnpm --filter @workspace/api-server run build:agentshield
+
+      - name: Scan 30 immutable public repository revisions without executing project code
+        env:
+          FOXY_BENCHMARK_GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm --filter @workspace/api-server run benchmark:agentshield:external
+
+      - name: Verify the self-contained benchmark evidence bundle
+        run: node artifacts/api-server/scripts/verify-foxy-external-benchmark.mjs "$FOXY_EXTERNAL_BENCHMARK_OUTPUT"
+
+      - name: Upload scan and blank adjudication evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: foxy-external-benchmark-${{ github.sha }}
+          path: ${{ runner.temp }}/foxy-external-benchmark/
+          if-no-files-found: error
+          retention-days: 30

@@ -1,0 +1,164 @@
+name: Foxy qualification
+
+on:
+  # The qualification workflow is intentionally branch-scoped. This lets the
+  # feature branch qualify its exact own head without requiring a workflow-file
+  # change on the stacked base branch or default branch.
+  push:
+    branches:
+      - integration/foxy-beta6
+    paths:
+      - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/package.json"
+      - "artifacts/api-server/skills/**"
+      - "artifacts/api-server/release-evidence/**"
+      - "artifacts/vibeguard/src/**"
+      - "artifacts/vibeguard/scripts/**"
+      - "artifacts/vibeguard/public/**"
+      - "artifacts/vibeguard/package.json"
+      - ".gitattributes"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/agentshield-cross-platform.yml"
+      - ".github/workflows/foxy-github-release.yml"
+      - "docs/FOXY_BETA6_CLEAN_INTEGRATION.md"
+      - "docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/package.json"
+      - "artifacts/api-server/skills/**"
+      - "artifacts/api-server/release-evidence/**"
+      - "artifacts/vibeguard/src/**"
+      - "artifacts/vibeguard/scripts/**"
+      - "artifacts/vibeguard/public/**"
+      - "artifacts/vibeguard/package.json"
+      - ".gitattributes"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/agentshield-cross-platform.yml"
+      - ".github/workflows/foxy-github-release.yml"
+      - "docs/FOXY_BETA6_CLEAN_INTEGRATION.md"
+      - "docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: foxy-qualification-v4-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  runtime-compatibility:
+    name: Foxy runtime compatibility (Node 26 LTS) (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CI: "true"
+      npm_config_audit: "false"
+      npm_config_fund: "false"
+      npm_config_update_notifier: "false"
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # verified immutable commit
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Setup Node 26 LTS
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "26.14.0"
+          cache: pnpm
+
+      - name: Install frozen workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build standalone scanner
+        run: pnpm --filter @workspace/api-server run build:agentshield
+
+      - name: Verify installer runtime policy on Node 26 LTS
+        run: pnpm --filter @workspace/api-server run test:agentshield:installer
+
+      - name: Verify MCP, SQLite queue and release contracts on Node 26 LTS
+        run: |
+          pnpm --filter @workspace/api-server run test:agentshield:mcp
+          pnpm --filter @workspace/api-server run test:agentshield:jobs
+          pnpm --filter @workspace/api-server run test:agentshield:release
+          pnpm --filter @workspace/api-server run test:agentshield:package
+
+  qualify:
+    needs: runtime-compatibility
+    name: Foxy release qualification (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    env:
+      CI: "true"
+      npm_config_audit: "false"
+      npm_config_fund: "false"
+      npm_config_update_notifier: "false"
+      VITE_DEPLOYMENT_ENV: staging
+      VITE_FOXY_BETA_INSTALL_ENABLED: "false"
+      FOXY_SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout exact candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Verify exact Foxy source revision
+        env:
+          FOXY_EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node artifacts/api-server/scripts/verify-foxy-source.mjs
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # verified immutable commit
+        with:
+          version: 10.34.9
+          run_install: false
+
+      - name: Setup Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: "24.23.0"
+          cache: pnpm
+
+      - name: Install workspace dependencies and provision platform binaries
+        run: pnpm install --frozen-lockfile
+
+
+      - name: Run the one-command full Foxy qualification
+        run: pnpm run foxy:qualify
+
+      - name: Upload source-matched qualification evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: foxy-${{ matrix.os }}-${{ github.event.pull_request.head.sha || github.sha }}
+          path: |
+            artifacts/api-server/dist/agentshield-release-validation.json
+            artifacts/vibeguard/dist/public/index.html
+            artifacts/vibeguard/dist/public/foxy/index.html
+            pnpm-lock.yaml
+          if-no-files-found: warn
+          retention-days: 14

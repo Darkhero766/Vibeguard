@@ -14,6 +14,7 @@ import AuditReportPage from './pages/AuditReportPage';
 import ContactPage from './pages/ContactPage';
 import SecurityDisclosurePage from './pages/SecurityDisclosurePage';
 import AccessibilityPage from './pages/AccessibilityPage';
+import FoxyPage from './pages/FoxyPage';
 import { AuthProvider } from './contexts/AuthContext';
 import { supabase } from './lib/supabase';
 
@@ -100,6 +101,7 @@ export default function App() {
   const isContactPage = path === '/contact';
   const isSecurityDisclosurePage = path === '/security-disclosure';
   const isAccessibilityPage = path === '/accessibility';
+  const isFoxyPage = path === '/foxy';
 
   if (isAdminPage) return <><BrandMigration /><AuthProvider><AdminPage /></AuthProvider></>;
   if (isCheckoutPage) return <><BrandMigration /><AuthProvider><CheckoutPage /></AuthProvider></>;
@@ -110,6 +112,7 @@ export default function App() {
   if (isContactPage) return <><BrandMigration /><AuthProvider><ContactPage /></AuthProvider></>;
   if (isSecurityDisclosurePage) return <><BrandMigration /><AuthProvider><SecurityDisclosurePage /></AuthProvider></>;
   if (isAccessibilityPage) return <><BrandMigration /><AuthProvider><AccessibilityPage /></AuthProvider></>;
+  if (isFoxyPage) return <><BrandMigration /><AuthProvider><FoxyPage /></AuthProvider></>;
   if (isAuditReportPage) return <><BrandMigration /><AuthProvider><AuditReportPage /></AuthProvider></>;
   if (isAuditPage) return <><BrandMigration /><AuthProvider><AuditPage /></AuthProvider></>;
   if (SEO_PATHS.has(path)) return <AuthProvider><SEOPage path={path} /></AuthProvider>;
