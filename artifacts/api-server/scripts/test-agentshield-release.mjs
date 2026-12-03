@@ -189,7 +189,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
     'The approval filter must reject reviews that are not approvals.');
   assert.ok(governance.includes('review.user.login === pr.user?.login'),
     'The approval filter must reject the PR author.');
-  assert.ok(governance.includes('review.user?.type === "User"'));
+  assert.ok(governance.includes('review.user?.type !== "User"'),
+    'The approval filter must reject bot and non-human review actors.');
   assert.ok(governance.includes('Foxy immutable beta tags'));
   assert.ok(governance.includes('verifyExternalAccuracyReleaseEvidence'));
   assert.ok(workflow.includes('Recompute signed external scanner accuracy evidence against the release binary'));
@@ -463,6 +464,9 @@ test('release requires an independent human approval on the exact merged PR head
   }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   assert.throws(() => verifyMergedPullRequestReview(pr, [[{
     ...validHumanApproval(), user: { login: 'Darkhero766', type: 'User' },
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), user: { login: 'foxy-review-bot[bot]', type: 'Bot' },
   }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   const stale = [...pages[0], {
     state: 'CHANGES_REQUESTED',
