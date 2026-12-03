@@ -97,7 +97,6 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     for (const match of sql.matchAll(tableDdl)) {
       const schema = sqlIdentifier(match[2], match[3]);
       const table = sqlIdentifier(match[4], match[5]);
-      const line = lineAt(file.content, match.index ?? 0);
       const id = lineage(file.path) + "\u0000" + schema + "." + table;
       const action = match[1].trim().toLowerCase();
       const line = lineAt(file.content, match.index ?? 0);
@@ -221,7 +220,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     policies: Map<string, ProfilePolicy>;
     trustsRole: boolean;
   }>();
-  const profilePolicyPattern = /\b(create|drop)\s+policy\s+(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\b([^;]*);/gi;
+  const profilePolicyPattern = /\b(create|drop)\s+policy\s+(?:if\s+exists\s+)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))(?=\s|;)([^;]*);/gi;
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     const key = lineage(file.path);
@@ -242,7 +241,9 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       // policies with OR, so one broad surviving policy cannot be neutralized
       // by a separate owner-scoped policy. RESTRICTIVE policies combine with
       // AND and therefore do not create this particular widening condition.
-      if (!/\bfor\s+(?:all|update)\b/i.test(tail)) continue;
+      const command = /\bfor\s+(all|select|insert|update|delete)\b/i.exec(tail)?.[1]?.toLowerCase();
+      // PostgreSQL defaults an omitted command clause to FOR ALL.
+      if (command && command !== "all" && command !== "update") continue;
       const permissive = !/\bas\s+restrictive\b/i.test(tail);
       const usingMatch = /\busing\s*\(([^)]*)\)/i.exec(tail);
       const checkMatch = /\bwith\s+check\s*\(([^)]*)\)/i.exec(tail);

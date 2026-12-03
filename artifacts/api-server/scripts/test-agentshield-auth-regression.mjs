@@ -112,10 +112,9 @@ test('detects a surviving broad permissive UPDATE policy after an owner policy',
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 test('detects a surviving broad permissive UPDATE policy before an owner policy',async()=>{
- const sql=rolePromotionSql('CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);')
-  .replace('CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);','');
+ const broad='CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);';
  const owner='CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);';
- const findings=await scanSql(sql.replace('CREATE POLICY broad_update',owner+'\nCREATE POLICY broad_update'));
+ const findings=await scanSql(rolePromotionSql('').replace(owner,broad+'\n'+owner));
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 test('a dropped broad UPDATE policy no longer contributes to the effective policy set',async()=>{
@@ -129,4 +128,22 @@ test('a broad RESTRICTIVE UPDATE policy is not mistaken for a permissive widenin
   'CREATE POLICY broad_restrictive ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
  ));
  assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('a policy without an explicit command defaults to FOR ALL and is included',async()=>{
+ const broad='CREATE POLICY broad_default ON public.profiles AS PERMISSIVE TO authenticated USING (true) WITH CHECK (true);';
+ const findings=await scanSql(rolePromotionSql(broad));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('quoted profile table names use PostgreSQL quoted-name semantics',async()=>{
+ const sql=[
+  'CREATE TABLE public.profiles(id uuid, role text);',
+  'GRANT UPDATE ON TABLE public.profiles TO authenticated;',
+  'CREATE POLICY owner_update ON "public"."profiles" FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'CREATE POLICY broad_update ON "public"."profiles" FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT role = 'admin' $$;",
+  'SELECT public.is_platform_admin();',
+ ].join('\n');
+ const findings=await scanSql(sql);
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
