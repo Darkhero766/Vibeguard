@@ -714,8 +714,10 @@ export async function fullWorkspaceSnapshot(workspace, signal, authorizedRoots) 
     timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
   });
   const paths = [...new Set(listed.stdout.split('\0').filter(Boolean))].sort();
-  const boundedPaths = paths.slice(0, MAX_FILES);
-  const expectedPaths = boundedPaths.filter(supportedPath);
+  // Apply the file budget only after excluding documentation and ignored paths.
+  // Otherwise a documentation-heavy repository can hide every supported source file.
+  const supportedPaths = paths.filter(supportedPath);
+  const expectedPaths = supportedPaths.slice(0, MAX_FILES);
   const ignoredPaths = paths.filter((file) => {
     const normalized = normalizedPath(file);
     return !normalized.startsWith('/') && !normalized.split('/').includes('..')
@@ -724,7 +726,7 @@ export async function fullWorkspaceSnapshot(workspace, signal, authorizedRoots) 
   const unsupportedPaths = paths.filter((file) => !ignoredPath(file) && !supportedPath(file));
   const expectedSet = new Set(expectedPaths);
   const unscannedPaths = paths.filter((file) => !expectedSet.has(file));
-  const supportedPathCount = paths.filter(supportedPath).length;
+  const supportedPathCount = supportedPaths.length;
   let totalBytes = 0;
   const observations = [];
   for (const relativePath of expectedPaths) {

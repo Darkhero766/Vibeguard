@@ -9,6 +9,7 @@ import path from 'node:path';
 import { cursorStopEligibility } from './agentshield-controller.mjs';
 import { JOB_TOOLS, getJobToolAnnotations, resolveJobStoreDirectory } from './agentshield-mcp-sdk.mjs';
 import { createHash } from 'node:crypto';
+import { build } from 'esbuild';
 import {
   TOOL_DEFS,
   compareFindings,
@@ -24,6 +25,7 @@ import {
   validateRpcMessage,
   validateToolArguments,
   workspaceSnapshot,
+  fullWorkspaceSnapshot,
   authorizeWorkspace,
   resolveAuthorizedRoots,
   getBaselineProvenance,
@@ -729,4 +731,52 @@ test('Cursor Stop follow-ups are bounded by the configured two-iteration budget'
   assert.deepEqual(cursorStopEligibility({ status: 'completed', loop_count: 3 }), {
     shouldScan: true, allowFollowup: false,
   });
+});
+
+test('full scan source-file cap excludes documentation before applying MAX_FILES', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'agentshield-mcp-full-cap-'));
+  try {
+    await exec('git', ['init', '-q', root]);
+    await exec('git', ['-C', root, 'config', 'user.name', 'AgentShield Test']);
+    await exec('git', ['-C', root, 'config', 'user.email', 'agentshield-test@example.invalid']);
+    const docs = path.join(root, 'docs');
+    const source = path.join(root, 'src');
+    await mkdir(docs);
+    await mkdir(source);
+    for (let index = 0; index < 100; index++) {
+      await writeFile(path.join(docs, String(index).padStart(3, '0') + '.md'), '# documentation\\n');
+    }
+    await writeFile(path.join(source, 'z-last.ts'), 'export const supported = true;\\n');
+    await exec('git', ['-C', root, 'add', '.']);
+    await exec('git', ['-C', root, 'commit', '-qm', 'documentation-heavy full-scan fixture']);
+
+    const snapshot = await fullWorkspaceSnapshot(root);
+    assert.equal(snapshot.supportedPathCount, 1);
+    assert.deepEqual(snapshot.expectedPaths, ['src/z-last.ts']);
+    assert.ok(snapshot.unscannedPaths.includes('docs/000.md'));
+    assert.ok(!snapshot.unscannedPaths.includes('src/z-last.ts'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('core fallback check count is derived from the shared security catalog', async () => {
+  const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+  const built = await build({
+    entryPoints: [path.resolve(scriptDirectory, '../src/lib/securityCheckCatalog.ts')],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'node',
+    logLevel: 'silent',
+  });
+  const catalog = await import(
+    'data:text/javascript;base64,' + Buffer.from(built.outputFiles[0].contents).toString('base64')
+  );
+  assert.equal(
+    catalog.CORE_SECURITY_CHECKS,
+    catalog.SECURITY_CHECK_CATALOG.filter((check) => check.engine === 'core').length,
+  );
+  assert.equal(catalog.TOTAL_SECURITY_CHECKS, catalog.SECURITY_CHECK_CATALOG.length);
+  assert.equal(catalog.CORE_SECURITY_CHECKS, 11);
 });
