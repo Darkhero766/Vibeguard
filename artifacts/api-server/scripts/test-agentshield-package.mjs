@@ -10,6 +10,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { checkInstallerRuntime } from './agentshield-universal-install.mjs';
 
 const exec = promisify(execFile);
 const scriptsDir = path.dirname(fileURLToPath(import.meta.url));
@@ -81,8 +82,8 @@ async function withPackagedMcp(executable, env, run) {
 try {
   assert(['darwin', 'linux', 'win32'].includes(process.platform),
     'Package smoke supports Windows, macOS and Linux only.');
-  const [nodeMajor, nodeMinor] = process.versions.node.split('.').map(Number);
-  assert(nodeMajor > 24 || (nodeMajor === 24 && nodeMinor >= 15), 'Node.js 24.15.0 or newer is required for node:sqlite.');
+  const runtime = checkInstallerRuntime(process.versions.node, process.platform);
+  assert.equal(runtime.supported, true, 'The package smoke must run on a supported patched Node.js LTS runtime.');
 
   await run(process.execPath, [path.join(scriptsDir, 'build-agentshield.mjs')]);
   const pack = await run(process.execPath, [path.join(scriptsDir, 'package-agentshield-beta.mjs')]);
@@ -199,9 +200,9 @@ try {
   const packagedReadme = await run('tar', ['-xOf', archive, 'package/README.md']);
   const requiredReadmeText = [
     'vibesane connect', '--completion-gate enforce', '--base-ref origin/main',
-    'VIBESANE_ALLOWED_ROOTS_JSON', 'mcp-doctor', 'Codex Stop hooks', 'Node.js 24.15.0', 'SQLite',
+    'VIBESANE_ALLOWED_ROOTS_JSON', 'mcp-doctor', 'Codex Stop hooks', 'Node.js 24.22.3+', 'Node.js 26.13.1+', 'SQLite',
     'init-codex', 'connect --agent cursor', 'connect --agent copilot', 'uninstall-mcp --host claude',
-    'Node.js >=24.15.0', 'node:sqlite', 'transactional multi-process job claims', 'jobs.json snapshot is migrated',
+    ' ^24.22.3 || ^26.13.1', 'node:sqlite', 'transactional multi-process job claims', 'jobs.json snapshot is migrated',
     'vibesane install', 'vibesane update', '--dry-run', '--agent auto', 'curl -fsSL https://vibesane.app/install.sh | bash', 'Windows 10/11 via Git Bash', 'Windows PowerShell and Command Prompt are not supported', 'global executable path', 'vibesane uninstall',
     'VibeSane Foxy 0.7.0-beta.6', 'Windows, macOS, and Ubuntu/Linux', 'Actual live-host acceptance',
     'cooperative local verification gate', 'not a tamper-proof security boundary',
@@ -254,7 +255,7 @@ try {
   assert(installedLicense.includes('Apache License') && installedLicense.includes('Version 2.0, January 2004')
     && installedNotice.includes('Copyright 2026 Md Faizal'),
     'The installed npm package must retain its license and copyright notice.');
-  assert(installedManifest.engines?.node === '>=24.15.0',
+  assert(installedManifest.engines?.node === '^24.22.3 || ^26.13.1',
     'Installed package must declare its built-in SQLite runtime requirement.');
   assert(installedManifest.repository?.type === 'git'
     && installedManifest.repository?.url === 'https://github.com/Darkhero766/Vibeguard.git',
