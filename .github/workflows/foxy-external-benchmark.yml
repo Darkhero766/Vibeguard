@@ -23,7 +23,8 @@ permissions:
 
 concurrency:
   group: foxy-external-benchmark-${{ github.ref }}
-  cancel-in-progress: true
+  # A new commit must queue behind an active exact-head benchmark, not erase it.
+  cancel-in-progress: false
 
 jobs:
   external-source-only-benchmark:
