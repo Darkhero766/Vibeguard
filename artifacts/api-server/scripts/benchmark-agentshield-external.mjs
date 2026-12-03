@@ -171,13 +171,13 @@ export async function mapWithConcurrency(items, concurrency, mapper) {
  * before the consolidated report is written.
  */
 export async function writeProjectCheckpoint(outputDirectory, project) {
-  if (!project || typeof project !== 'object' || !/^[A-Z]\\d{2}$/.test(project.id || '')) {
+  if (!project || typeof project !== 'object' || !/^[A-Z]\d{2}$/.test(project.id || '')) {
     throw new TypeError('Project checkpoint requires a valid frozen project ID.');
   }
   await mkdir(outputDirectory, { recursive: true });
   const destination = path.join(outputDirectory, 'progress-' + project.id + '.json');
   const temporary = destination + '.tmp';
-  const payload = JSON.stringify({ schemaVersion: 1, project }, null, 2) + '\\n';
+  const payload = JSON.stringify({ schemaVersion: 1, project }, null, 2) + '\n';
   await writeFile(temporary, payload, { mode: 0o600, flag: 'wx' });
   try {
     await rename(temporary, destination);
@@ -543,7 +543,7 @@ async function main() {
     datasetId: manifest.datasetId,
     expectedProjects: manifest.projects.map(project => project.id),
     note: 'Per-project progress-*.json files are completed, source-free scan checkpoints; missing files were not completed.',
-  }, null, 2) + '\\n', { mode: 0o600 });
+  }, null, 2) + '\n', { mode: 0o600 });
   let projects = [];
   try {
     projects = await mapWithConcurrency(manifest.projects, MAX_CONCURRENT_PROJECTS, async project => {
@@ -579,7 +579,7 @@ async function main() {
       datasetId: manifest.datasetId,
       expectedProjects: manifest.projects.map(project => project.id),
       completedProjects: projects.map(project => project.id),
-    }, null, 2) + '\\n', { mode: 0o600 });
+    }, null, 2) + '\n', { mode: 0o600 });
 
     const alerts = projects.flatMap(project => project.findings.map(f => ({
       ...f, projectId: project.id, repository: project.repository, commit: project.commit,
@@ -670,7 +670,7 @@ async function main() {
     evidenceFileHashes['external-benchmark-adjudication.template.json'] = createHash('sha256').update(adjudicationBytes).digest('hex');
     // Bind progress checkpoints into the final evidence manifest as well.
     const progressFiles = (await readdir(outputDir)).filter(name =>
-      name === 'progress-run.json' || /^progress-[A-Z]\\d{2}\\.json$/.test(name)).sort();
+      name === 'progress-run.json' || /^progress-[A-Z]\d{2}\.json$/.test(name)).sort();
     for (const name of progressFiles) {
       evidenceFileHashes[name] = createHash('sha256').update(await readFile(path.join(outputDir, name))).digest('hex');
     }
