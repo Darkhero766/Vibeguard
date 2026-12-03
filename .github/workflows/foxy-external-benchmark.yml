@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/foxy-beta6
+      - fix/foxy-sql-rls-policy-false-negatives
     paths:
       # Re-run on any scanner, package, installer or evidence-pipeline change so
       # the report revision and packaged scanner cannot silently drift apart.
