@@ -200,9 +200,10 @@ try {
   const packagedReadme = await run('tar', ['-xOf', archive, 'package/README.md']);
   const requiredReadmeText = [
     'vibesane connect', '--completion-gate enforce', '--base-ref origin/main',
-    'VIBESANE_ALLOWED_ROOTS_JSON', 'mcp-doctor', 'Codex Stop hooks', 'Node.js 24.22.3+', 'Node.js 26.13.1+', 'SQLite',
+    'VIBESANE_ALLOWED_ROOTS_JSON', 'mcp-doctor', 'Codex Stop hooks',
+    'Requires Node.js 24.22.3+ on the 24.x LTS line or 26.13.1+ on the 26.x LTS line', 'SQLite',
     'init-codex', 'connect --agent cursor', 'connect --agent copilot', 'uninstall-mcp --host claude',
-    ' ^24.22.3 || ^26.13.1', 'node:sqlite', 'transactional multi-process job claims', 'jobs.json snapshot is migrated',
+    '(^24.22.3 || ^26.13.1)', 'node:sqlite', 'transactional multi-process job claims', 'jobs.json snapshot is migrated',
     'vibesane install', 'vibesane update', '--dry-run', '--agent auto', 'curl -fsSL https://vibesane.app/install.sh | bash', 'Windows 10/11 via Git Bash', 'Windows PowerShell and Command Prompt are not supported', 'global executable path', 'vibesane uninstall',
     'VibeSane Foxy 0.7.0-beta.6', 'Windows, macOS, and Ubuntu/Linux', 'Actual live-host acceptance',
     'cooperative local verification gate', 'not a tamper-proof security boundary',
