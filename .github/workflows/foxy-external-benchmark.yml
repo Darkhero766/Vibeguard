@@ -13,6 +13,9 @@ on:
       - "artifacts/vibeguard/public/install.sh"
       - "artifacts/api-server/package.json"
       - ".github/workflows/foxy-external-benchmark.yml"
+      - ".github/workflows/foxy-github-release.yml"
+      - "docs/FOXY*"
+      - "artifacts/api-server/release-evidence/foxy-beta6/**"
   workflow_dispatch:
 
 permissions:

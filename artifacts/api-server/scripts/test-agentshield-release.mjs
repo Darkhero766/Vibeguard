@@ -150,6 +150,10 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   const workflow = (await read('.github/workflows/foxy-github-release.yml')).replace(/\r\n/g, '\n');
   const qualification = await read('.github/workflows/agentshield-cross-platform.yml');
   const externalBenchmark = await read('.github/workflows/foxy-external-benchmark.yml');
+  assert.ok(externalBenchmark.includes('"docs/FOXY*"'),
+    'Release documentation changes must re-run the benchmark so the report remains bound to the exact PR head.');
+  assert.ok(externalBenchmark.includes('"artifacts/api-server/release-evidence/foxy-beta6/**"'),
+    'Benchmark evidence-pipeline changes must re-run the exact-head benchmark.');
   assert.equal(qualification.split('.github/workflows/foxy-github-release.yml').length - 1, 2,
     'Push and PR qualification filters must run when the owner-gated GitHub release workflow changes.');
   assert.ok(workflow.includes('workflow_dispatch:'));
