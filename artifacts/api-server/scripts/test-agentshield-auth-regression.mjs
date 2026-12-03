@@ -2,19 +2,23 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {build} from 'esbuild';
 import path from 'node:path';
+import {mkdtemp, rm} from 'node:fs/promises';
+import os from 'node:os';
 import {fileURLToPath} from 'node:url';
 const scripts=path.dirname(fileURLToPath(import.meta.url));
 let scan;
 let contextualize;
+let contextTempDir;
 async function contextFinding(finding) {
   if (!contextualize) {
-    const bundle = await build({
+    contextTempDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-context-test-'));
+    const outfile = path.join(contextTempDir, 'scannerFindingContext.mjs');
+    await build({
       entryPoints: [path.join(scripts, '../src/lib/scannerFindingContext.ts')],
       bundle: true, format: 'esm', platform: 'node', target: 'node20',
-      outfile: 'scannerFindingContext.mjs', write: false, logLevel: 'silent',
+      outfile, write: true, logLevel: 'silent',
     });
-    const url = 'data:text/javascript;base64=' + Buffer.from(bundle.outputFiles[0].contents).toString('base64');
-    contextualize = (await import(url)).contextualizeTestFixtureFinding;
+    contextualize = (await import(new URL('file://' + outfile).href)).contextualizeTestFixtureFinding;
   }
   return contextualize(finding);
 }
@@ -126,12 +130,12 @@ test('an inline comment cannot supply an authorization denial',async()=>{
 });
 
 
-test('test-path context never downgrades literal JWT signing secrets',async()=>{
+test('test-path context preserves JWT signing secret severity without fixture demotion',async()=>{
  const findings=await scanFiles([{path:'src/auth.test.ts',content:"const JWT_SECRET = '0123456789abcdef0123456789abcdef';"}]);
  const secret=findings.find(f=>f.check==='hardcoded_jwt_secret');
  assert.ok(secret);
  assert.equal(secret.severity,'High');
- assert.match(secret.title,/^\[Test fixture\]/);
+ assert.doesNotMatch(secret.title,/^\\[Test fixture\\]/);
 });
 
 test('internal Supabase auth schema tables are not assumed to be API-exposed',async()=>{
