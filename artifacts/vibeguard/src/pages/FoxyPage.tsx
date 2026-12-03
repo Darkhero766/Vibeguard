@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import {
+  Activity,
+  ArrowDownRight,
   ArrowRight,
+  ArrowUpRight,
   Check,
   Clipboard,
   Code2,
+  Command,
   Eye,
   Github,
   LockKeyhole,
+  ScanLine,
   ShieldCheck,
   Terminal,
   Workflow,
@@ -15,83 +20,80 @@ import { Link } from 'wouter';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
+const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
+
 const INSTALL_TARGETS = [
-  { value: 'auto', label: 'Auto-detect' },
-  { value: 'codex', label: 'Codex CLI' },
-  { value: 'claude', label: 'Claude Code' },
-  { value: 'cursor', label: 'Cursor' },
+  { value: 'auto', label: 'Auto-detect', detail: 'Detect installed supported agents' },
+  { value: 'codex', label: 'Codex CLI', detail: 'Project MCP + completion hook' },
+  { value: 'claude', label: 'Claude Code', detail: 'Project MCP + hooks' },
+  { value: 'cursor', label: 'Cursor', detail: 'Project MCP configuration' },
 ] as const;
+
 type InstallTarget = (typeof INSTALL_TARGETS)[number]['value'];
+
 const INSTALL_COMMANDS: Record<InstallTarget, string> = {
   auto: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent auto',
   codex: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent codex',
   claude: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent claude',
   cursor: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent cursor',
 };
-const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
-// No precision, recall, or vulnerability-free claim is published before independent review is complete.
 
-const principles = [
+const PRINCIPLES = [
   {
+    number: '01',
     icon: Eye,
-    number: '01',
-    title: 'Read-only inspection',
-    description:
-      'Foxy exposes inspection and verification tools. It does not ship shell, patch, commit, or deployment tools.',
-    note: 'Evidence before action',
+    title: 'See what the agent changed',
+    text: 'Inspect supported files in an explicitly authorized workspace. Findings carry evidence and scope, not vague AI advice.',
   },
   {
+    number: '02',
     icon: LockKeyhole,
-    number: '02',
-    title: 'Explicit workspace scope',
-    description:
-      'Authorized repository roots define the boundary. Unsafe paths, incomplete coverage, and out-of-scope work fail closed.',
-    note: 'Scoped · bounded · fail closed',
+    title: 'Keep the boundary small',
+    text: 'Foxy is a read-only MCP verifier. It does not receive shell, patch, commit, or deployment tools.',
   },
   {
+    number: '03',
     icon: Workflow,
-    number: '03',
-    title: 'A measurable repair loop',
-    description:
-      'Inspect changed code, review the evidence, make changes in your normal editor, then rescan the same scope.',
-    note: 'Inspect → Fix → Verify',
-  },
-  {
-    icon: ShieldCheck,
-    number: '04',
-    title: 'Honest completion status',
-    description:
-      'Foxy reports unresolved or unknown security state. Your protected CI checks and human review remain authoritative.',
-    note: 'No claim of tamper-proof blocking',
+    title: 'Verify the repair',
+    text: 'Make changes in your normal editor, rescan the same scope, and compare the result with the original evidence.',
   },
 ];
 
-const workflow = [
-  {
-    number: '01',
-    title: 'Connect your workspace',
-    description:
-      'Run the installer from your project terminal. Review the exact host configuration changes and approve them yourself.',
-  },
-  {
-    number: '02',
-    title: 'Ask your coding agent to inspect',
-    description:
-      'The agent can call Foxy against the authorized repository scope and review actionable, bounded findings.',
-  },
-  {
-    number: '03',
-    title: 'Rescan before delivery',
-    description:
-      'After you make a change, compare the new scan with the original baseline and inspect the completion result.',
-  },
+const STEPS = [
+  ['Connect', 'Choose your agent and review the project-level configuration plan before approving changes.'],
+  ['Inspect', 'Ask your coding agent to run a scoped Foxy scan and explain the evidence behind each finding.'],
+  ['Verify', 'Rescan after remediation. Unknown or incomplete coverage stays visible instead of being labelled safe.'],
 ];
 
-const hosts = ['Codex CLI', 'Claude Code', 'Cursor'];
+function OrbitalMark() {
+  return (
+    <div className="foxy-orbit-scene" role="img" aria-label="Abstract three-dimensional orbital security symbol">
+      <div className="foxy-orbit-grid" />
+      <div className="foxy-orbit-system">
+        <div className="foxy-orbit-ring foxy-orbit-ring-one" />
+        <div className="foxy-orbit-ring foxy-orbit-ring-two" />
+        <div className="foxy-orbit-ring foxy-orbit-ring-three" />
+        <div className="foxy-orbit-sphere">
+          <div className="foxy-sphere-glint" />
+          <div className="foxy-sphere-core" />
+        </div>
+        <span className="foxy-orbit-node foxy-node-one" />
+        <span className="foxy-orbit-node foxy-node-two" />
+        <span className="foxy-orbit-node foxy-node-three" />
+      </div>
+      <div className="foxy-orbit-label foxy-orbit-label-top">
+        <span className="foxy-orbit-dot" /> LOCAL VERIFICATION
+      </div>
+      <div className="foxy-orbit-label foxy-orbit-label-bottom">
+        <span>01</span> SCOPE LOCKED <i /> READ-ONLY
+      </div>
+    </div>
+  );
+}
 
 export default function FoxyPage() {
-  const [copied, setCopied] = useState(false);
   const [selectedTarget, setSelectedTarget] = useState<InstallTarget>('auto');
+  const [copied, setCopied] = useState(false);
   const installCommand = INSTALL_COMMANDS[selectedTarget];
 
   const copyInstallCommand = async () => {
@@ -106,332 +108,204 @@ export default function FoxyPage() {
   };
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-[#f5f6f2] text-[#17201b]">
+    <div className="foxy-page min-h-screen">
       <Nav />
-      <main className="flex-1">
-        <section className="relative isolate overflow-hidden bg-[#0b1410] text-[#f4f5ef]">
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 overflow-hidden"
-          >
-            <div className="absolute inset-0 opacity-[0.14] [background-image:linear-gradient(rgba(198,213,195,.16)_1px,transparent_1px),linear-gradient(90deg,rgba(198,213,195,.16)_1px,transparent_1px)] [background-size:48px_48px]" />
-            <div className="absolute -right-40 -top-48 h-[620px] w-[620px] rounded-full border border-[#c6d5c3]/10" />
-            <div className="absolute -right-16 -top-24 h-[430px] w-[430px] rounded-full border border-[#c6d5c3]/10" />
-            <div className="absolute right-20 top-24 h-56 w-56 rounded-full bg-[#b8d6a1]/10 blur-[90px]" />
-          </div>
-
-          <div className="relative mx-auto grid w-full max-w-[1200px] gap-14 px-5 pb-16 pt-16 sm:px-8 sm:pb-24 sm:pt-24 lg:grid-cols-[1.08fr_.92fr] lg:items-center">
-            <div className="max-w-[690px]">
-              <div className="inline-flex items-center gap-2 rounded-full border border-[#b8d6a1]/25 bg-[#b8d6a1]/[0.08] px-3 py-2 font-mono text-[10px] uppercase tracking-[0.16em] text-[#c4dda9]">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#c4dda9]" />
-                Foxy <span className="text-white/40">/</span> by VibeSane
-              </div>
-
-              <p className="mt-8 font-mono text-[10px] uppercase tracking-[0.22em] text-[#9eafa3]">
-                Local-first security for AI-assisted development
+      <main>
+        <section className="foxy-hero">
+          <div className="foxy-hero-inner">
+            <div className="foxy-hero-copy">
+              <div className="foxy-kicker"><span /> VIBESANE / FOXY <b>PRIVATE BETA 0.7.0</b></div>
+              <p className="foxy-overline">A security layer for AI-assisted development</p>
+              <h1>Your agent writes code.<br /><span>Foxy checks the work.</span></h1>
+              <p className="foxy-hero-description">
+                A local-first security verifier for AI coding workflows. Inspect generated
+                changes, understand the evidence, and verify remediation before delivery.
+                Your agent keeps building. Your security boundary stays explicit.
               </p>
-              <h1 className="mt-5 max-w-[680px] text-[48px] font-semibold leading-[0.98] tracking-[-0.055em] sm:text-[68px] lg:text-[76px]">
-                Let your agent build.
-                <span className="mt-2 block text-[#c4dda9]">Let Foxy verify.</span>
-              </h1>
-              <p className="mt-7 max-w-[590px] text-[15px] leading-7 text-[#c5cec5] sm:text-[17px] sm:leading-8">
-                A local security verification layer for AI-written code. Inspect changes,
-                understand risks, and verify remediation without handing the security
-                verifier permission to rewrite or deploy your project.
-              </p>
-
-              <div className="mt-9 flex flex-wrap items-center gap-3">
-                <a
-                  href="#install"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[#c4dda9] px-5 py-3 text-[13px] font-semibold text-[#132017] shadow-[0_8px_30px_rgba(196,221,169,.12)] transition hover:-translate-y-0.5 hover:bg-[#d4e8bf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4dda9]"
-                >
-                  <Terminal size={16} /> Get Foxy for your agent <ArrowRight size={15} />
+              <div className="foxy-hero-actions">
+                <a href="#install" className="foxy-button foxy-button-primary">
+                  Get Foxy for your agent <ArrowUpRight size={16} />
                 </a>
-                <a
-                  href="https://github.com/Darkhero766/Vibeguard"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/20 px-5 py-3 text-[13px] font-medium text-white/90 transition hover:border-[#c4dda9]/60 hover:text-[#c4dda9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4dda9]"
-                >
+                <a href="https://github.com/Darkhero766/Vibeguard" target="_blank" rel="noopener noreferrer" className="foxy-button foxy-button-secondary">
                   <Github size={16} /> Explore source
                 </a>
-                <Link
-                  href="/"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/20 px-5 py-3 text-[13px] font-medium text-white/90 transition hover:border-[#c4dda9]/60 hover:text-[#c4dda9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4dda9]"
-                >
-                  Discover VibeSane
-                </Link>
               </div>
-
-              <div className="mt-10 flex flex-wrap gap-x-6 gap-y-3 border-t border-white/10 pt-6 text-[11px] text-[#aebbb1]">
-                <span className="inline-flex items-center gap-2"><LockKeyhole size={13} /> Local-first by default</span>
-                <span className="inline-flex items-center gap-2"><Eye size={13} /> Read-only MCP surface</span>
-                <span className="inline-flex items-center gap-2"><Code2 size={13} /> Reviewable source</span>
+              <div className="foxy-hero-meta">
+                <span><LockKeyhole size={14} /> Local-first</span>
+                <span><Eye size={14} /> Read-only MCP</span>
+                <span><Code2 size={14} /> Reviewable source</span>
               </div>
             </div>
-
-            <div className="relative mx-auto w-full max-w-[520px]">
-              <div className="absolute -inset-5 rounded-[28px] bg-[#b8d6a1]/[0.07] blur-2xl" />
-              <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-[#111d17] shadow-[0_28px_100px_rgba(0,0,0,.36)]">
-                <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                  <div className="flex items-center gap-2">
-                    <span className="h-2 w-2 rounded-full bg-[#c4dda9]" />
-                    <span className="font-mono text-[10px] uppercase tracking-[0.15em] text-[#b4c1b6]">Illustrative workflow</span>
-                  </div>
-                  <span className="rounded-md border border-white/10 px-2 py-1 font-mono text-[9px] text-[#9eafa3]">LOCAL SESSION</span>
+            <div className="foxy-hero-art">
+              <OrbitalMark />
+              <div className="foxy-terminal-card">
+                <div className="foxy-terminal-top">
+                  <span><i /> FOXY / LOCAL SESSION</span>
+                  <span>READ-ONLY MCP</span>
                 </div>
-
-                <div className="space-y-5 p-5 sm:p-7">
-                  <div>
-                    <p className="font-mono text-[10px] text-[#8fa397]">PROJECT / CURRENT WORKSPACE</p>
-                    <p className="mt-2 text-[18px] font-semibold tracking-tight">Security review</p>
-                  </div>
-                  <div className="rounded-xl border border-white/10 bg-[#09110d] p-4 sm:p-5">
-                    <div className="flex items-center gap-2 font-mono text-[11px] text-[#d9e8d1]">
-                      <Terminal size={14} />
-                      <span>$ foxy scan --changed</span>
-                    </div>
-                    <div className="mt-5 space-y-3 font-mono text-[10px] sm:text-[11px]">
-                      <div className="flex items-start gap-3">
-                        <span className="text-[#789080]">01</span>
-                        <span className="text-[#c1cdc2]">Resolve authorized repository root</span>
-                        <span className="ml-auto text-[#c4dda9]">CHECK</span>
-                      </div>
-                      <div className="flex items-start gap-3">
-                        <span className="text-[#789080]">02</span>
-                        <span className="text-[#c1cdc2]">Inspect supported changed files</span>
-                        <span className="ml-auto text-[#c4dda9]">CHECK</span>
-                      </div>
-                      <div className="flex items-start gap-3">
-                        <span className="text-[#789080]">03</span>
-                        <span className="text-[#c1cdc2]">Return evidence for human review</span>
-                        <span className="ml-auto text-[#c4dda9]">READY</span>
-                      </div>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4">
-                      <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#8fa397]">Permission model</p>
-                      <p className="mt-2 text-[14px] font-semibold">Read-only</p>
-                    </div>
-                    <div className="rounded-xl border border-white/10 bg-white/[0.035] p-4">
-                      <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-[#8fa397]">Default data flow</p>
-                      <p className="mt-2 text-[14px] font-semibold">Local-first</p>
-                    </div>
-                  </div>
-                  <p className="text-[10px] leading-5 text-[#84968a]">
-                    Conceptual UI only. This is not a live scan result or a security certification.
-                  </p>
-                </div>
-              </div>
-              <div className="relative mt-4 flex items-center justify-between gap-4 rounded-xl border border-[#b8d6a1]/20 bg-[#15231a] px-4 py-3 text-[11px] text-[#c4d4c7]">
-                <span className="inline-flex items-center gap-2"><ShieldCheck size={14} className="text-[#c4dda9]" /> Evidence-led verification</span>
-                <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#9eafa3]">Human review stays in control</span>
+                <div className="foxy-terminal-command"><b>$</b> foxy scan --changed</div>
+                <div className="foxy-terminal-line"><span>01</span> Resolve authorized workspace <b>OK</b></div>
+                <div className="foxy-terminal-line"><span>02</span> Inspect supported files <b>OK</b></div>
+                <div className="foxy-terminal-line"><span>03</span> Return evidence for review <b>READY</b></div>
+                <div className="foxy-terminal-foot"><Activity size={13} /> SCOPE BOUNDARY ACTIVE <span>ILLUSTRATIVE UI</span></div>
               </div>
             </div>
           </div>
+          <div className="foxy-hero-bottom">
+            <span>BUILT FOR THE WAY SOFTWARE IS MADE NOW</span>
+            <div><b>CODEX CLI</b><i /> <b>CLAUDE CODE</b><i /> <b>CURSOR</b></div>
+          </div>
         </section>
 
-        <section className="mx-auto w-full max-w-[1200px] px-5 py-16 sm:px-8 sm:py-20">
-          <div className="grid gap-8 lg:grid-cols-[.82fr_1.18fr] lg:items-end">
-            <div>
-              <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#55734e]">The product</p>
-              <h2 className="mt-4 max-w-[480px] text-[34px] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-[48px]">
-                A verifier, not another code-writing agent.
-              </h2>
-            </div>
-            <p className="max-w-[650px] text-[14px] leading-7 text-[#58645b]">
-              Coding agents are built to move quickly. Foxy adds a separate verification
-              step: a bounded view of the workspace, actionable findings, and a clear
-              report of what was or was not verified.
+        <section className="foxy-section foxy-intro">
+          <div className="foxy-section-heading">
+            <p className="foxy-section-label">01 / THE IDEA</p>
+            <h2>Move fast.<br /><span>Keep the evidence.</span></h2>
+          </div>
+          <div className="foxy-intro-copy">
+            <p className="foxy-lead">
+              Coding agents are optimized to produce. Foxy adds a separate verification
+              step between generated code and the decision to ship it.
             </p>
-          </div>
-
-          <div className="mt-10 grid gap-4 sm:grid-cols-2">
-            {principles.map((item) => {
-              const Icon = item.icon;
-              return (
-                <article
-                  key={item.number}
-                  className="group rounded-2xl border border-[#dbe1d8] bg-white p-6 shadow-[0_8px_28px_rgba(23,32,27,.035)] transition duration-200 hover:-translate-y-1 hover:border-[#b8cbaa] hover:shadow-[0_18px_44px_rgba(23,32,27,.075)] sm:p-7"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#eef3e9] text-[#476640]">
-                      <Icon size={19} />
-                    </span>
-                    <span className="font-mono text-[10px] tracking-[0.12em] text-[#849087]">{item.number}</span>
-                  </div>
-                  <h3 className="mt-6 text-[20px] font-semibold tracking-tight">{item.title}</h3>
-                  <p className="mt-3 text-[13px] leading-6 text-[#647067]">{item.description}</p>
-                  <p className="mt-5 border-t border-[#edf0eb] pt-4 font-mono text-[9px] uppercase tracking-[0.13em] text-[#55734e]">{item.note}</p>
-                </article>
-              );
-            })}
+            <p>
+              It works alongside your editor, coding agent and CI pipeline. It does not
+              replace code review, branch protection, or a real security assessment.
+            </p>
+            <a href="#how-it-works" className="foxy-text-link">See how it works <ArrowDownRight size={15} /></a>
           </div>
         </section>
 
-        <section className="border-y border-[#e1e6de] bg-[#edf1e9]">
-          <div className="mx-auto w-full max-w-[1200px] px-5 py-16 sm:px-8 sm:py-20">
-            <div className="grid gap-10 lg:grid-cols-[.8fr_1.2fr]">
-              <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[#55734e]">How it works</p>
-                <h2 className="mt-4 max-w-[400px] text-[34px] font-semibold leading-[1.02] tracking-[-0.045em] sm:text-[48px]">
-                  From code change to a clearer decision.
-                </h2>
-                <p className="mt-5 max-w-[380px] text-[13px] leading-6 text-[#647067]">
-                  Keep your editor, coding agent, CI pipeline, and human review in place.
-                  Foxy adds a local verification loop alongside them.
-                </p>
-              </div>
-              <div className="space-y-3">
-                {workflow.map((step) => (
-                  <article key={step.number} className="grid grid-cols-[48px_1fr] gap-4 rounded-xl border border-[#dce3d8] bg-white p-5 sm:grid-cols-[58px_1fr] sm:p-6">
-                    <span className="font-mono text-[12px] text-[#6d8962]">{step.number}</span>
-                    <div>
-                      <h3 className="text-[17px] font-semibold tracking-tight">{step.title}</h3>
-                      <p className="mt-2 text-[13px] leading-6 text-[#647067]">{step.description}</p>
-                    </div>
+        <section className="foxy-principles">
+          <div className="foxy-section foxy-principles-inner">
+            <div className="foxy-section-heading">
+              <p className="foxy-section-label">02 / THE BOUNDARY</p>
+              <h2>Small surface.<br /><span>Clear responsibility.</span></h2>
+            </div>
+            <div className="foxy-principle-grid">
+              {PRINCIPLES.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <article className="foxy-principle-card" key={item.number}>
+                    <div className="foxy-card-top"><span>{item.number}</span><Icon size={19} /></div>
+                    <h3>{item.title}</h3>
+                    <p>{item.text}</p>
+                    <div className="foxy-card-rule" />
                   </article>
+                );
+              })}
+            </div>
+          </div>
+        </section>
+
+        <section id="how-it-works" className="foxy-section foxy-workflow">
+          <div className="foxy-workflow-heading">
+            <p className="foxy-section-label">03 / THE LOOP</p>
+            <h2>From first draft<br />to verified change.</h2>
+          </div>
+          <div className="foxy-step-list">
+            {STEPS.map(([title, text], index) => (
+              <article className="foxy-step" key={title}>
+                <span>0{index + 1}</span>
+                <div><h3>{title}</h3><p>{text}</p></div>
+                <ArrowUpRight size={18} />
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="foxy-hosts">
+          <div className="foxy-section foxy-hosts-inner">
+            <div>
+              <p className="foxy-section-label">04 / AGENT CONNECTIONS</p>
+              <h2>Fits into<br />your workflow.</h2>
+              <p className="foxy-hosts-copy">
+                The beta package includes project-scoped connection adapters for
+                supported coding environments. Review each configuration diff and
+                approve it in your own terminal.
+              </p>
+            </div>
+            <div className="foxy-host-grid">
+              <article><Command size={20} /><b>Codex CLI</b><span>MCP + Stop hook</span></article>
+              <article><Code2 size={20} /><b>Claude Code</b><span>MCP + hooks</span></article>
+              <article><ScanLine size={20} /><b>Cursor</b><span>MCP integration</span></article>
+            </div>
+          </div>
+        </section>
+
+        <section id="install" className="foxy-section foxy-install-section">
+          <div className="foxy-install-shell">
+            <div className="foxy-install-intro">
+              <p className="foxy-section-label">05 / INSTALL FOXY</p>
+              <h2>One command.<br /><span>Your approval.</span></h2>
+              <p>
+                Select your coding agent. The installer verifies the official GitHub
+                prerelease, archive digest and package-content manifest before it
+                installs anything. Project configuration is shown for your approval.
+              </p>
+              <div className="foxy-install-requirements">
+                <span><Check size={14} /> Node.js 24.22.3+ or 26.13.1+</span>
+                <span><Check size={14} /> Git + curl</span>
+                <span><Check size={14} /> macOS / Linux / Git Bash</span>
+              </div>
+            </div>
+            <div className="foxy-install-console">
+              <div className="foxy-console-head"><span><Terminal size={15} /> INSTALLER</span><span>USER-APPROVED SETUP</span></div>
+              <label htmlFor="foxy-agent-target">Choose your agent</label>
+              <div className="foxy-target-grid" role="group" aria-label="AI agent install target">
+                {INSTALL_TARGETS.map((target) => (
+                  <button
+                    key={target.value}
+                    type="button"
+                    aria-pressed={selectedTarget === target.value}
+                    onClick={() => { setSelectedTarget(target.value); setCopied(false); }}
+                    className={selectedTarget === target.value ? 'is-selected' : ''}
+                  >
+                    {target.label}
+                  </button>
                 ))}
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="mx-auto grid w-full max-w-[1200px] gap-5 px-5 py-16 sm:px-8 sm:py-20 lg:grid-cols-2">
-          <div className="rounded-2xl bg-[#102017] p-7 text-[#f1f4ed] shadow-[0_16px_50px_rgba(16,32,23,.12)] sm:p-9">
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#c4dda9]">Agent integrations</p>
-            <h2 className="mt-4 text-[31px] font-semibold leading-[1.02] tracking-[-0.04em]">Works alongside your coding environment.</h2>
-            <div className="mt-7 grid grid-cols-3 gap-2">
-              {hosts.map((host) => (
-                <div key={host} className="rounded-lg border border-white/15 bg-white/[0.04] px-2 py-3 text-center text-[11px] font-medium sm:px-3 sm:text-[12px]">
-                  {host}
-                </div>
-              ))}
-            </div>
-            <p className="mt-5 text-[12px] leading-6 text-[#b4c2b6]">
-              Adapters are included in the beta candidate. Real install, discovery,
-              trust, and completion-gate acceptance remains required for every host
-              and operating system advertised as supported.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-[#dbe1d8] bg-white p-7 shadow-[0_8px_28px_rgba(23,32,27,.035)] sm:p-9">
-            <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#55734e]">Security boundary</p>
-            <h2 className="mt-4 text-[30px] font-semibold leading-[1.02] tracking-[-0.04em]">A useful signal, not a replacement for controls.</h2>
-            <p className="mt-5 text-[13px] leading-6 text-[#647067]">
-              The completion gate is cooperative. It is not tamper-proof against the
-              same local user or a compromised agent. Use required CI checks, protected
-              branches, and human review as the authoritative delivery controls.
-            </p>
-            <a
-              href="https://github.com/Darkhero766/Vibeguard"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 inline-flex items-center gap-2 text-[12px] font-semibold text-[#486541] underline underline-offset-4 transition hover:text-[#17201b] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#55734e]"
-            >
-              Read the engineering notes <ArrowRight size={14} />
-            </a>
-          </div>
-        </section>
-
-        <section id="install" className="mx-auto w-full max-w-[1200px] px-5 pb-20 sm:px-8 sm:pb-24">
-          <div className="overflow-hidden rounded-2xl border border-[#dbe1d8] bg-white shadow-[0_16px_50px_rgba(23,32,27,.06)]">
-            <div className="grid lg:grid-cols-[1fr_1.05fr]">
-              <div className="bg-[#102017] p-7 text-[#f1f4ed] sm:p-9">
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[#c4dda9]">Foxy release channel</p>
-                <div className="mt-5 flex items-center gap-3">
-                  <h2 className="text-[34px] font-semibold tracking-[-0.05em]">Foxy</h2>
-                  <span className="rounded-full border border-white/20 px-3 py-1 font-mono text-[10px] text-[#cbd8ce]">Beta 0.7.0-beta.6</span>
-                </div>
-                <p className="mt-4 max-w-[440px] text-[13px] leading-6 text-[#b9c7bc]">
-                  The candidate is still subject to independent security review,
-                  scanner-accuracy adjudication, and real-host acceptance. No precision,
-                  recall, or vulnerability-free claim is published while those reviews
-                  remain incomplete.
-                </p>
-                <div className="mt-7 flex items-start gap-3 border-t border-white/15 pt-5">
-                  <ShieldCheck size={17} className="mt-0.5 shrink-0 text-[#c4dda9]" />
-                  <p className="text-[11px] leading-5 text-[#c1cec3]">
-                    Public installation stays disabled until the release evidence and
-                    owner-controlled publication gates are satisfied.
-                  </p>
-                </div>
+              <p className="foxy-target-detail">
+                {INSTALL_TARGETS.find((target) => target.value === selectedTarget)?.detail}
+              </p>
+              <div className="foxy-command-block">
+                <code>{installCommand}</code>
               </div>
-
-              <div className="p-7 sm:p-9">
-                <div className="flex items-center gap-2 text-[#55734e]">
-                  <Terminal size={16} />
-                  <p className="font-mono text-[10px] uppercase tracking-[0.16em]">Local installer</p>
-                </div>
-                <h3 className="mt-4 text-[24px] font-semibold tracking-[-0.035em]">One command. Your approval.</h3>
-                <p className="mt-3 text-[13px] leading-6 text-[#647067]">
-                  Choose the agent in this project. The bootstrap verifies the official
-                  GitHub prerelease, archive SHA-256 and package-content digest before
-                  it installs anything, then asks you to approve the workspace changes.
-                </p>
-                <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="AI agent install target">
-                  {INSTALL_TARGETS.map((target) => (
-                    <button
-                      key={target.value}
-                      type="button"
-                      aria-pressed={selectedTarget === target.value}
-                      onClick={() => {
-                        setSelectedTarget(target.value);
-                        setCopied(false);
-                      }}
-                      className={`min-h-10 rounded-lg border px-3 py-2 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#55734e] ${
-                        selectedTarget === target.value
-                          ? 'border-[#476640] bg-[#eaf1e5] text-[#29452b]'
-                          : 'border-[#dbe1d8] bg-white text-[#647067] hover:border-[#aabca2]'
-                      }`}
-                    >
-                      {target.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-3">
-                  <code className="block overflow-x-auto rounded-xl border border-[#dce3d8] bg-[#f5f7f3] p-4 font-mono text-[11px] leading-6 text-[#26392a]">
-                    {installCommand}
-                  </code>
-                  {INSTALL_ENABLED ? (
-                    <button
-                      type="button"
-                      onClick={copyInstallCommand}
-                      className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#193323] px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#294b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#55734e]"
-                    >
-                      {copied ? <Check size={14} /> : <Clipboard size={14} />}
-                      {copied ? 'Copied install command' : 'Copy one-command installer'}
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled
-                      aria-disabled="true"
-                      className="mt-3 inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-lg border border-[#dbe1d8] bg-[#f3f5f1] px-4 py-2.5 text-[11px] font-semibold text-[#7b857d]"
-                    >
-                      <LockKeyhole size={14} />
-                      Install unlocks after verified release
-                    </button>
-                  )}
-                </div>
-                {!INSTALL_ENABLED && (
-                  <div className="mt-4 rounded-xl border border-dashed border-[#cbd4c7] bg-[#f7f9f5] p-4" role="status">
-                    <p className="text-[13px] font-semibold text-[#35473a]">Beta release is not published yet</p>
-                    <p className="mt-1 text-[12px] leading-5 text-[#6d796f]">
-                      The host-specific one-line commands are ready, but installation stays locked
-                      until the signed, checksum-verified release asset is publicly available.
-                      Selecting a host never changes your computer.
-                    </p>
-                  </div>
-                )}
-                <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#edf0eb] pt-5 text-[10px] text-[#758078]">
-                  <span>Node.js 24.22.3+ (24 LTS) · 26.13.1+ (26 LTS)</span>
-                  <span>Git required</span>
-                  <span>macOS · Linux · Git Bash</span>
+              {INSTALL_ENABLED ? (
+                <button type="button" onClick={copyInstallCommand} className="foxy-copy-button">
+                  {copied ? <Check size={15} /> : <Clipboard size={15} />}
+                  {copied ? 'Copied to clipboard' : 'Copy one-command installer'}
+                </button>
+              ) : (
+                <button type="button" disabled aria-disabled="true" className="foxy-copy-button is-disabled">
+                  <LockKeyhole size={15} /> Install unlocks after verified release
+                </button>
+              )}
+              <div className="foxy-release-note" role="status">
+                <ShieldCheck size={17} />
+                <div>
+                  <b>{INSTALL_ENABLED ? 'Verified release available' : 'Beta release is not published yet'}</b>
+                  <p>{INSTALL_ENABLED
+                    ? 'Verify the release identity and review the installation plan before continuing.'
+                    : 'The host-specific commands are prepared. Installation remains locked until the signed release asset and its SHA-256 metadata are published and verified.'}</p>
                 </div>
               </div>
             </div>
+          </div>
+          <div className="foxy-security-footnote">
+            <ShieldCheck size={15} />
+            Foxy's completion gate is cooperative, not tamper-proof. Keep protected CI,
+            branch rules and human review as the authoritative delivery controls.
+          </div>
+        </section>
+
+        <section className="foxy-final-cta">
+          <div>
+            <p className="foxy-section-label">FOXY / VIBESANE</p>
+            <h2>Build with your agent.<br /><span>Ship with evidence.</span></h2>
+          </div>
+          <div className="foxy-final-actions">
+            <a href="#install" className="foxy-button foxy-button-primary">Choose your agent <ArrowRight size={16} /></a>
+            <Link href="/" className="foxy-text-link">Explore VibeSane <ArrowUpRight size={15} /></Link>
           </div>
         </section>
       </main>
