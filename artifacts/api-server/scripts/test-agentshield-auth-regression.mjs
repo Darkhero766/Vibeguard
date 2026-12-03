@@ -80,6 +80,14 @@ test('an inline comment cannot supply an authorization denial',async()=>{
 });
 
 
+test('test-path context never downgrades literal JWT signing secrets',async()=>{
+ const findings=await scanFiles([{path:'src/auth.test.ts',content:"const JWT_SECRET = '0123456789abcdef0123456789abcdef';"}]);
+ const secret=findings.find(f=>f.check==='hardcoded_jwt_secret');
+ assert.ok(secret);
+ assert.equal(secret.severity,'High');
+ assert.match(secret.title,/^\\[Test fixture\\]/);
+});
+
 test('internal Supabase auth schema tables are not assumed to be API-exposed',async()=>{
  const findings=await scanSql('CREATE TABLE auth.users(id uuid);');
  assert.equal(findings.filter(f=>f.check==='rls').length,0);
