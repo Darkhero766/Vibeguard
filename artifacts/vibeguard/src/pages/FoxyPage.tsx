@@ -170,6 +170,8 @@ export default function FoxyPage() {
             <p>
               It works alongside your editor, coding agent and CI pipeline. It does not
               replace code review, branch protection, or a real security assessment.
+              No precision, recall, or vulnerability-free claim is made before independent
+              adjudication of the supported scanner rules.
             </p>
             <a href="#how-it-works" className="foxy-text-link">See how it works <ArrowDownRight size={15} /></a>
           </div>
