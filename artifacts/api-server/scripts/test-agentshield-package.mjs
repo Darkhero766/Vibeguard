@@ -83,7 +83,7 @@ try {
   assert(['darwin', 'linux', 'win32'].includes(process.platform),
     'Package smoke supports Windows, macOS and Linux only.');
   const runtime = checkInstallerRuntime(process.versions.node, process.platform);
-  assert.equal(runtime.supported, true, 'The package smoke must run on a supported patched Node.js LTS runtime.');
+  assert(runtime.supported === true, 'The package smoke must run on a supported patched Node.js LTS runtime.');
 
   await run(process.execPath, [path.join(scriptsDir, 'build-agentshield.mjs')]);
   const pack = await run(process.execPath, [path.join(scriptsDir, 'package-agentshield-beta.mjs')]);
