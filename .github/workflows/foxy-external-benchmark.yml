@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - integration/foxy-beta6
+      - fix/foxy-sql-rls-policy-false-negatives
     paths:
       # Re-run on any scanner, package, installer or evidence-pipeline change so
       # the report revision and packaged scanner cannot silently drift apart.
@@ -12,6 +13,9 @@ on:
       - "artifacts/vibeguard/public/install.sh"
       - "artifacts/api-server/package.json"
       - ".github/workflows/foxy-external-benchmark.yml"
+      - ".github/workflows/foxy-github-release.yml"
+      - "docs/FOXY*"
+      - "artifacts/api-server/release-evidence/foxy-beta6/**"
   workflow_dispatch:
 
 permissions:
@@ -19,7 +23,8 @@ permissions:
 
 concurrency:
   group: foxy-external-benchmark-${{ github.ref }}
-  cancel-in-progress: true
+  # A new commit must queue behind an active exact-head benchmark, not erase it.
+  cancel-in-progress: false
 
 jobs:
   external-source-only-benchmark:

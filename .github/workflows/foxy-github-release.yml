@@ -446,15 +446,15 @@ jobs:
             process.stdout.write(JSON.stringify(result, null, 2) + "\n");
           '
 
-      - name: Verify PR #72 is merged and independently approved on its final head
+      - name: Verify PR #74 is merged and independently approved on its final head
         id: pr-review
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/72")"
-          review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/72/reviews?per_page=100")"
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/74")"
+          review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/74/reviews?per_page=100")"
           FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
             import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
@@ -466,7 +466,7 @@ jobs:
               JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON),
               process.env.FOXY_RELEASE_SHA,
               packageDigest,
-              72
+              74
             );
             fs.appendFileSync(process.env.GITHUB_OUTPUT, "reviewed_head_sha=" + result.reviewedHeadSha + "\n");
             process.stdout.write(JSON.stringify(result, null, 2) + "\\n");

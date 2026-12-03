@@ -150,6 +150,10 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   const workflow = (await read('.github/workflows/foxy-github-release.yml')).replace(/\r\n/g, '\n');
   const qualification = await read('.github/workflows/agentshield-cross-platform.yml');
   const externalBenchmark = await read('.github/workflows/foxy-external-benchmark.yml');
+  assert.ok(externalBenchmark.includes('"docs/FOXY*"'),
+    'Release documentation changes must re-run the benchmark so the report remains bound to the exact PR head.');
+  assert.ok(externalBenchmark.includes('"artifacts/api-server/release-evidence/foxy-beta6/**"'),
+    'Benchmark evidence-pipeline changes must re-run the exact-head benchmark.');
   assert.equal(qualification.split('.github/workflows/foxy-github-release.yml').length - 1, 2,
     'Push and PR qualification filters must run when the owner-gated GitHub release workflow changes.');
   assert.ok(workflow.includes('workflow_dispatch:'));
@@ -180,7 +184,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('verifyImmutableBetaTagRuleset'));
   assert.ok(workflow.includes('verifyMergedPullRequestReview'));
   assert.ok(workflow.includes('pull-requests: read'));
-  assert.ok(workflow.includes('pulls/72/reviews?per_page=100'));
+  assert.ok(workflow.includes('pulls/74/reviews?per_page=100'));
   assert.ok(workflow.includes('FOXY_RELEASE_SHA'));
   const governance = await read('artifacts/api-server/scripts/foxy-release-governance.mjs');
   assert.ok(governance.includes('Foxy runtime compatibility (Node 26 LTS)'));
@@ -428,7 +432,7 @@ test('immutable beta tag verifier rejects missing protections, exclusions and by
 
 function validMergedFoxyPullRequest() {
   return {
-    number: 72,
+    number: 74,
     state: 'closed',
     merged: true,
     merge_commit_sha: 'a'.repeat(40),
