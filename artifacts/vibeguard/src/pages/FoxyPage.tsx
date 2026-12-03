@@ -96,7 +96,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> BETA 0.7.0</div>
+              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.6</div>
               <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
@@ -269,7 +269,7 @@ export default function FoxyPage() {
           <p className="foxy-home-disclaimer">
             <ShieldCheck size={14} />
             Foxy uses static security heuristics. It does not certify that a repository is secure.
-            No precision, recall, or vulnerability-free claim is published before independent adjudication.
+            No precision, recall, or vulnerability-free claim is published before independent adjudication. Foxy's completion gate is cooperative, not tamper-proof; keep protected CI, branch rules and human review as the authoritative delivery controls.
           </p>
         </section>
 
