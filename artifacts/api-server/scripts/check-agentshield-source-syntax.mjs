@@ -23,7 +23,6 @@ const FILES = [
   'scripts/test-agentshield-taint.mjs',
   'scripts/test-agentshield-release.mjs',
   'scripts/test-agentshield-models.mjs',
-  'scripts/test-scan-score.mjs',
   'scripts/test-agentshield-crossfile.mjs',
   'scripts/test-agentshield-route-auth.mjs',
   'scripts/test-agentshield-supabase-policy.mjs',
