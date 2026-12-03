@@ -198,14 +198,14 @@ Stop release on any stale review, SHA/package digest mismatch, missing reviewer 
 - VibeSane production/Phase 1-2 Issue #63 remains separate and is not authorized by Foxy release approval.
 
 
-## 7. Current candidate-specific review scope — December 2026
+## Appendix A. Current candidate-specific review scope — December 2026
 
 The current review PR is **#74**. PR #72/#73 are already merged into main and are historical integration/web-route work. PR #75's operations and rollback material is being consolidated into PR #74 so the Foxy candidate has one review surface. PR #61 is separate VibeSane hosted-platform Phase 1/2 work and is not part of the local Foxy package; Issue #63 remains a separate hosted-platform gate.
 
 Review the current aggregate PR #74 diff against its merge base with `main`, including these recent changes:
 
 - `artifacts/api-server/src/lib/apiScanner.ts`: PostgreSQL quoted identifiers, grant and revoke state, permissive/restrictive policy composition, role scoping, and CREATE / ALTER / DROP POLICY state. In particular, inspect ALTER POLICY clause semantics: TO, USING and WITH CHECK are independently replaced only when present; omitted clauses are retained; RENAME changes the policy key.
-- `artifacts/api-server/scripts/test-agentshield-auth-regression.mjs`: seven ALTER POLICY regression cases plus the existing quoted-identifier, policy ordering, grant, revoke and role-column cases.
+- `artifacts/api-server/scripts/test-agentshield-auth-regression.mjs`: eight ALTER POLICY regression cases plus the existing quoted-identifier, policy ordering, grant, revoke and role-column cases.
 - `artifacts/vibeguard/public/install.sh`: fail-closed GitHub Release bootstrap; package-content pin must equal the current 33-file package manifest digest. Candidate digest last measured was `ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714`; recompute it after any packaged-source change.
 - `.github/workflows/foxy-github-release.yml` and `artifacts/api-server/scripts/foxy-release-governance.mjs`: release review is now bound to PR #74, rather than the already-merged PR #72. Verify workflow permissions, tag immutability, branch protections, human review binding, accuracy evidence and protected environment assumptions.
 - `docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md` and `docs/FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md`: operational and reviewer handoff. Documentation does not prove rollback readiness.

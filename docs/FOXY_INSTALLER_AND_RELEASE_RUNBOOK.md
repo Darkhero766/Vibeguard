@@ -27,7 +27,7 @@ PR #74 includes:
 - PostgreSQL quoted identifier handling for unquoted lower-case and quoted case-sensitive names.
 - Surviving permissive-policy composition, role scope defaults, CREATE/DROP tracking, grant/revoke state and column-level UPDATE grants.
 - ALTER POLICY support with independent TO / USING / WITH CHECK changes, retention of omitted clauses, and policy rename handling.
-- Seven direct regression tests for ALTER POLICY broadening, role-scope changes, omitted-clause preservation, DROP after ALTER, rename, and other-table isolation.
+- Eight direct regression tests for ALTER POLICY broadening, role-scope changes, default WITH CHECK preservation, DROP after ALTER, rename, and other-table isolation.
 - Bootstrap package checksum pinned to the latest measured 33-file package digest.
 - Release workflow and governance verifier changed to bind the independent review to PR #74 (not already-merged PR #72).
 
@@ -135,7 +135,7 @@ foxy install --agent codex --cwd "$HOME/foxy-codex-fixture" --dry-run
 
 Review the dry-run configuration plan, then run setup in the disposable fixture, restart Codex, approve the MCP server through Codex's trust flow, and test `status`, `scan_start`, `scan_results`, `verify_remediation`, unauthorized sibling-path denial and disconnect/uninstall. Keep the completion gate advisory for the first pilot.
 
-Current tested platform targets are Windows, macOS and Linux (including Codespaces Linux). Android/Termux is not a supported installer target in the runtime allowlist. Termux may run the shell syntax check but must not be advertised for installation.
+Current CI qualification targets are Windows, macOS and Linux (Ubuntu). Actual Codex, Claude Code and Cursor acceptance on the operating systems advertised to users is still pending and must be recorded separately. Android/Termux is not a supported installer target in the runtime allowlist. Termux may run the shell syntax check but must not be advertised for installation.
 
 ## 9. Incident and rollback
 
