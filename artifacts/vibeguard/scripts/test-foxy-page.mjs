@@ -24,11 +24,19 @@ assert.ok(page.includes('Beta ' + version), 'The website beta version must match
 assert.ok(installer.includes("readonly VERSION='" + version + "'"), 'The curl installer must pin the same package version.');
 assert.ok(page.includes('24.22.3+') && page.includes('26.13.1+'), 'The public page must advertise the patched Node.js LTS floors.');
 assert.ok(page.includes("VITE_FOXY_BETA_INSTALL_ENABLED === 'true'"), 'Public installation must require an explicit build-time opt-in.');
-assert.ok(page.includes('Public installer not available yet'), 'The page must state when installation is unavailable.');
+assert.ok(page.includes('Beta release is not published yet'), 'The page must state when installation is unavailable.');
 assert.ok(page.includes('No precision, recall, or vulnerability-free claim is published'), 'The public page must not imply unmeasured scanner accuracy.');
 assert.match(page, /read-only/i, 'The page must explain the read-only MCP boundary.');
 assert.ok(page.includes('cooperative'), 'The page must disclose the cooperative completion-gate limitation.');
 assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.includes('Cursor'), 'The target host integrations must be visible.');
+assert.ok(page.includes('Get Foxy for your agent') && page.includes('id="install"'), 'The hero install CTA must navigate to the installer panel.');
+assert.ok(page.includes('aria-label="AI agent install target"'), 'The host selector must be labelled for assistive technology.');
+assert.ok(page.includes('INSTALL_COMMANDS'), 'The page must expose a host-specific one-command installer map.');
+for (const host of ['auto', 'codex', 'claude', 'cursor']) {
+  assert.ok(page.includes('--agent ' + host), 'The one-command installer must support the ' + host + ' target.');
+}
+assert.ok(page.includes('Copy one-command installer'), 'The verified-release install CTA must be present.');
+assert.ok(page.includes('Install unlocks after verified release'), 'The install action must remain locked before public release.');
 assert.ok(app.includes("path === '/foxy'") && app.includes('FoxyPage'), 'The application router must expose /foxy.');
 assert.ok(nav.includes("href=\"/foxy\""), 'The primary navigation must link to Foxy.');
 assert.ok(footer.includes("href=\"/foxy\""), 'The footer must link to Foxy.');
