@@ -15,7 +15,19 @@ import { Link } from 'wouter';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
-const INSTALL_COMMAND = 'curl -fsSL https://vibesane.app/install.sh | bash';
+const INSTALL_TARGETS = [
+  { value: 'auto', label: 'Auto-detect' },
+  { value: 'codex', label: 'Codex CLI' },
+  { value: 'claude', label: 'Claude Code' },
+  { value: 'cursor', label: 'Cursor' },
+] as const;
+type InstallTarget = (typeof INSTALL_TARGETS)[number]['value'];
+const INSTALL_COMMANDS: Record<InstallTarget, string> = {
+  auto: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent auto',
+  codex: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent codex',
+  claude: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent claude',
+  cursor: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent cursor',
+};
 const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
 // No precision, recall, or vulnerability-free claim is published before independent review is complete.
 
@@ -79,11 +91,13 @@ const hosts = ['Codex CLI', 'Claude Code', 'Cursor'];
 
 export default function FoxyPage() {
   const [copied, setCopied] = useState(false);
+  const [selectedTarget, setSelectedTarget] = useState<InstallTarget>('auto');
+  const installCommand = INSTALL_COMMANDS[selectedTarget];
 
   const copyInstallCommand = async () => {
     if (!INSTALL_ENABLED) return;
     try {
-      await navigator.clipboard.writeText(INSTALL_COMMAND);
+      await navigator.clipboard.writeText(installCommand);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
     } catch {
@@ -128,12 +142,18 @@ export default function FoxyPage() {
 
               <div className="mt-9 flex flex-wrap items-center gap-3">
                 <a
+                  href="#install"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[#c4dda9] px-5 py-3 text-[13px] font-semibold text-[#132017] shadow-[0_8px_30px_rgba(196,221,169,.12)] transition hover:-translate-y-0.5 hover:bg-[#d4e8bf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4dda9]"
+                >
+                  <Terminal size={16} /> Get Foxy for your agent <ArrowRight size={15} />
+                </a>
+                <a
                   href="https://github.com/Darkhero766/Vibeguard"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-12 items-center gap-2 rounded-lg bg-[#c4dda9] px-5 py-3 text-[13px] font-semibold text-[#132017] shadow-[0_8px_30px_rgba(196,221,169,.12)] transition hover:-translate-y-0.5 hover:bg-[#d4e8bf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4dda9]"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-lg border border-white/20 px-5 py-3 text-[13px] font-medium text-white/90 transition hover:border-[#c4dda9]/60 hover:text-[#c4dda9] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#c4dda9]"
                 >
-                  <Github size={16} /> Explore the source <ArrowRight size={15} />
+                  <Github size={16} /> Explore source
                 </a>
                 <Link
                   href="/"
@@ -315,7 +335,7 @@ export default function FoxyPage() {
           </div>
         </section>
 
-        <section className="mx-auto w-full max-w-[1200px] px-5 pb-20 sm:px-8 sm:pb-24">
+        <section id="install" className="mx-auto w-full max-w-[1200px] px-5 pb-20 sm:px-8 sm:pb-24">
           <div className="overflow-hidden rounded-2xl border border-[#dbe1d8] bg-white shadow-[0_16px_50px_rgba(23,32,27,.06)]">
             <div className="grid lg:grid-cols-[1fr_1.05fr]">
               <div className="bg-[#102017] p-7 text-[#f1f4ed] sm:p-9">
@@ -346,31 +366,62 @@ export default function FoxyPage() {
                 </div>
                 <h3 className="mt-4 text-[24px] font-semibold tracking-[-0.035em]">One command. Your approval.</h3>
                 <p className="mt-3 text-[13px] leading-6 text-[#647067]">
-                  The installer is designed to preview the exact workspace configuration
-                  before it makes any host changes. The browser never writes to your
-                  computer; setup happens in your own terminal.
+                  Choose the agent in this project. The bootstrap verifies the official
+                  GitHub prerelease, archive SHA-256 and package-content digest before
+                  it installs anything, then asks you to approve the workspace changes.
                 </p>
-                {INSTALL_ENABLED ? (
-                  <div className="mt-6">
-                    <code className="block overflow-x-auto rounded-xl border border-[#dce3d8] bg-[#f5f7f3] p-4 font-mono text-[11px] leading-6 text-[#26392a]">
-                      {INSTALL_COMMAND}
-                    </code>
+                <div className="mt-6 grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="AI agent install target">
+                  {INSTALL_TARGETS.map((target) => (
+                    <button
+                      key={target.value}
+                      type="button"
+                      aria-pressed={selectedTarget === target.value}
+                      onClick={() => {
+                        setSelectedTarget(target.value);
+                        setCopied(false);
+                      }}
+                      className={`min-h-10 rounded-lg border px-3 py-2 text-[11px] font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#55734e] ${
+                        selectedTarget === target.value
+                          ? 'border-[#476640] bg-[#eaf1e5] text-[#29452b]'
+                          : 'border-[#dbe1d8] bg-white text-[#647067] hover:border-[#aabca2]'
+                      }`}
+                    >
+                      {target.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-3">
+                  <code className="block overflow-x-auto rounded-xl border border-[#dce3d8] bg-[#f5f7f3] p-4 font-mono text-[11px] leading-6 text-[#26392a]">
+                    {installCommand}
+                  </code>
+                  {INSTALL_ENABLED ? (
                     <button
                       type="button"
                       onClick={copyInstallCommand}
                       className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#193323] px-4 py-2.5 text-[11px] font-semibold text-white transition hover:bg-[#294b35] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#55734e]"
                     >
                       {copied ? <Check size={14} /> : <Clipboard size={14} />}
-                      {copied ? 'Copied to clipboard' : 'Copy install command'}
+                      {copied ? 'Copied install command' : 'Copy one-command installer'}
                     </button>
-                  </div>
-                ) : (
-                  <div className="mt-6 rounded-xl border border-dashed border-[#cbd4c7] bg-[#f7f9f5] p-4">
-                    <p className="text-[13px] font-semibold text-[#35473a]">Public installer not available yet</p>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled
+                      aria-disabled="true"
+                      className="mt-3 inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-lg border border-[#dbe1d8] bg-[#f3f5f1] px-4 py-2.5 text-[11px] font-semibold text-[#7b857d]"
+                    >
+                      <LockKeyhole size={14} />
+                      Install unlocks after verified release
+                    </button>
+                  )}
+                </div>
+                {!INSTALL_ENABLED && (
+                  <div className="mt-4 rounded-xl border border-dashed border-[#cbd4c7] bg-[#f7f9f5] p-4" role="status">
+                    <p className="text-[13px] font-semibold text-[#35473a]">Beta release is not published yet</p>
                     <p className="mt-1 text-[12px] leading-5 text-[#6d796f]">
-                      Install is disabled until the reviewed release is published and
-                      its download can be verified. The command will appear here after
-                      that gate is enabled.
+                      The host-specific one-line commands are ready, but installation stays locked
+                      until the signed, checksum-verified release asset is publicly available.
+                      Selecting a host never changes your computer.
                     </p>
                   </div>
                 )}
