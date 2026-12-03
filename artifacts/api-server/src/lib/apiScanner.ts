@@ -84,12 +84,20 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     return found ? normalized.slice(0, (found.index ?? 0) + found[0].length)
       : normalized.slice(0, normalized.lastIndexOf("/") + 1);
   };
-  const tableDdl = /\b(create\s+table\s+(?:if\s+not\s+exists\s+)?|drop\s+table\s+(?:if\s+exists\s+)?|alter\s+table\s+(?:if\s+exists\s+)?)(?:"?([A-Za-z_]\w*)"?\s*\.\s*)?"?([A-Za-z_]\w*)"?/gi;
+  const sqlIdentifier = (quoted: string | undefined, bare: string | undefined, fallback = "public") => {
+    if (quoted !== undefined) return quoted.replace(/""/g, '"');
+    return (bare ?? fallback).toLowerCase();
+  };
+  // PostgreSQL folds unquoted identifiers to lowercase but preserves quoted
+  // identifier case. Keeping the two forms distinct prevents "Notes" and
+  // notes from sharing one synthetic RLS state.
+  const tableDdl = /\b(create\s+table\s+(?:if\s+not\s+exists\s+)?|drop\s+table\s+(?:if\s+exists\s+)?|alter\s+table\s+(?:if\s+exists\s+)?)(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))/gi;
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     for (const match of sql.matchAll(tableDdl)) {
-      const schema = (match[2] || "public").toLowerCase();
-      const table = match[3].toLowerCase();
+      const schema = sqlIdentifier(match[2], match[3]);
+      const table = sqlIdentifier(match[4], match[5]);
+      const line = lineAt(file.content, match.index ?? 0);
       const id = lineage(file.path) + "\u0000" + schema + "." + table;
       const action = match[1].trim().toLowerCase();
       const line = lineAt(file.content, match.index ?? 0);
@@ -207,28 +215,44 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
   // grant plus owner-only profile RLS may permit role self-promotion if a
   // privileged admin function trusts that role. Separate migration roots
   // never contribute evidence to one another.
+  type ProfilePolicy = { selfUpdate: boolean; unconditionalCheck: boolean; permissive: boolean };
   const profileScopes = new Map<string, {
     grant: { path: string; line: number } | null;
-    selfUpdate: boolean;
+    policies: Map<string, ProfilePolicy>;
     trustsRole: boolean;
   }>();
+  const profilePolicyPattern = /\b(create|drop)\s+policy\s+(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\b([^;]*);/gi;
   for (const file of sqlFiles) {
     const sql = stripSqlComments(file.content);
     const key = lineage(file.path);
-    const state = profileScopes.get(key) ?? { grant: null, selfUpdate: false, trustsRole: false };
-    for (const policy of sql.matchAll(/\b(?:create|drop)\s+policy\b[^;]{0,1600}\bon\s+(?:public\.)?profiles\b[^;]*;/gi)) {
-      if (/^\s*drop\b/i.test(policy[0])) {
-        state.selfUpdate = false;
+    const state = profileScopes.get(key) ?? {
+      grant: null, policies: new Map<string, ProfilePolicy>(), trustsRole: false,
+    };
+    for (const policy of sql.matchAll(profilePolicyPattern)) {
+      const schema = sqlIdentifier(policy[4], policy[5]);
+      const table = sqlIdentifier(policy[6], policy[7]);
+      if (schema !== "public" || table !== "profiles") continue;
+      const policyName = sqlIdentifier(policy[2], policy[3], "");
+      if (policy[1].toLowerCase() === "drop") {
+        state.policies.delete(policyName);
         continue;
       }
-      if (!/\bfor\s+update\b/i.test(policy[0])) continue;
-      const sections = policy[0].split(/\bwith\s+check\b/i);
-      const using = sections[0];
-      const checked = sections[1] ?? "";
-      state.selfUpdate = /\busing\s*\(/i.test(using) &&
-        /\bauth\.uid\s*\(/i.test(using) &&
-        /\bauth\.uid\s*\(/i.test(checked) &&
-        !/\brole\b/i.test(checked);
+      const tail = policy[8] ?? "";
+      // FOR ALL policies also govern UPDATE. PostgreSQL combines PERMISSIVE
+      // policies with OR, so one broad surviving policy cannot be neutralized
+      // by a separate owner-scoped policy. RESTRICTIVE policies combine with
+      // AND and therefore do not create this particular widening condition.
+      if (!/\bfor\s+(?:all|update)\b/i.test(tail)) continue;
+      const permissive = !/\bas\s+restrictive\b/i.test(tail);
+      const usingMatch = /\busing\s*\(([^)]*)\)/i.exec(tail);
+      const checkMatch = /\bwith\s+check\s*\(([^)]*)\)/i.exec(tail);
+      const usingExpression = usingMatch?.[1] ?? "";
+      const effectiveCheck = checkMatch?.[1] ?? usingExpression;
+      const selfUpdate = /\bauth\.uid\s*\(/i.test(usingExpression)
+        && /\bauth\.uid\s*\(/i.test(effectiveCheck)
+        && !/\brole\b/i.test(effectiveCheck);
+      const unconditionalCheck = permissive && /^\s*true\s*$/i.test(effectiveCheck);
+      state.policies.set(policyName, { selfUpdate, unconditionalCheck, permissive });
     }
     if (/\bis_platform_admin\s*\(/i.test(sql) && /\brole\s*=\s*'admin'/i.test(sql)) {
       state.trustsRole = true;
@@ -242,12 +266,16 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     profileScopes.set(key, state);
   }
   for (const state of profileScopes.values()) {
-    if (!state.grant || !state.selfUpdate || !state.trustsRole) continue;
+    const survivingPolicies = [...state.policies.values()];
+    const hasSelfUpdate = survivingPolicies.some(policy => policy.permissive && policy.selfUpdate);
+    const hasUnconditionalPermissiveCheck = survivingPolicies.some(policy =>
+      policy.permissive && policy.unconditionalCheck);
+    if (!state.grant || !hasSelfUpdate || !hasUnconditionalPermissiveCheck || !state.trustsRole) continue;
     findings.push(finding(
       "role-self-promotion-" + state.grant.path + "-" + state.grant.line,
       "High",
       "Profile self-update may permit promotion to an administrative role",
-      "A table-wide authenticated UPDATE grant, self-update RLS policy and role-based admin helper appear together. Check column privileges, all effective policies and deployed migration order before confirming the escalation.",
+      "A table-wide authenticated UPDATE grant, owner-scoped self-update policy and a separate permissive policy with an unconditional WITH CHECK expression appear together. PostgreSQL OR-combines permissive policies. Check effective column privileges, remaining restrictive policies and deployed migration order before confirming the escalation.",
       state.grant.path, state.grant.line, "role_self_promotion",
     ));
   }

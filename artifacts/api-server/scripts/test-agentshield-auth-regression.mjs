@@ -5,7 +5,7 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const scripts=path.dirname(fileURLToPath(import.meta.url));
 let scan;
-async function scanCode(content) {
+async function scanFiles(files) {
   if(!scan){
     // Test the production API detection function in memory. There are no
     // shell commands, Git writes, external credentials, or network requests.
@@ -18,8 +18,14 @@ async function scanCode(content) {
       Buffer.from(bundle.outputFiles[0].contents).toString('base64');
     scan=(await import(url)).scanApiFiles;
   }
-  const findings=scan([{path:'app/api/orders/route.ts',content}]);
+  return scan(files);
+}
+async function scanCode(content) {
+  const findings=await scanFiles([{path:'app/api/orders/route.ts',content}]);
   return findings.some(f=>f.check==='unauthenticated_write');
+}
+async function scanSql(content) {
+  return scanFiles([{path:'supabase/migrations/001.sql',content}]);
 }
 test('bare auth.getUser call cannot suppress missing authorization warning',async()=>{
  assert.equal(await scanCode('export async function POST(){await auth.getUser();db.from("orders").insert({});}'),true);
@@ -71,4 +77,56 @@ test('a fake authorization denial inside a quoted string is not accepted',async(
 });
 test('an inline comment cannot supply an authorization denial',async()=>{
  assert.equal(await scanCode('export async function POST(){const s=await getServerSession();//if(!s)return\ndb.from("orders").insert({});}'),true);
+});
+
+
+test('quoted PostgreSQL table names preserve case in RLS tracking',async()=>{
+ const findings=await scanSql([
+  'CREATE TABLE public.notes(id uuid);',
+  'CREATE TABLE public."Notes"(id uuid);',
+  'ALTER TABLE public.notes ENABLE ROW LEVEL SECURITY;',
+ ].join('\n'));
+ const rls=findings.filter(f=>f.check==='rls');
+ assert.equal(rls.length,1);
+ assert.equal(rls[0].line,2);
+});
+test('quoted PostgreSQL table names match their quoted RLS enable statement',async()=>{
+ const findings=await scanSql([
+  'CREATE TABLE "public"."Notes"(id uuid);',
+  'ALTER TABLE "public"."Notes" ENABLE ROW LEVEL SECURITY;',
+ ].join('\n'));
+ assert.equal(findings.filter(f=>f.check==='rls').length,0);
+});
+const rolePromotionSql=(extra)=>[
+ 'CREATE TABLE public.profiles(id uuid, owner_id uuid, role text);',
+ 'GRANT UPDATE ON TABLE public.profiles TO authenticated;',
+ 'CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+ extra,
+ "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE role = 'admin') $$;",
+ 'SELECT public.is_platform_admin();',
+].join('\n');
+test('detects a surviving broad permissive UPDATE policy after an owner policy',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('detects a surviving broad permissive UPDATE policy before an owner policy',async()=>{
+ const sql=rolePromotionSql('CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);')
+  .replace('CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);','');
+ const owner='CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);';
+ const findings=await scanSql(sql.replace('CREATE POLICY broad_update',owner+'\nCREATE POLICY broad_update'));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a dropped broad UPDATE policy no longer contributes to the effective policy set',async()=>{
+ const sql=rolePromotionSql('CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);')
+  +'\nDROP POLICY broad_update ON public.profiles;';
+ const findings=await scanSql(sql);
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('a broad RESTRICTIVE UPDATE policy is not mistaken for a permissive widening policy',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_restrictive ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
 });
