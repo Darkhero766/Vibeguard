@@ -7,30 +7,16 @@ export type ScannerContextFinding = {
 };
 
 const CREDENTIAL_CHECKS = new Set([
-  "committed_env_file",
-  "fake_env_example",
-  "hardcoded_secret",
-  "hardcoded_jwt_secret",
-  "hardcoded_password",
-  "hardcoded_bearer",
-  "google_api_key",
-  "github_token",
-  "private_key",
-  "database_url",
-  "sendgrid_key",
-  "twilio_token",
-  "slack_token",
-  "npm_token",
-  "vercel_token",
-  "netlify_token",
-  "npmrc_token",
-  "service_role_client",
+  "committed_env_file", "fake_env_example", "hardcoded_secret", "hardcoded_jwt_secret",
+  "hardcoded_password", "hardcoded_bearer", "google_api_key", "github_token",
+  "private_key", "database_url", "sendgrid_key", "twilio_token", "slack_token",
+  "npm_token", "vercel_token", "netlify_token", "npmrc_token", "service_role_client",
 ]);
 
 export function isTestFixturePath(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
-  return /(^|\\/)(?:test|tests|__tests__|spec|specs|e2e|fixtures|mocks)(?:\\/|$)/i.test(normalized)
-    || /\\.(?:test|spec)\\.[cm]?[jt]sx?$/i.test(normalized);
+  return /(^|\/)(?:test|tests|__tests__|spec|specs|e2e|fixtures|mocks)(?:\/|$)/i.test(normalized)
+    || /\.(?:test|spec)\.[cm]?[jt]sx?$/i.test(normalized);
 }
 
 /**
