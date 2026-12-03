@@ -180,7 +180,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('verifyImmutableBetaTagRuleset'));
   assert.ok(workflow.includes('verifyMergedPullRequestReview'));
   assert.ok(workflow.includes('pull-requests: read'));
-  assert.ok(workflow.includes('pulls/72/reviews?per_page=100'));
+  assert.ok(workflow.includes('pulls/74/reviews?per_page=100'));
   assert.ok(workflow.includes('FOXY_RELEASE_SHA'));
   const governance = await read('artifacts/api-server/scripts/foxy-release-governance.mjs');
   assert.ok(governance.includes('Foxy runtime compatibility (Node 26 LTS)'));
@@ -428,7 +428,7 @@ test('immutable beta tag verifier rejects missing protections, exclusions and by
 
 function validMergedFoxyPullRequest() {
   return {
-    number: 72,
+    number: 74,
     state: 'closed',
     merged: true,
     merge_commit_sha: 'a'.repeat(40),
