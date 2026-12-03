@@ -246,6 +246,14 @@ test('ALTER POLICY USING broadening is reflected while omitted WITH CHECK is pre
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 
+test('ALTER POLICY USING preserves the stored default WITH CHECK expression when omitted',async()=>{
+ const findings=await scanSql(rolePromotionSql([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id);',
+  'ALTER POLICY secondary_update ON public.profiles USING (true);',
+ ].join('\n')));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+
 test('ALTER POLICY TO authenticated updates the effective role scope',async()=>{
  const findings=await scanSql(rolePromotionSql([
   'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
