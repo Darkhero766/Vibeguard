@@ -14,7 +14,7 @@ This is the single current runbook. Earlier dated candidate snapshots in archive
 
 - PR #72 (Beta.6 base integration) and PR #73 (static /foxy route) are merged. Main is still `0492eef...`.
 - PR #74 consolidates the Foxy scanner SQL/RLS hardening, ALTER POLICY handling, bootstrap integrity pin and owner-gated release workflow binding. It remains DRAFT/OPEN.
-- PR #75's incident/rollback playbook is being moved into PR #74; PR #75 will be closed as superseded after the copy is verified.
+- PR #75 is closed as superseded after its operations/rollback playbook and runbook content were copied into PR #74.
 - PR #61 is separate VibeSane hosted-platform Phase 1/2 security work. It remains DRAFT/OPEN and is not part of the local Foxy runtime/package. Do not merge or deploy it as part of Foxy.
 - There is no `foxy-v0.7.0-beta.6` tag, GitHub Release asset or npm publication.
 - The website `/foxy` route was deployed on main, but `VITE_FOXY_BETA_INSTALL_ENABLED` remains false/unset. Public install remains disabled.
@@ -35,14 +35,19 @@ The SQL analyzer is a bounded static heuristic, not a live PostgreSQL migration 
 
 ## 3. Exact-head CI record
 
-Latest observed head when this document was prepared: `9a8743b88517a76ee6fb4515256be53b6f6cf944`.
+The current Foxy qualification, SUE benchmark and external 30-project source-only benchmark must all be read from the live PR #74 candidate SHA. This runbook does not pin historical run IDs: a successful or cancelled run on any earlier SHA is not evidence for the current candidate.
 
-- Foxy qualification run [#47144794713](https://github.com/Darkhero766/Vibeguard/actions/runs/47144794713): queued/running at last poll; do not call it passed until all Windows/macOS/Linux release and Node 26 compatibility jobs are successful.
-- External source-only benchmark [#47144781085](https://github.com/Darkhero766/Vibeguard/actions/runs/47144781085): running at last poll; inspect the final report artifact and bind it to the exact candidate SHA.
-- Prior SUE and qualification runs on earlier heads are not substitutes for exact-head qualification.
-- The immediately preceding candidate run found package tests passing but failed the Node 26 package smoke because the old installer pin `abb52f14...` differed from the actual package digest `ea1fe121...`. The pin was corrected. The new exact-head qualification must prove that it now matches on all platforms.
+Before human review, the maintainer must record in the PR #74 description:
+- the exact 40-character live PR head SHA;
+- Foxy qualification workflow ID and successful Ubuntu, macOS, Windows and Node 26 LTS job results;
+- exact-head SUE Live Benchmark workflow ID and result;
+- exact-head external benchmark workflow ID, artifact ID and verifier result;
+- external report SHA-256, scanner binary SHA-256, dataset manifest SHA-256 and interpreted coverage;
+- current canonical 33-file package-content SHA-256 and confirmation that the bootstrap pin matches the generated package.
 
-After the workflow completes, update the PR #74 description with exact run IDs, job conclusions, artifact ID, report SHA-256, scanner binary SHA-256, dataset manifest SHA-256 and the canonical package digest. Any new code/package change invalidates those results and requires another exact-head run.
+The candidate package-content SHA-256 last measured after the scanner/runtime changes is `ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714`. Verify it again on the final exact PR head. Any changed packaged file invalidates this digest. The qualification workflow must reject a stale pin or any cross-platform package manifest mismatch.
+
+A successful historical check is useful regression history only. Never transfer its pass status to a newer candidate commit.
 
 ## 4. Scanner benchmark interpretation — Issue #62
 
