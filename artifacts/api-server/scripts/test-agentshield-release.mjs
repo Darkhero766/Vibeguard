@@ -196,7 +196,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('Recompute signed external scanner accuracy evidence against the release binary'));
   assert.ok(workflow.includes('FOXY_REVIEWER_TRUST_STORE_SHA256'));
   assert.ok(workflow.includes('FOXY_EXPECTED_REVIEWER_TRUST_SHA256'));
-  assert.ok(workflow.includes('exact PR head'));
+  assert.ok(workflow.includes('approvedPrHeadSha: process.env.FOXY_REVIEWED_HEAD_SHA'),
+    'The score evidence must record the exact reviewed PR head.');
   assert.ok(workflow.includes('score-agentshield-external.mjs "$report" "$adjudication" "$reviewer_trust"'));
   assert.ok(workflow.includes('package/dist/agentshield.mjs'));
   assert.ok(workflow.includes('external-benchmark-score-report.json'));
@@ -208,7 +209,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(scorer.includes('scannerBinarySha256: report.scannerBinarySha256'));
   assert.ok(scorer.includes('verifiedPositiveCases: knownCaseKeys.size'));
   const accuracyEvidenceReadme = await read('artifacts/api-server/release-evidence/foxy-beta6/README.md');
-  assert.ok(accuracyEvidenceReadme.includes('Never add example labels, fabricated cases, or a placeholder score.'));
+  assert.ok(accuracyEvidenceReadme.includes('Do not add example labels, fabricated cases, or a placeholder score.'));
 
   assert.ok(workflow.includes('refs/tags/foxy-v*'));
   assert.ok(workflow.includes('if: ${{ inputs.confirm_github_release == true'));
