@@ -97,9 +97,9 @@ test('quoted PostgreSQL table names match their quoted RLS enable statement',asy
  ].join('\n'));
  assert.equal(findings.filter(f=>f.check==='rls').length,0);
 });
-const rolePromotionSql=(extra)=>[
+const rolePromotionSql=(extra, grant='GRANT UPDATE ON TABLE public.profiles TO authenticated;')=>[
  'CREATE TABLE public.profiles(id uuid, owner_id uuid, role text);',
- 'GRANT UPDATE ON TABLE public.profiles TO authenticated;',
+ grant,
  'CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
  extra,
  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE role = 'admin') $$;",
@@ -145,5 +145,45 @@ test('quoted profile table names use PostgreSQL quoted-name semantics',async()=>
   'SELECT public.is_platform_admin();',
  ].join('\n');
  const findings=await scanSql(sql);
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('detects a column-only UPDATE grant on the role column',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;'
+ ));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('quoted role column UPDATE grant is recognized with quoted relation names',async()=>{
+ const sql=[
+  'GRANT UPDATE ("role") ON TABLE "public"."profiles" TO authenticated;',
+  'CREATE POLICY owner_update ON "public"."profiles" FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  'CREATE POLICY broad_update ON "public"."profiles" AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT role = 'admin' $$;",
+  'SELECT public.is_platform_admin();',
+ ].join('\n');
+ const findings=await scanSql(sql);
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+test('an UPDATE grant limited to an unrelated column is not treated as role write access',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (display_name) ON TABLE public.profiles TO authenticated;'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('revoking a role-column UPDATE grant removes the role-promotion signal',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;\nREVOKE UPDATE (role) ON TABLE public.profiles FROM authenticated;'
+ ));
+ assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+});
+test('revoking table-wide UPDATE does not erase a separate role-column grant',async()=>{
+ const findings=await scanSql(rolePromotionSql(
+  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
+  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;\nGRANT UPDATE ON TABLE public.profiles TO authenticated;\nREVOKE UPDATE ON TABLE public.profiles FROM authenticated;'
+ ));
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
