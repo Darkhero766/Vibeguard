@@ -24,8 +24,8 @@ async function scanCode(content) {
   const findings=await scanFiles([{path:'app/api/orders/route.ts',content}]);
   return findings.some(f=>f.check==='unauthenticated_write');
 }
-async function scanSql(content) {
-  return scanFiles([{path:'supabase/migrations/001.sql',content}]);
+async function scanSql(content, filePath='supabase/migrations/001.sql') {
+  return scanFiles([{path:filePath,content}]);
 }
 test('bare auth.getUser call cannot suppress missing authorization warning',async()=>{
  assert.equal(await scanCode('export async function POST(){await auth.getUser();db.from("orders").insert({});}'),true);
@@ -79,6 +79,27 @@ test('an inline comment cannot supply an authorization denial',async()=>{
  assert.equal(await scanCode('export async function POST(){const s=await getServerSession();//if(!s)return\ndb.from("orders").insert({});}'),true);
 });
 
+
+test('internal Supabase auth schema tables are not assumed to be API-exposed',async()=>{
+ const findings=await scanSql('CREATE TABLE auth.users(id uuid);');
+ assert.equal(findings.filter(f=>f.check==='rls').length,0);
+});
+
+test('standard storage schema tables remain in the RLS coverage boundary',async()=>{
+ const findings=await scanSql('CREATE TABLE storage.objects(id uuid);');
+ const rls=findings.filter(f=>f.check==='rls');
+ assert.equal(rls.length,1);
+ assert.equal(rls[0].severity,'Critical');
+});
+
+test('RLS findings in test migration fixtures are contextualized and downgraded',async()=>{
+ const findings=await scanSql('CREATE TABLE public.users(id uuid);','packages/client/test/supabase/migrations/001.sql');
+ const rls=findings.find(f=>f.check==='rls');
+ assert.ok(rls);
+ assert.equal(rls.severity,'Medium');
+ assert.match(rls.title,/^\\[Test fixture\\]/);
+ assert.match(rls.description,/not by itself evidence of production exposure/);
+});
 
 test('quoted PostgreSQL table names preserve case in RLS tracking',async()=>{
  const findings=await scanSql([
