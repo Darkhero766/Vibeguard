@@ -187,7 +187,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
     'The approval filter must reject reviews not tied to the exact final PR head.');
   assert.ok(governance.includes('review.state !== "APPROVED"'),
     'The approval filter must reject reviews that are not approvals.');
-  assert.ok(governance.includes('review.user.login !== pr.user?.login'));
+  assert.ok(governance.includes('review.user.login === pr.user?.login'),
+    'The approval filter must reject the PR author.');
   assert.ok(governance.includes('review.user?.type === "User"'));
   assert.ok(governance.includes('Foxy immutable beta tags'));
   assert.ok(governance.includes('verifyExternalAccuracyReleaseEvidence'));
