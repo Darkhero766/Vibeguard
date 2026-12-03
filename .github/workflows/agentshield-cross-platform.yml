@@ -53,8 +53,12 @@ concurrency:
 
 jobs:
   runtime-compatibility:
-    name: Foxy runtime compatibility (Node 26 LTS)
-    runs-on: ubuntu-latest
+    name: Foxy runtime compatibility (Node 26 LTS) (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     env:
       CI: "true"

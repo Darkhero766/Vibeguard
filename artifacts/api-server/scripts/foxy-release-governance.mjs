@@ -2,7 +2,9 @@ const REQUIRED_QUALIFICATION_CHECKS = Object.freeze([
   "Foxy release qualification (ubuntu-latest)",
   "Foxy release qualification (macos-latest)",
   "Foxy release qualification (windows-latest)",
-  "Foxy runtime compatibility (Node 26 LTS)",
+  "Foxy runtime compatibility (Node 26 LTS) (ubuntu-latest)",
+  "Foxy runtime compatibility (Node 26 LTS) (macos-latest)",
+  "Foxy runtime compatibility (Node 26 LTS) (windows-latest)",
 ]);
 
 function reject(message) {

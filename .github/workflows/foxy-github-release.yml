@@ -165,9 +165,13 @@ jobs:
           retention-days: 14
 
   runtime-compatibility:
-    name: Node 26 LTS runtime compatibility
+    name: Node 26 LTS runtime compatibility (${{ matrix.os }})
     needs: validate-ref
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     permissions:
       contents: read
