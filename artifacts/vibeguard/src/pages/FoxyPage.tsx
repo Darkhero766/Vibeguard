@@ -252,8 +252,8 @@ export default function FoxyPage() {
             </div>
             <div className="foxy-install-console">
               <div className="foxy-console-head"><span><Terminal size={15} /> INSTALLER</span><span>USER-APPROVED SETUP</span></div>
-              <label htmlFor="foxy-agent-target">Choose your agent</label>
-              <div className="foxy-target-grid" role="group" aria-label="AI agent install target">
+              <p id="foxy-agent-target-label" className="foxy-target-label">Choose your agent</p>
+              <div className="foxy-target-grid" id="foxy-agent-target" role="group" aria-labelledby="foxy-agent-target-label">
                 {INSTALL_TARGETS.map((target) => (
                   <button
                     key={target.value}
