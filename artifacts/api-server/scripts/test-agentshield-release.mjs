@@ -163,6 +163,8 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('environment:') && workflow.includes('name: foxy-github-release'));
   assert.ok(workflow.includes('FOXY_GOVERNANCE_READ_TOKEN'));
   assert.ok(workflow.includes('name: Node 26 LTS runtime compatibility'));
+  assert.ok(governance.includes('Foxy runtime compatibility (Node 26 LTS)'));
+
   assert.ok(workflow.includes('node-version: "26.14.0"'));
   assert.ok(workflow.includes('needs: [qualify, runtime-compatibility]'));
   assert.ok(qualification.includes('node-version: "24.23.0"'));
@@ -282,6 +284,7 @@ function validMainProtection() {
           'Foxy release qualification (ubuntu-latest)',
           'Foxy release qualification (macos-latest)',
           'Foxy release qualification (windows-latest)',
+          'Foxy runtime compatibility (Node 26 LTS)',
         ],
       },
     },

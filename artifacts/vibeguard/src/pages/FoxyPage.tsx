@@ -375,7 +375,7 @@ export default function FoxyPage() {
                   </div>
                 )}
                 <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-[#edf0eb] pt-5 text-[10px] text-[#758078]">
-                  <span>Node.js 24.15+</span>
+                  <span>Node.js 24.22.3+ (24 LTS) · 26.13.1+ (26 LTS)</span>
                   <span>Git required</span>
                   <span>macOS · Linux · Git Bash</span>
                 </div>

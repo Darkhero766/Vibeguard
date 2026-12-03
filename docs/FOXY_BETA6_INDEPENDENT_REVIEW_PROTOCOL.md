@@ -145,6 +145,7 @@ Configure these in repository Settings as an owner/admin. The connected automati
   - Foxy release qualification (ubuntu-latest)
   - Foxy release qualification (macos-latest)
   - Foxy release qualification (windows-latest)
+  - Foxy runtime compatibility (Node 26 LTS)
 - Disable force pushes and branch deletion.
 - Require conversation resolution.
 - Do not add review bypass actors.
