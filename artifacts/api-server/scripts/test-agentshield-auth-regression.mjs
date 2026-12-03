@@ -5,6 +5,19 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 const scripts=path.dirname(fileURLToPath(import.meta.url));
 let scan;
+let contextualize;
+async function contextFinding(finding) {
+  if (!contextualize) {
+    const bundle = await build({
+      entryPoints: [path.join(scripts, '../src/lib/scannerFindingContext.ts')],
+      bundle: true, format: 'esm', platform: 'node', target: 'node20',
+      outfile: 'scannerFindingContext.mjs', write: false, logLevel: 'silent',
+    });
+    const url = 'data:text/javascript;base64=' + Buffer.from(bundle.outputFiles[0].contents).toString('base64');
+    contextualize = (await import(url)).contextualizeTestFixtureFinding;
+  }
+  return contextualize(finding);
+}
 async function scanFiles(files) {
   if(!scan){
     // Test the production API detection function in memory. There are no
@@ -27,6 +40,39 @@ async function scanCode(content) {
 async function scanSql(content, filePath='supabase/migrations/001.sql') {
   return scanFiles([{path:filePath,content}]);
 }
+test('extended non-secret Critical findings in test fixtures are contextualized', async () => {
+ const finding = {
+  id: 'grant-anon-test',
+  severity: 'Critical',
+  title: 'Database privileges granted to anon',
+  description: 'A migration grants anon access.',
+  filePath: 'packages/client/test/supabase/migrations/001.sql',
+  line: 12,
+  check: 'sql_grant_anon',
+ };
+ const result = await contextFinding(finding);
+ assert.equal(result.severity, 'Medium');
+ assert.match(result.title, /^\\[Test fixture\\]/);
+ assert.match(result.description, /not by itself evidence of production exposure/);
+});
+
+test('extended credential findings remain Critical inside test fixtures', async () => {
+ for (const check of ['github_token', 'private_key', 'database_url', 'hardcoded_jwt_secret']) {
+  const finding = {
+   id: 'secret-test',
+   severity: 'Critical',
+   title: 'Credential found',
+   description: 'Credential description.',
+   filePath: 'packages/client/test/fixtures/example.ts',
+   line: 4,
+   check,
+  };
+  const result = await contextFinding(finding);
+  assert.equal(result.severity, 'Critical', check);
+  assert.doesNotMatch(result.title, /^\\[Test fixture\\]/, check);
+ }
+});
+
 test('bare auth.getUser call cannot suppress missing authorization warning',async()=>{
  assert.equal(await scanCode('export async function POST(){await auth.getUser();db.from("orders").insert({});}'),true);
 });
