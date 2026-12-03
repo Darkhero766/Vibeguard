@@ -149,6 +149,7 @@ test('release tag parser extracts the exact package version', async () => {
 test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease pipeline', async () => {
   const workflow = (await read('.github/workflows/foxy-github-release.yml')).replace(/\r\n/g, '\n');
   const qualification = await read('.github/workflows/agentshield-cross-platform.yml');
+  const externalBenchmark = await read('.github/workflows/foxy-external-benchmark.yml');
   assert.equal(qualification.split('.github/workflows/foxy-github-release.yml').length - 1, 2,
     'Push and PR qualification filters must run when the owner-gated GitHub release workflow changes.');
   assert.ok(workflow.includes('workflow_dispatch:'));
@@ -167,6 +168,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('node-version: "26.14.0"'));
   assert.ok(workflow.includes('needs: [qualify, runtime-compatibility]'));
   assert.ok(qualification.includes('node-version: "24.23.0"'));
+  assert.ok(externalBenchmark.includes('node-version: "24.23.0"'));
   assert.ok(qualification.includes('needs: runtime-compatibility'));
   assert.ok(workflow.includes('branches/main/protection'));
   assert.ok(workflow.includes('confirm_environment_foxy_v_is_tag_only'));
