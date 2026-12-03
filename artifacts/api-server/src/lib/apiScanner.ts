@@ -258,10 +258,11 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
         && /\bauth\.uid\s*\(/i.test(effectiveCheck)
         && !/\brole\b/i.test(effectiveCheck);
       const unconditionalCheck = permissive && /^\s*true\s*$/i.test(effectiveCheck);
-      state.policies.set(policyName, { selfUpdate, uncondit    // Table-wide UPDATE and a column-only UPDATE grant on "role" are both
-    // sufficient privileges for self-promotion when the effective RLS
-    // policies permit the row update. Track them independently so revoking one
-    // privilege form does not erase the other.
+      state.policies.set(policyName, { selfUpdate, unconditionalCheck, permissive });
+    }
+    // Table-wide UPDATE and a column-only UPDATE grant on "role" are both
+    // sufficient privileges for self-promotion when effective RLS policies
+    // permit the row update. Track both privilege forms independently.
     const profileGrantPattern = /\b(grant|revoke)\s+(all(?:\s+privileges)?|update(?:\s*\(([^)]*)\))?)\s+on\s+(?:table\s+)?(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+(?:to|from)\s+authenticated\s*;/gi;
     for (const grant of sql.matchAll(profileGrantPattern)) {
       const schema = sqlIdentifier(grant[4], grant[5]);
@@ -286,10 +287,9 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       if (includesRole) {
         state.roleColumnUpdateGrant = action === "revoke" ? null : evidence;
       }
-    }null;
-      else if (!/\bupdate\s*\(/i.test(grant[2])) state.grant = {
-        path: file.path, line: lineAt(file.content, grant.index ?? 0),
-      };
+    }
+    if (/\bis_platform_admin\s*\(/i.test(sql) && /\brole\s*=\s*'admin'/i.test(sql)) {
+      state.trustsRole = true;
     }
     profileScopes.set(key, state);
   }
