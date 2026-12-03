@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, '../src');
 const apiScripts = resolve(here, '../../api-server/scripts');
-const [page, app, nav, footer, installer, versionSource, sitemap, seoGenerator] = await Promise.all([
+const [page, app, nav, footer, installer, versionSource, sitemap, seoGenerator, styles] = await Promise.all([
   readFile(resolve(src, 'pages/FoxyPage.tsx'), 'utf8'),
   readFile(resolve(src, 'App.tsx'), 'utf8'),
   readFile(resolve(src, 'components/Nav.tsx'), 'utf8'),
@@ -16,6 +16,7 @@ const [page, app, nav, footer, installer, versionSource, sitemap, seoGenerator] 
   readFile(resolve(apiScripts, 'agentshield-version.mjs'), 'utf8'),
   readFile(resolve(here, '../public/sitemap.xml'), 'utf8'),
   readFile(resolve(here, 'generate-seo-pages.mjs'), 'utf8'),
+  readFile(resolve(here, '../src/index.css'), 'utf8'),
 ]);
 
 const version = versionSource.match(/AGENTSHIELD_VERSION\s*=\s*'([^']+)'/)?.[1];
@@ -28,6 +29,10 @@ assert.ok(page.includes('Beta release is not published yet'), 'The page must sta
 assert.ok(page.includes('No precision, recall, or vulnerability-free claim is published'), 'The public page must not imply unmeasured scanner accuracy.');
 assert.match(page, /read-only/i, 'The page must explain the read-only MCP boundary.');
 assert.ok(page.includes('cooperative'), 'The page must disclose the cooperative completion-gate limitation.');
+assert.ok(page.includes('foxy-orbit-scene') && page.includes('foxy-orbit-ring'), 'The hero must include the CSS 3D orbital mark.');
+assert.ok(styles.includes('Plus+Jakarta+Sans') && styles.includes(".foxy-page"), 'Foxy typography must use its scoped Plus Jakarta Sans design system.');
+assert.ok(styles.includes('foxy-orbit-system') && styles.includes('preserve-3d'), 'The orbital visual must use CSS 3D transforms without requiring a WebGL runtime.');
+assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'), 'The Foxy 3D motion must respect reduced-motion preferences.');
 assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.includes('Cursor'), 'The target host integrations must be visible.');
 assert.ok(page.includes('Get Foxy for your agent') && page.includes('id="install"'), 'The hero install CTA must navigate to the installer panel.');
 assert.ok(page.includes('aria-label="AI agent install target"'), 'The host selector must be labelled for assistive technology.');
