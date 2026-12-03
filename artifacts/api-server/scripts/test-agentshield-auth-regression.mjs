@@ -4,7 +4,7 @@ import {build} from 'esbuild';
 import path from 'node:path';
 import {mkdtemp, rm} from 'node:fs/promises';
 import os from 'node:os';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath, pathToFileURL} from 'node:url';
 const scripts=path.dirname(fileURLToPath(import.meta.url));
 let scan;
 let contextualize;
@@ -18,7 +18,7 @@ async function contextFinding(finding) {
       bundle: true, format: 'esm', platform: 'node', target: 'node20',
       outfile, write: true, logLevel: 'silent',
     });
-    contextualize = (await import(new URL('file://' + outfile).href)).contextualizeTestFixtureFinding;
+    contextualize = (await import(pathToFileURL(outfile).href)).contextualizeTestFixtureFinding;
   }
   return contextualize(finding);
 }
