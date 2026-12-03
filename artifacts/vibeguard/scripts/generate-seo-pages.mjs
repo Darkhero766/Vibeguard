@@ -3,6 +3,11 @@ import path from 'node:path';
 
 const pages = [
   {
+    path: '/foxy',
+    title: 'Foxy by VibeSane — Local-first security for AI coding agents',
+    description: 'Foxy is a local-first security verification layer for AI coding workflows. Inspect changes, review findings, and verify remediation before delivery.',
+  },
+  {
     path: '/github-security-scanner',
     title: 'GitHub Security Scanner | VibeSane',
     description: 'Scan GitHub repositories for vulnerabilities, secrets, and risky code before they ship with VibeSane.',
