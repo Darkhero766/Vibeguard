@@ -7,6 +7,7 @@ on:
   push:
     branches:
       - integration/foxy-beta6
+      - fix/foxy-sql-rls-policy-false-negatives
     paths:
       - "artifacts/api-server/scripts/**"
       - "artifacts/api-server/src/lib/**"
