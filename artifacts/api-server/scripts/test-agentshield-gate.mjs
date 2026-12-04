@@ -255,7 +255,7 @@ test('final gate includes committed base diff and uncommitted worktree changes',
     assert.equal(state.baseCommit.length, 40);
 
     let receivedArgs;
-    const result = await finalGate(root, { blockingSeverity: 'High', completionGate: 'enforce', baseRef: 'agentshield-base' }, async (_root, args) => {
+    const result = await finalGate(root, { blockingSeverity: 'High', completionGate: 'enforce', baseRef: 'agentshield-base', baseCommit: state.baseCommit }, async (_root, args) => {
       receivedArgs = args;
       return {
         status: 'complete',
@@ -414,9 +414,10 @@ test('final gate detects skip-worktree and assume-unchanged index flags', async 
 test('final gate fingerprint changes when a file is atomically replaced with identical bytes', async (t) => {
   const root = await repoFixture();
   try {
-    const before = await snapshot(root);
     const file = path.join(root, 'src', 'app.js');
     const replacement = path.join(root, 'src', 'app.replacement.js');
+    await writeFile(file, 'export const replaced = true;\\n');
+    const before = await snapshot(root);
     const original = await (await import('node:fs/promises')).readFile(file);
     await writeFile(replacement, original);
     await rm(file);
