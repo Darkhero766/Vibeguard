@@ -4,7 +4,7 @@ umask 077
 
 # Pinned, self-contained GitHub Release bootstrap. No npm registry is used.
 readonly VERSION='0.7.0-beta.6'
-readonly EXPECTED_PACKAGE_CONTENT_SHA256='5ca09a14fb2a110a84474eb47a5d2c84cfd983008cea2e3d012e1963b3869db4'
+readonly EXPECTED_PACKAGE_CONTENT_SHA256='4125fe42ceef3bb6c3055f131b551a2eb92dc0692702223171c14bc86fc8fe3b'
 readonly TAG="foxy-v$VERSION"
 readonly REPO='Darkhero766/Vibeguard'
 readonly ARCHIVE="vibesane-foxy-$VERSION.tgz"
