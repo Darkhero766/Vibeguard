@@ -624,7 +624,12 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       // JWT signing keys have a dedicated detector and narrow independent
       // verifier. Avoid emitting a duplicate generic-secret finding for them.
       if (/^jwt[_-]?(?:secret|signing[_-]?key)$/i.test(identifier)) continue;
-      if (!/(?:api[_-]?(?:key|token)|secret|password|pass|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|openai[_-]?key)/i.test(identifier)) continue;
+      const normalizedIdentifier = identifier
+        .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+        .toLowerCase().replace(/[^a-z0-9]+/g, "_");
+      // Match complete sensitive identifier components, not incidental
+      // substrings (e.g. compassLabels, secretaryEmail, bypassToken).
+      if (!/(?:^|_)(?:api_?key|api_?token|secret|password|pass|access_?token|auth_?token|private_?key|stripe_?key|openai_?key)(?:_|$)/i.test(normalizedIdentifier)) continue;
       const literal = match[3].trim();
       if (/^(?:example|placeholder|changeme|replace|your_|dummy|fake|not_a_secret|test_only|test_secret)/i.test(literal)) continue;
       const providerLike = /^(?:sk_live_|sk-proj-|gh[pousr]_|github_pat_|xox[baprs]-|SG\.|AC[0-9a-f]{32})/i.test(literal);
