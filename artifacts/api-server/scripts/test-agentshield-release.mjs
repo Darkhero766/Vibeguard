@@ -459,6 +459,8 @@ function validHumanApproval() {
       'Verdict: APPROVE',
     ].join('\\n'),
     user: { login: 'independent-reviewer', type: 'User' },
+    author_association: 'COLLABORATOR',
+    repository_permission: 'write',
   };
 }
 
@@ -486,6 +488,12 @@ test('release requires an independent human approval on the exact merged PR head
   }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   assert.throws(() => verifyMergedPullRequestReview(pr, [[{
     ...validHumanApproval(), user: { login: 'foxy-review-bot[bot]', type: 'Bot' },
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), author_association: 'NONE',
+  }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
+  assert.throws(() => verifyMergedPullRequestReview(pr, [[{
+    ...validHumanApproval(), repository_permission: 'read',
   }]], 'a'.repeat(40), 'c'.repeat(64)), /non-author human/);
   const stale = [...pages[0], {
     state: 'CHANGES_REQUESTED',

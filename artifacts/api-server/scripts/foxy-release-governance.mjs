@@ -188,9 +188,13 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
   if (!/^[a-f0-9]{64}$/.test(expectedPackageContentSha256 || "")) {
     reject("The release source must provide the reviewed 33-file package-content SHA-256.");
   }
+  const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+  const trustedPermissions = new Set(["admin", "maintain", "write"]);
   const independentApprovals = [...latestByReviewer.values()].filter(({ review }) => {
     if (review.state !== "APPROVED" || review.commit_id !== pr.head.sha
-      || review.user?.type !== "User" || review.user.login === pr.user?.login) return false;
+      || review.user?.type !== "User" || review.user.login === pr.user?.login
+      || !trustedAssociations.has(review.author_association)
+      || !trustedPermissions.has(review.repository_permission)) return false;
     const body = typeof review.body === "string" ? review.body : "";
     const requiredReviewEvidence = [
       "Foxy Beta.6 independent security review",

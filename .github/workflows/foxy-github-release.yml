@@ -450,26 +450,55 @@ jobs:
         id: pr-review
         env:
           GH_TOKEN: ${{ github.token }}
+          FOXY_GOVERNANCE_READ_TOKEN: ${{ secrets.FOXY_GOVERNANCE_READ_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "${FOXY_GOVERNANCE_READ_TOKEN:-}" ]]; then
+            echo "FOXY_GOVERNANCE_READ_TOKEN is required to verify reviewer repository permissions." >&2
+            exit 1
+          fi
           pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/74")"
           review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/74/reviews?per_page=100")"
-          FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
+          reviewer_logins="$(FOXY_REVIEW_PAGES_JSON="$review_pages" node -e '
+            const pages=JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON);
+            const logins=[...new Set(pages.flat(Infinity).map(r=>r?.user?.login).filter(x=>typeof x==="string"))];
+            process.stdout.write(logins.join("\n"));
+          ')"
+          permission_records=""
+          while IFS= read -r reviewer; do
+            [[ -n "$reviewer" ]] || continue
+            [[ "$reviewer" =~ ^[A-Za-z0-9-]+$ ]] || continue
+            permission_json="$(GH_TOKEN="$FOXY_GOVERNANCE_READ_TOKEN" gh api "repos/$GITHUB_REPOSITORY/collaborators/$reviewer/permission" 2>/dev/null || printf '{}')"
+            permission="$(printf '%s' "$permission_json" | node -e '
+              let value="none";
+              try { value=JSON.parse(require("node:fs").readFileSync(0,"utf8")).permission || "none"; } catch {}
+              process.stdout.write(value);
+            ')"
+            permission_records+="$reviewer=$permission"$'\n'
+          done <<< "$reviewer_logins"
+          FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_REVIEWER_PERMISSIONS="$permission_records" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
             import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
             const installer = fs.readFileSync("artifacts/vibeguard/public/install.sh", "utf8");
-            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'$/m)?.[1];
+            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256='''([a-f0-9]{64})'''$/m)?.[1];
             if (!packageDigest) throw new Error("The reviewed installer package-content SHA-256 pin is missing.");
+            const permissions = Object.fromEntries(
+              String(process.env.FOXY_REVIEWER_PERMISSIONS || "").split(/\n/)
+                .filter(Boolean).map(row => { const i=row.lastIndexOf("="); return [row.slice(0,i), row.slice(i+1)]; })
+            );
+            const reviewPages = JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON).map(page =>
+              page.map(review => ({ ...review, repository_permission: permissions[review?.user?.login] || "none" }))
+            );
             const result = verifyMergedPullRequestReview(
               JSON.parse(process.env.FOXY_PR_JSON),
-              JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON),
+              reviewPages,
               process.env.FOXY_RELEASE_SHA,
               packageDigest,
               74
             );
             fs.appendFileSync(process.env.GITHUB_OUTPUT, "reviewed_head_sha=" + result.reviewedHeadSha + "\n");
-            process.stdout.write(JSON.stringify(result, null, 2) + "\\n");
+            process.stdout.write(JSON.stringify(result, null, 2) + "\n");
           '
 
       - name: Verify scanner-accuracy issue closure
