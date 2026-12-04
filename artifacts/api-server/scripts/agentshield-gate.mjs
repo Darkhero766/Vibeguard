@@ -59,13 +59,19 @@ function validBaseRef(value) {
     && !value.includes('..') && !value.includes('//') && !value.includes('@{')
     && !value.endsWith('/') && !value.endsWith('.') && !value.startsWith('-');
 }
-async function resolveBaseCommit(root, baseRef) {
-  if (!baseRef) return null;
+async function resolveBaseCommit(root, baseRef, pinnedBaseCommit = null) {
+  if (!baseRef) {
+    if (pinnedBaseCommit) throw new Error('A pinned base SHA requires its configured base reference.');
+    return null;
+  }
   if (!validBaseRef(baseRef)) throw new Error('Invalid base reference.');
   const output = await git(root, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}'])
     .catch(() => { throw new Error('Configured base reference is unavailable locally.'); });
   const sha = output.trim();
   if (!/^[a-f0-9]{40,64}$/i.test(sha)) throw new Error('Configured base did not resolve to a commit.');
+  if (pinnedBaseCommit && sha.toLowerCase() !== pinnedBaseCommit.toLowerCase()) {
+    throw new Error('Configured base reference moved after it was pinned; reconfigure the target base and review the new commit.');
+  }
   const head = (await git(root, ['rev-parse', '--verify', 'HEAD'])).trim();
   if (sha === head) throw new Error('Configured base points to current HEAD; use a distinct target base that is an ancestor of the coding branch.');
   try {
@@ -111,7 +117,7 @@ function diffChangedPaths(output) {
 
 // Hash local bytes before/after the scan. The fingerprints stay in memory only.
 // A changed Git status or a changed content fingerprint invalidates the result.
-export async function snapshot(root, { baseRef = null } = {}) {
+export async function snapshot(root, { baseRef = null, pinnedBaseCommit = null } = {}) {
   const real = await realpath(root);
   await assertSafeGitConfiguration(real);
   const reportedRoot = (await git(real, ['rev-parse', '--show-toplevel'])).trim();
@@ -121,7 +127,7 @@ export async function snapshot(root, { baseRef = null } = {}) {
   const status = await git(real, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all']));
   const indexFlaggedPaths = flaggedIndexPaths(await git(real, ['ls-files', '-v', '-z']));
   const worktreePaths = changedEntries(status);
-  const baseCommit = await resolveBaseCommit(real, baseRef);
+  const baseCommit = await resolveBaseCommit(real, baseRef, pinnedBaseCommit);
   const committedPaths = baseCommit
     ? diffChangedPaths(await git(real, ['diff', '--name-status', '-z', '--find-renames', baseCommit + '...HEAD', '--']))
     : [];
@@ -203,10 +209,13 @@ export async function finalGate(root, config, scan) {
     // Enforced completion must cover the committed topic-branch diff as well as
     // dirty worktree files. Without an explicit target base, a dirty-only scan
     // could incorrectly pass while earlier committed changes remain unscanned.
-    if (completionGate === 'enforce' && !config.baseRef) {
-      throw new Error('Completion enforcement requires a configured target base reference.');
+    if (completionGate === 'enforce' && (!config.baseRef || !config.baseCommit)) {
+      throw new Error('Completion enforcement requires a target base reference pinned to a full commit SHA; run vibesane config --base-ref again.');
     }
-    const before = await snapshot(root, { baseRef: config.baseRef || null });
+    if (config.baseRef && !config.baseCommit) {
+      throw new Error('Configured target base is not pinned to a commit SHA; run vibesane config --base-ref again.');
+    }
+    const before = await snapshot(root, { baseRef: config.baseRef || null, pinnedBaseCommit: config.baseCommit || null });
     if (before.changedPaths.length === 0 && before.unsupportedChangedPaths.length === 0) {
       return { status: 'no_changed_files', filesScanned: 0, findings: [], blocking: 0,
         scannedPaths: [], note: 'No Git-visible changed files were available; no security verification was performed.' };
