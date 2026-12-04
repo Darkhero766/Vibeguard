@@ -20,6 +20,7 @@ const TEST_FILES = [
   'test-agentshield-installer.mjs',
   'test-agentshield-week3.mjs',
   'test-agentshield-week4.mjs',
+  'test-agentshield-week5.mjs',
   'test-agentshield-hybrid.mjs',
   'test-agentshield-ast.mjs',
   'test-agentshield-taint.mjs',
