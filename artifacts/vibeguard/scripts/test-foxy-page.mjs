@@ -57,4 +57,8 @@ assert.ok(seoGenerator.includes('Foxy by VibeSane — Local-first security for A
 assert.ok(!page.includes('VITE_FOXY_BETA_INSTALL_ENABLED === true'), 'The installer opt-in must use an exact string comparison.');
 assert.ok(archivedConcept.includes('ON HOLD') && archivedConcept.includes('775be90b4c2b8aa52e658b1d8b9dc1ccfd604fd2'), 'The unapproved violet/orbital design must remain archived and recoverable.');
 
+assert.ok(page.includes('foxy-home-review-demo') && page.includes('ILLUSTRATIVE PRODUCT PREVIEW') && page.includes('NO LIVE SCAN'), 'The product walkthrough must be clearly marked as illustrative, not live scan evidence.');
+assert.ok(page.includes('INSTALL COMMAND PREVIEW') && page.includes('command preview only'), 'The install panel must distinguish an unpublished command preview from an active installer.');
+assert.ok(styles.includes('.foxy-home-review-demo') && styles.includes('.foxy-home-review-finding') && styles.includes('foxy-home-review-body'), 'The product walkthrough must have responsive, scoped review-workbench styling.');
+
 console.log('Foxy website source contract passed.');

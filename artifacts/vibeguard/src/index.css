@@ -1207,3 +1207,309 @@ main:has(#repo-url) section.vg-rise > div.flex.flex-wrap.items-center.gap-y-3.bo
   .foxy-home-stack { animation: none !important; }
   .foxy-home-button, .foxy-home-feature-card, .foxy-home-target-grid button { transition: none !important; }
 }
+
+
+/* Product-led review workbench: CodeRabbit-inspired storytelling, expressed in VibeSane's own palette. */
+.foxy-home-review-section {
+  padding-block: clamp(66px, 8vw, 104px);
+  border-bottom: 1px solid var(--fh-line);
+  background:
+    radial-gradient(ellipse at 86% 48%, hsl(var(--accent) / .16), transparent 34%),
+    linear-gradient(180deg, hsl(var(--card) / .7), var(--fh-paper));
+}
+.foxy-home-review-layout {
+  display: grid;
+  grid-template-columns: minmax(230px, .68fr) minmax(0, 1.32fr);
+  align-items: center;
+  gap: clamp(28px, 5.5vw, 72px);
+}
+.foxy-home-review-copy > p:not(.foxy-home-section-label) {
+  margin-top: 18px;
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  line-height: 1.9;
+}
+.foxy-home-review-points {
+  display: grid;
+  gap: 11px;
+  margin-top: 25px;
+  color: var(--fh-ink);
+  font: 500 10px/1.4 var(--app-font-mono);
+}
+.foxy-home-review-points span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.foxy-home-review-points svg { color: hsl(var(--primary)); }
+.foxy-home-review-copy .foxy-home-review-footnote {
+  max-width: 380px;
+  margin-top: 25px;
+  padding-left: 12px;
+  border-left: 2px solid var(--fh-yellow);
+  color: hsl(var(--muted-foreground));
+  font-size: 10px;
+  line-height: 1.75;
+}
+.foxy-home-review-demo {
+  min-width: 0;
+  margin: 0;
+}
+.foxy-home-review-demo > figcaption {
+  margin-bottom: 10px;
+  color: hsl(var(--muted-foreground));
+  font: 500 8px/1.4 var(--app-font-mono);
+  letter-spacing: .14em;
+}
+.foxy-home-review-window {
+  overflow: hidden;
+  border: 2px solid #0d0d0d;
+  color: #f4f1ea;
+  background: #111210;
+  box-shadow: 8px 8px 0 #0d0d0d, 0 24px 48px rgba(13,13,13,.12);
+}
+.foxy-home-review-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid #373830;
+  background: #0d0d0d;
+  color: #92958b;
+  font: 8px/1 var(--app-font-mono);
+  letter-spacing: .12em;
+}
+.foxy-home-review-brand { display: flex; align-items: center; gap: 6px; }
+.foxy-home-review-brand i {
+  width: 6px;
+  height: 6px;
+  display: inline-block;
+  background: #77796f;
+}
+.foxy-home-review-brand i:first-child { background: #c94b3f; }
+.foxy-home-review-brand i:nth-child(2) { background: #f4c842; }
+.foxy-home-review-brand b { margin-left: 7px; color: #f4f1ea; font-weight: 500; }
+.foxy-home-review-repo {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  border-bottom: 1px solid #34352e;
+  background: #191a17;
+}
+.foxy-home-review-repo div { display: grid; gap: 5px; }
+.foxy-home-review-repo small,
+.foxy-home-review-sidebar > small,
+.foxy-home-review-scope small,
+.foxy-home-review-evidence small,
+.foxy-home-review-next small {
+  color: #878a80;
+  font: 8px/1.2 var(--app-font-mono);
+  letter-spacing: .13em;
+}
+.foxy-home-review-repo b { color: #f4f1ea; font: 500 10px/1.3 var(--app-font-mono); }
+.foxy-home-review-repo > span {
+  align-self: center;
+  padding: 6px 8px;
+  border: 1px solid #696a5d;
+  color: #f4c842;
+  font: 8px var(--app-font-mono);
+  letter-spacing: .08em;
+}
+.foxy-home-review-body {
+  display: grid;
+  grid-template-columns: 138px minmax(0, 1fr) minmax(185px, .8fr);
+  min-height: 245px;
+}
+.foxy-home-review-sidebar {
+  padding: 14px 10px;
+  border-right: 1px solid #34352e;
+  background: #171815;
+}
+.foxy-home-review-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 9px;
+  padding: 7px 5px;
+  color: #b7b9af;
+  font: 8px/1.4 var(--app-font-mono);
+}
+.foxy-home-review-file span {
+  color: #8c927c;
+  font-size: 7px;
+}
+.foxy-home-review-file.is-active {
+  border-left: 2px solid #f4c842;
+  color: #fff;
+  background: #272821;
+}
+.foxy-home-review-scope {
+  display: grid;
+  gap: 8px;
+  margin-top: 29px;
+  padding-top: 12px;
+  border-top: 1px solid #34352e;
+}
+.foxy-home-review-scope b {
+  color: #f4f1ea;
+  font: 500 8px var(--app-font-mono);
+}
+.foxy-home-review-scope span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #a9ada0;
+  font: 7px var(--app-font-mono);
+}
+.foxy-home-review-scope span i {
+  width: 5px;
+  height: 5px;
+  background: #a2b66a;
+}
+.foxy-home-review-code {
+  min-width: 0;
+  padding: 13px 10px;
+  overflow: hidden;
+  background: #0c0d0b;
+}
+.foxy-home-review-code-head {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 15px;
+  padding-bottom: 9px;
+  border-bottom: 1px solid #30312b;
+  color: #c5c8bb;
+  font: 8px var(--app-font-mono);
+}
+.foxy-home-review-code-head b { color: #8e9780; font-weight: 400; }
+.foxy-home-code-line {
+  display: grid;
+  grid-template-columns: 24px minmax(0,1fr);
+  gap: 7px;
+  min-height: 25px;
+  align-items: center;
+  padding-inline: 5px;
+  color: #c6c9bd;
+  font: 8px/1.5 var(--app-font-mono);
+}
+.foxy-home-code-line em {
+  color: #75786e;
+  font-style: normal;
+  text-align: right;
+}
+.foxy-home-code-line code {
+  overflow: hidden;
+  color: inherit;
+  text-overflow: clip;
+  white-space: nowrap;
+}
+.foxy-home-code-line.is-highlight {
+  border-left: 2px solid #c94b3f;
+  color: #fff0e9;
+  background: rgba(201,75,63,.19);
+}
+.foxy-home-code-line.is-highlight em { color: #ed8878; }
+.foxy-home-review-code-foot {
+  margin-top: 13px;
+  color: #777a70;
+  font: 7px var(--app-font-mono);
+  letter-spacing: .08em;
+}
+.foxy-home-review-finding {
+  display: flex;
+  flex-direction: column;
+  padding: 15px 13px;
+  color: #161611;
+  background: #f7f3e9;
+}
+.foxy-home-review-severity {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #9e382f;
+  font: 500 8px var(--app-font-mono);
+  letter-spacing: .08em;
+}
+.foxy-home-review-severity i {
+  width: 6px;
+  height: 6px;
+  background: #c94b3f;
+}
+.foxy-home-review-finding h3 {
+  margin-top: 19px;
+  color: #11110f;
+  font: 800 13px/1.25 var(--app-font-sans);
+  letter-spacing: -.02em;
+}
+.foxy-home-review-finding > p {
+  margin-top: 9px;
+  color: #4c4b42;
+  font-size: 9px;
+  line-height: 1.7;
+}
+.foxy-home-review-finding > p code {
+  padding: 1px 3px;
+  color: #9e382f;
+  background: rgba(201,75,63,.09);
+  font: 8px var(--app-font-mono);
+}
+.foxy-home-review-evidence {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+  padding: 9px;
+  background: #f4c842;
+}
+.foxy-home-review-evidence small,
+.foxy-home-review-next small { color: #4d4524; }
+.foxy-home-review-evidence b {
+  color: #19180f;
+  font: 500 8px var(--app-font-mono);
+}
+.foxy-home-review-next {
+  display: grid;
+  gap: 5px;
+  margin-top: 12px;
+}
+.foxy-home-review-next span {
+  color: #56554a;
+  font-size: 8px;
+  line-height: 1.55;
+}
+.foxy-home-review-bottom {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px 14px;
+  border-top: 1px solid #383930;
+  background: #0d0d0d;
+  color: #aeb1a3;
+  font: 7px var(--app-font-mono);
+  letter-spacing: .1em;
+}
+.foxy-home-review-bottom span { display: flex; align-items: center; gap: 6px; }
+.foxy-home-review-bottom svg { color: #f4c842; }
+.foxy-home-review-bottom b { color: #f4c842; font-weight: 500; }
+
+@media (max-width: 1020px) {
+  .foxy-home-review-layout { grid-template-columns: 1fr; gap: 28px; }
+  .foxy-home-review-copy { max-width: 690px; }
+  .foxy-home-review-demo { width: 100%; }
+}
+@media (max-width: 720px) {
+  .foxy-home-review-body { grid-template-columns: 1fr; }
+  .foxy-home-review-sidebar { display: none; }
+  .foxy-home-review-code { min-height: 190px; }
+  .foxy-home-review-finding { border-top: 1px solid #d8d1c1; }
+  .foxy-home-review-topbar,
+  .foxy-home-review-repo,
+  .foxy-home-review-bottom { padding-inline: 10px; }
+  .foxy-home-review-repo b { font-size: 8px; }
+  .foxy-home-review-repo > span { font-size: 7px; }
+  .foxy-home-review-bottom { flex-direction: column; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .foxy-home-review-window { scroll-behavior: auto; }
+}

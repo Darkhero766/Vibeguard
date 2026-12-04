@@ -157,9 +157,92 @@ export default function FoxyPage() {
           </div>
         </section>
 
+        <section className="foxy-home-review-section" aria-labelledby="foxy-review-heading">
+          <div className="foxy-home-review-layout foxy-home-wrap">
+            <div className="foxy-home-review-copy">
+              <p className="foxy-home-section-label">02 / PRODUCT WALKTHROUGH</p>
+              <h2 id="foxy-review-heading" className="foxy-home-heading">
+                Security feedback.<br /><span>With a reason.</span>
+              </h2>
+              <p>
+                A useful finding should show where it came from, what the code is doing,
+                and what deserves a human decision. Foxy keeps the evidence next to the
+                risk instead of hiding it behind a score.
+              </p>
+              <div className="foxy-home-review-points">
+                <span><Check size={14} /> File and line context</span>
+                <span><Check size={14} /> Scope-bound inspection</span>
+                <span><Check size={14} /> Review before remediation</span>
+              </div>
+              <p className="foxy-home-review-footnote">
+                The interface at right is a static example, not a live scan or a claim
+                about measured detection accuracy.
+              </p>
+            </div>
+
+            <figure className="foxy-home-review-demo" aria-label="Illustrative Foxy security review interface">
+              <figcaption>ILLUSTRATIVE PRODUCT PREVIEW · NO LIVE SCAN</figcaption>
+              <div className="foxy-home-review-window">
+                <div className="foxy-home-review-topbar">
+                  <div className="foxy-home-review-brand"><i /><i /><i /><b>FOXY / REVIEW</b></div>
+                  <span>READ-ONLY SESSION</span>
+                </div>
+                <div className="foxy-home-review-repo">
+                  <div><small>WORKSPACE</small><b>sample-app</b></div>
+                  <div><small>INSPECTING</small><b>supabase / migrations</b></div>
+                  <span>EXAMPLE</span>
+                </div>
+                <div className="foxy-home-review-body">
+                  <aside className="foxy-home-review-sidebar">
+                    <small>REPOSITORY</small>
+                    <div className="foxy-home-review-file is-active"><span>SQL</span> update_notes.sql</div>
+                    <div className="foxy-home-review-file"><span>TS</span> session.ts</div>
+                    <div className="foxy-home-review-file"><span>JSON</span> config.json</div>
+                    <div className="foxy-home-review-scope">
+                      <small>SCOPE</small>
+                      <b>Authorized root</b>
+                      <span><i /> Workspace only</span>
+                    </div>
+                  </aside>
+                  <div className="foxy-home-review-code">
+                    <div className="foxy-home-review-code-head"><span>update_notes.sql</span><b>SQL</b></div>
+                    <div className="foxy-home-code-line"><em>38</em><code>create policy "notes_update"</code></div>
+                    <div className="foxy-home-code-line"><em>39</em><code>on public.notes</code></div>
+                    <div className="foxy-home-code-line"><em>40</em><code>for update to authenticated</code></div>
+                    <div className="foxy-home-code-line is-highlight"><em>41</em><code>using (true);</code></div>
+                    <div className="foxy-home-code-line"><em>42</em><code>-- review row ownership scope</code></div>
+                    <div className="foxy-home-review-code-foot">5 LINES SHOWN · EXAMPLE CONTENT</div>
+                  </div>
+                  <aside className="foxy-home-review-finding">
+                    <div className="foxy-home-review-severity"><i /> POTENTIAL ISSUE</div>
+                    <h3>Broad update predicate</h3>
+                    <p>
+                      In this example, <code>USING (true)</code> matches every existing
+                      row for the policy. Confirm whether an owner-scoped predicate is
+                      required before shipping.
+                    </p>
+                    <div className="foxy-home-review-evidence">
+                      <small>EVIDENCE</small>
+                      <b>update_notes.sql · line 41</b>
+                    </div>
+                    <div className="foxy-home-review-next">
+                      <small>HUMAN REVIEW</small>
+                      <span>Check intended roles and row ownership. Foxy does not apply a fix.</span>
+                    </div>
+                  </aside>
+                </div>
+                <div className="foxy-home-review-bottom">
+                  <span><ShieldCheck size={12} /> FINDING WITH SOURCE CONTEXT</span>
+                  <b>NO AUTOMATIC CHANGES</b>
+                </div>
+              </div>
+            </figure>
+          </div>
+        </section>
+
         <section className="foxy-home-feature-section">
           <div className="foxy-home-wrap">
-            <div className="foxy-home-section-label foxy-home-section-label-dark"><i /> 02 / THE SECURITY BOUNDARY</div>
+            <div className="foxy-home-section-label foxy-home-section-label-dark"><i /> 03 / THE SECURITY BOUNDARY</div>
             <h2 className="foxy-home-feature-title">Small surface.<br />Clear responsibility.</h2>
             <p className="foxy-home-feature-description">
               Keep the verifier independent from the agent that produced the code.
@@ -183,7 +266,7 @@ export default function FoxyPage() {
 
         <section id="how-it-works" className="foxy-home-how foxy-home-wrap">
           <div>
-            <p className="foxy-home-section-label">03 / THE LOOP</p>
+            <p className="foxy-home-section-label">04 / THE LOOP</p>
             <h2 className="foxy-home-heading">From first draft<br />to verified change.</h2>
           </div>
           <div className="foxy-home-steps">
@@ -196,7 +279,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hosts">
           <div className="foxy-home-wrap foxy-home-hosts-inner">
             <div>
-              <p className="foxy-home-section-label foxy-home-section-label-dark">04 / AGENT CONNECTIONS</p>
+              <p className="foxy-home-section-label foxy-home-section-label-dark">05 / AGENT CONNECTIONS</p>
               <h2 className="foxy-home-feature-title">Fits into<br />your workflow.</h2>
               <p className="foxy-home-hosts-copy">
                 Foxy connects to supported coding environments through MCP.
@@ -214,7 +297,7 @@ export default function FoxyPage() {
         <section id="install" className="foxy-home-install-section foxy-home-wrap">
           <div className="foxy-home-install-shell">
             <div className="foxy-home-install-copy">
-              <p className="foxy-home-section-label">05 / INSTALL FOXY</p>
+              <p className="foxy-home-section-label">06 / INSTALL FOXY</p>
               <h2 className="foxy-home-heading">One command.<br /><span>Your approval.</span></h2>
               <p>
                 Select your coding agent. The bootstrap verifies the official GitHub
@@ -228,7 +311,7 @@ export default function FoxyPage() {
               </div>
             </div>
             <div className="foxy-home-console">
-              <div className="foxy-home-console-head"><span><Terminal size={14} /> ONE-COMMAND INSTALLER</span><b>USER-APPROVED SETUP</b></div>
+              <div className="foxy-home-console-head"><span><Terminal size={14} /> INSTALL COMMAND PREVIEW</span><b>USER-APPROVED SETUP</b></div>
               <p className="foxy-home-target-label" id="foxy-agent-target-label">Choose your agent</p>
               <div className="foxy-home-target-grid" id="foxy-agent-target" role="group" aria-labelledby="foxy-agent-target-label">
                 {INSTALL_TARGETS.map((target) => (
@@ -261,7 +344,7 @@ export default function FoxyPage() {
                   <b>{INSTALL_ENABLED ? 'Verified release available' : 'Beta release is not published yet'}</b>
                   <p>{INSTALL_ENABLED
                     ? 'Verify the release identity and review the installation plan before continuing.'
-                    : 'The commands are prepared. Installation stays locked until the immutable Beta.6 release asset and SHA-256 metadata are published and verified.'}</p>
+                    : 'This is a command preview only. Copy and installation stay locked until the immutable Beta.6 archive, SHA-256 metadata and release checks are verified.'}</p>
                 </div>
               </div>
             </div>
