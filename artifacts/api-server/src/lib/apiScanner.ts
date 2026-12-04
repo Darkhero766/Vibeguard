@@ -617,7 +617,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const sensitiveAssignment = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|:)\s*(['"])([^'"\r\n]{4,512})\2/gi;
     for (const match of source.matchAll(sensitiveAssignment)) {
       const identifier = match[1];
-      if (!/(?:api[_-]?key|secret|password|pass|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|openai[_-]?key)/i.test(identifier)) continue;
+      if (!/(?:api[_-]?(?:key|token)|secret|password|pass|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|openai[_-]?key)/i.test(identifier)) continue;
       const literal = match[3].trim();
       if (/^(?:example|placeholder|changeme|replace|your_|dummy|fake|not_a_secret|test_only|test_secret)/i.test(literal)) continue;
       const providerLike = /^(?:sk_live_|sk-proj-|gh[pousr]_|github_pat_|xox[baprs]-|SG\.|AC[0-9a-f]{32})/i.test(literal);
