@@ -264,7 +264,8 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     tableUpdateGrants: Map<string, GrantEvidence>;
     roleColumnUpdateGrants: Map<string, GrantEvidence>;
     policies: Map<string, ProfilePolicy>;
-    trustsRole: boolean;
+    usesPlatformAdmin: boolean;
+    checksAdminRole: boolean;
   }>();
   const profilePolicyPattern = /\b(create|alter|drop)\s+policy\s+(?:if\s+exists\s+)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s+on\s+(?:(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))\s*\.\s*)?(?:"((?:""|[^"])*)"|([A-Za-z_][A-Za-z0-9_$]*))(?=\s|;)([^;]*);/gi;
   for (const file of sqlFiles) {
@@ -274,7 +275,8 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       tableUpdateGrants: new Map<string, GrantEvidence>(),
       roleColumnUpdateGrants: new Map<string, GrantEvidence>(),
       policies: new Map<string, ProfilePolicy>(),
-      trustsRole: false,
+      usesPlatformAdmin: false,
+      checksAdminRole: false,
     };
     for (const policy of sql.matchAll(profilePolicyPattern)) {
       const schema = sqlIdentifier(policy[4], policy[5]);
@@ -376,9 +378,11 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
         }
       }
     }
-    if (/\bis_platform_admin\s*\(/i.test(sql) && /\brole\s*=\s*'admin'/i.test(sql)) {
-      state.trustsRole = true;
-    }
+    // These signals can be split across migration files in the same lineage.
+    // Keep them independently so a helper definition and the role comparison
+    // are not required to appear in one physical SQL file.
+    if (/\bis_platform_admin\s*\(/i.test(sql)) state.usesPlatformAdmin = true;
+    if (/\brole\s*=\s*'admin'/i.test(sql)) state.checksAdminRole = true;
     profileScopes.set(key, state);
   }
   for (const state of profileScopes.values()) {
@@ -397,7 +401,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const hasUnconditionalPermissiveCheck = survivingPolicies.some((policy) =>
       policy.permissive && /^\s*true\s*$/i.test(policy.checkExpression));
     const grantEvidence = [...state.tableUpdateGrants.values(), ...state.roleColumnUpdateGrants.values()][0];
-    if (!grantEvidence || (!hasOwnerScopedCheck && !hasUnconditionalPermissiveCheck) || !state.trustsRole) continue;
+    if (!grantEvidence || (!hasOwnerScopedCheck && !hasUnconditionalPermissiveCheck) || !(state.usesPlatformAdmin && state.checksAdminRole)) continue;
     const additionalPolicyNote = hasOwnerScopedCheck
       ? " An owner-scoped WITH CHECK policy is present; RLS restricts resulting rows, not columns."
       : " An unconditional permissive WITH CHECK policy is present; PostgreSQL OR-combines permissive policies.";
@@ -451,7 +455,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
           "\\s*(?::[^=\\n]+)?=\\s*new\\s+(?:Map|Set)\\b", "i").test(file.content);
         return !declaredCollection;
       })?.index ?? -1;
-    if (write >= 0 && /(?:^|\/)app\/api(?:\/[^/]+)*\/route\.[cm]?tsx?$/i.test(file.path)) {
+    if (write >= 0 && /(?:^|\/)app\/(?:\([^/]+\)\/)*api(?:\/[^/]+)*\/route\.[cm]?tsx?$/i.test(file.path)) {
       const before = file.content.slice(0, write);
       // Recognize a locally checked, awaited authorization guard without trusting
       // comments, unguarded calls, or an unrelated middleware filename.
