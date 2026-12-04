@@ -75,6 +75,21 @@ async function resolveBaseCommit(root, baseRef) {
   }
   return sha;
 }
+function flaggedIndexPaths(output) {
+  const records = output.split('\0').filter(Boolean);
+  const flagged = [];
+  for (const record of records) {
+    if (record.length < 3 || record[1] !== ' ') {
+      throw new Error('Malformed Git index flag listing.');
+    }
+    const tag = record[0];
+    // git ls-files -v lowercases tags for assume-unchanged entries and uses
+    // uppercase S for skip-worktree. Either flag can hide working-tree edits.
+    if (tag === 'S' || tag === tag.toLowerCase()) flagged.push(record.slice(2));
+  }
+  return [...new Set(flagged)].sort();
+}
+
 function diffChangedPaths(output) {
   const chunks = output.split('\0');
   const files = [];
@@ -104,6 +119,7 @@ export async function snapshot(root, { baseRef = null } = {}) {
     throw new Error('Git worktree root differs from the preflighted final-gate root.');
   }
   const status = await git(real, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all']));
+  const indexFlaggedPaths = flaggedIndexPaths(await git(real, ['ls-files', '-v', '-z']));
   const worktreePaths = changedEntries(status);
   const baseCommit = await resolveBaseCommit(real, baseRef);
   const committedPaths = baseCommit
@@ -152,10 +168,10 @@ export async function snapshot(root, { baseRef = null } = {}) {
       const afterRead = await handle.stat();
       if (afterRead.dev !== opened.dev || afterRead.ino !== opened.ino
         || afterRead.size !== opened.size || afterRead.mtimeMs !== opened.mtimeMs
-        || content.byteLength !== opened.size) {
+        || afterRead.ctimeMs !== opened.ctimeMs || content.byteLength !== opened.size) {
         throw new Error('Changed file mutated while its content was being fingerprinted.');
       }
-      observations.push([rel, sha(content)]);
+      observations.push([rel, sha(content), opened.dev, opened.ino, opened.ctimeMs, opened.mtimeMs, opened.size]);
     } finally {
       await handle.close();
     }
@@ -168,7 +184,8 @@ export async function snapshot(root, { baseRef = null } = {}) {
     missingChangedPaths,
     unsafeChangedPaths,
     baseCommit,
-    fingerprint: sha(status + JSON.stringify(observations) + String(baseCommit || '')),
+    indexFlaggedPaths,
+    fingerprint: sha(status + JSON.stringify(indexFlaggedPaths) + JSON.stringify(observations) + String(baseCommit || '')),
     observations,
   };
 }
@@ -194,6 +211,9 @@ export async function finalGate(root, config, scan) {
       return { status: 'no_changed_files', filesScanned: 0, findings: [], blocking: 0,
         scannedPaths: [], note: 'No Git-visible changed files were available; no security verification was performed.' };
     }
+    if (before.indexFlaggedPaths.length) {
+      throw new Error('Git index contains assume-unchanged or skip-worktree entries; complete worktree coverage cannot be established.');
+    }
     if (before.unsupportedChangedPaths.length || before.missingChangedPaths.length || before.unsafeChangedPaths.length) {
       throw new Error('Unsupported, deleted, missing, or unsafe changed files prevent complete final coverage.');
     }
@@ -204,7 +224,7 @@ export async function finalGate(root, config, scan) {
     if (report.status !== 'complete') throw new Error('Scanner did not return a complete result.');
     const after = await snapshot(root, { baseRef: config.baseRef || null });
     if (before.fingerprint !== after.fingerprint) throw new Error('Files changed while final scan was running.');
-    if (after.unsupportedChangedPaths.length || after.missingChangedPaths.length || after.unsafeChangedPaths.length)
+    if (after.indexFlaggedPaths.length || after.unsupportedChangedPaths.length || after.missingChangedPaths.length || after.unsafeChangedPaths.length)
       throw new Error('Unsupported, missing, or unsafe changed files appeared during the final scan.');
     if (completionGate === 'enforce' && after.ignoredChangedPaths.length)
       throw new Error('Changes under intentionally ignored directories appeared during the final scan.');
