@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { chmod, mkdtemp, mkdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
-import { assertSafeGitConfiguration, execTrustedGit, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, resolveTrustedGitExecutable, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
+import { chmod, mkdtemp, mkdir, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, resolveTrustedGitExecutable, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import { connectAgentShield } from './agentshield-connect.mjs';
 import { resolveGitRoot } from './agentshield-universal-install.mjs';
 

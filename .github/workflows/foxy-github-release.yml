@@ -481,7 +481,7 @@ jobs:
             import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
             const installer = fs.readFileSync("artifacts/vibeguard/public/install.sh", "utf8");
-            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256='''([a-f0-9]{64})'''$/m)?.[1];
+            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256=\\x27([a-f0-9]{64})\\x27$/m)?.[1];
             if (!packageDigest) throw new Error("The reviewed installer package-content SHA-256 pin is missing.");
             const permissions = Object.fromEntries(
               String(process.env.FOXY_REVIEWER_PERMISSIONS || "").split(/\n/)
