@@ -53,7 +53,7 @@ test('ordinary non-privilege findings in test fixtures are contextualized', asyn
  };
  const result = await contextFinding(finding);
  assert.equal(result.severity, 'Medium');
- assert.match(result.title, /^\\[Test fixture\\]/);
+ assert.match(result.title, /^\[Test fixture\]/);
  assert.match(result.description, /not by itself evidence of production exposure/);
 });
 
@@ -66,7 +66,7 @@ test('privilege findings remain Critical even inside test fixtures', async () =>
  };
  const result = await contextFinding(finding);
  assert.equal(result.severity, 'Critical');
- assert.doesNotMatch(result.title, /^\\[Test fixture\\]/);
+ assert.doesNotMatch(result.title, /^\[Test fixture\]/);
 });
 
 test('deployable API route paths are never severity-downgraded by fixture-like segments', async () => {
@@ -264,13 +264,13 @@ test('detects a surviving broad permissive UPDATE policy before an owner policy'
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 test('a dropped broad UPDATE policy no longer contributes to the effective policy set',async()=>{
- const sql=rolePromotionSql('CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);')
+ const sql=rolePromotionSqlWithoutOwner('CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);')
   +'\nDROP POLICY broad_update ON public.profiles;';
  const findings=await scanSql(sql);
  assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
 });
 test('a broad RESTRICTIVE UPDATE policy is not mistaken for a permissive widening policy',async()=>{
- const findings=await scanSql(rolePromotionSql(
+ const findings=await scanSql(rolePromotionSqlWithoutOwner(
   'CREATE POLICY broad_restrictive ON public.profiles AS RESTRICTIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
  ));
  assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
