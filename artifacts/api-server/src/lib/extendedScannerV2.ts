@@ -159,7 +159,7 @@ function contextualSeverity(finding: ExtendedFinding, files: RepoFile[]): Extend
   if (finding.check === "weak_hash") {
     const file = files.find(f => f.path === finding.filePath);
     const line = file ? lineAt(file.content, finding.line) : "";
-    if (/\\breq\\.(?:query|body)\\.token\\s*={1,3}\\s*md5\\s*\\(\\s*req\\.(?:query|body)\\.login\\s*\\)/i.test(line)) {
+    if (/\breq\.(?:query|body)\.token\s*={1,3}\s*md5\s*\(\s*req\.(?:query|body)\.login\s*\)/i.test(line)) {
       return {
         ...finding,
         severity: "Critical",
