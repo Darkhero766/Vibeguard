@@ -12,13 +12,35 @@ This is the single current runbook. Earlier dated candidate snapshots in archive
 
 ## 1. Current release state
 
-- PR #72 (Beta.6 base integration) and PR #73 (static /foxy route) are merged. Main is still `0492eef...`.
+- PR #72 (Beta.6 base integration) and PR #73 (static /foxy route) are merged. PR #74 is the single open Beta.6 candidate. Current `main` is `bbd00ef71b5eb313adb33e8983c046f31e50c9cb` (website-only Foxy page; hosted scanner runtime and production database/Auth/billing remain untouched).
 - PR #74 consolidates the Foxy scanner SQL/RLS hardening, ALTER POLICY handling, bootstrap integrity pin and owner-gated release workflow binding. It remains DRAFT/OPEN.
 - PR #75 is closed as superseded after its operations/rollback playbook and runbook content were copied into PR #74.
 - PR #61 is separate VibeSane hosted-platform Phase 1/2 security work. It remains DRAFT/OPEN and is not part of the local Foxy runtime/package. Do not merge or deploy it as part of Foxy.
 - There is no `foxy-v0.7.0-beta.6` tag, GitHub Release asset or npm publication.
 - The website `/foxy` route was deployed on main, but `VITE_FOXY_BETA_INSTALL_ENABLED` remains false/unset. Public install remains disabled.
 - Main branch protection is currently false; no repository rulesets were returned. The protected release environment's reviewers and deployment policy are unverified.
+
+## Exact-head verification — 4 December 2026
+
+**Reviewed candidate head:** `472a654e1c4755ddf0a44d5f5ad69344bb766181`  
+**Base:** `main` at `bbd00ef71b5eb313adb33e8983c046f31e50c9cb`.
+
+- Node 24.23.0 release qualification: Linux and Windows passed, with source-matched reports and no failed qualification steps. macOS was cancelled; its attempted rerun ended in GitHub `startup_failure`, so macOS Node 24 qualification is still outstanding.
+- Node 26.14.0 runtime compatibility: Ubuntu, macOS and Windows passed on this exact head.
+- Exact-head SUE Live Benchmark `47319214306`: passed.
+- Both available Node 24 qualification artifacts agree on the 33-file package-content SHA-256: `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5c595b56e`. The release decision in each artifact is still `candidate_for_independent_human_review`, not release approval.
+- No exact-head 30-project external benchmark run was visible at this checkpoint. It must run on this exact scanner revision; its current source-only output is discovery/coverage evidence and does not supply accuracy metrics.
+- Issue #62 is open. Its independent alert adjudication, known-positive/negative labels and two trusted Ed25519 reviewer attestations are not present. No independent non-author human security approval is recorded on PR #74.
+- No main branch protection, immutable `foxy-v*` tag ruleset or verified protected release environment has been established. There is no `foxy-v0.7.0-beta.6` tag or GitHub prerelease asset.
+- Consequently the public bootstrap intentionally exits before installing anything. This command is the intended post-publication command, **not a working public installer until the verified prerelease exists**:
+
+```bash
+curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent auto
+```
+
+- Supported bootstrap platforms are macOS/Linux and Windows through Git Bash. Android/Termux is not in the supported installer contract. Actual Codex, Claude Code and Cursor host acceptance remains separate from CI.
+- The website install flag remains disabled. The live `/install.sh` response could not be independently fetched from this environment, so its deployed bytes/content type still need an external-network verification.
+
 - No production database, Supabase Auth, billing, secrets, Render service configuration or customer data was changed during this work.
 
 ## 2. Candidate code changes to review
@@ -108,7 +130,7 @@ No release tag or install flag should be created while any gate is open.
 
 Public intended command (not live/approved yet):
 ```bash
-curl -fsSL https://vibesane.app/install.sh | bash
+curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent auto
 ```
 
 Safe syntax-only hosted script check (does not execute the downloaded installer):
@@ -166,4 +188,4 @@ See [FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md](FOXY_BETA6_OPERATIONS_AND_ROLLBACK.m
 - Exact-head external source-only benchmark run `47183556487` is in progress. The older run on `928b9fa...` is still in progress and is not evidence for this head. Issue #62 remains open until the final report is adjudicated and signed by two independent benchmark reviewers.
 - PR #74 remains draft/open and mergeable. No merge, tag, GitHub Release, npm publication or public installer activation has occurred. Issue #63 remains open and separate from the local Foxy package.
 - The main branch received two installer-only commits to synchronize the bootstrap digest and its page-contract assertion to the measured candidate package manifest. Render deployed commit `eb102662e497a0fe971f5c8e7de96540ef440a18` successfully. This did not enable the install button, publish the package, alter production database/Auth/billing/secrets, or deploy the candidate scanner runtime. Keep the public install flag disabled.
-- Current one-command intended install remains `curl -fsSL https://vibesane.app/install.sh | bash`, but it is not yet authorized for public use. Safe remote syntax check: `curl -fsSL https://vibesane.app/install.sh | bash -n`.
+- Current one-command intended install remains `curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent auto`, but it will fail closed until the immutable Beta.6 prerelease asset and release gates exist. Safe remote syntax check: `curl -fsSL https://vibesane.app/install.sh | bash -n`.
