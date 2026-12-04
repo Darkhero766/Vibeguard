@@ -329,6 +329,7 @@ jobs:
           const expectedVersion = process.env.GITHUB_REF_NAME.slice('foxy-v'.length);
           const installerSource = fs.readFileSync('artifacts/vibeguard/public/install.sh', 'utf8');
           const installerVersion = installerSource.match(/^readonly VERSION='([^']+)'$/m)?.[1];
+          const installerPackageContentSha256 = installerSource.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256=\x27([a-f0-9]{64})\x27$/m)?.[1];
           const pageSource = fs.readFileSync('artifacts/vibeguard/src/pages/FoxyPage.tsx', 'utf8');
           if (installerVersion !== expectedVersion
             || !installerSource.includes('readonly TAG="foxy-v$VERSION"')
@@ -344,7 +345,8 @@ jobs:
           };
           if (!verifyPackageFileManifest(packageEvidence)
             || result.status !== 'packaged_local_only' || result.published !== false
-            || result.version !== expectedVersion || result.fileCount !== 33) {
+            || result.version !== expectedVersion || result.fileCount !== 33
+            || !installerPackageContentSha256 || installerPackageContentSha256 !== result.contentSha256) {
             throw new Error('Generated archive or canonical package manifest is invalid.');
           }
           if (manifest.name !== '@vibesane/foxy' || manifest.version !== expectedVersion
@@ -481,7 +483,7 @@ jobs:
             import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
             const installer = fs.readFileSync("artifacts/vibeguard/public/install.sh", "utf8");
-            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256=\\x27([a-f0-9]{64})\\x27$/m)?.[1];
+            const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256=\x27([a-f0-9]{64})\x27$/m)?.[1];
             if (!packageDigest) throw new Error("The reviewed installer package-content SHA-256 pin is missing.");
             const permissions = Object.fromEntries(
               String(process.env.FOXY_REVIEWER_PERMISSIONS || "").split(/\n/)
