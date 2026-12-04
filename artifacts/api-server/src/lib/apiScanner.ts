@@ -24,6 +24,37 @@ function stripSqlComments(sql: string): string {
  * apostrophes in comments ("can't") and `//` within quoted URLs.
  * A masked fake role guard must never count as real authorization.
  */
+function maskSourceComments(source: string, python: boolean): string {
+  let mode: "code" | "line" | "block" | "single" | "double" | "template" = "code";
+  let out = "";
+  for (let i = 0; i < source.length; i++) {
+    const char = source[i], next = source[i + 1];
+    if (mode === "code") {
+      if (char === "/" && next === "/") { mode = "line"; out += "  "; i++; continue; }
+      if (char === "/" && next === "*") { mode = "block"; out += "  "; i++; continue; }
+      if (python && char === "#") { mode = "line"; out += " "; continue; }
+      if (char === "'") { mode = "single"; out += char; continue; }
+      if (char === '"') { mode = "double"; out += char; continue; }
+      if (char === String.fromCharCode(96)) { mode = "template"; out += char; continue; }
+      out += char; continue;
+    }
+    if (mode === "line") {
+      if (char === "\n") { mode = "code"; out += "\n"; } else out += " ";
+      continue;
+    }
+    if (mode === "block") {
+      if (char === "*" && next === "/") { mode = "code"; out += "  "; i++; }
+      else out += char === "\n" ? "\n" : " ";
+      continue;
+    }
+    out += char;
+    if (char === "\\" && i + 1 < source.length) { i++; out += source[i]; continue; }
+    if ((mode === "single" && char === "'") || (mode === "double" && char === '"')
+      || (mode === "template" && char === String.fromCharCode(96))) mode = "code";
+  }
+  return out;
+}
+
 function maskJsNonExecutable(source: string): string {
   let mode: "code" | "line" | "block" | "single" | "double" | "template" = "code";
   let out = "";
@@ -359,15 +390,21 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       && /\bauth\.uid\s*\(/i.test(policy.usingExpression)
       && /\bauth\.uid\s*\(/i.test(policy.checkExpression)
       && !/\brole\b/i.test(policy.checkExpression));
-    const hasUnconditionalPermissiveCheck = survivingPolicies.some((policy) =>
+    const hasAdditionalUnconditionalPolicy = survivingPolicies.some((policy) =>
       policy.permissive && /^\s*true\s*$/i.test(policy.checkExpression));
     const grantEvidence = [...state.tableUpdateGrants.values(), ...state.roleColumnUpdateGrants.values()][0];
-    if (!grantEvidence || !hasSelfUpdate || !hasUnconditionalPermissiveCheck || !state.trustsRole) continue;
+    // RLS restricts rows, not columns. A user who can update their own profile
+    // can also update its role column when the effective UPDATE grant permits it.
+    // A second unconditional policy increases confidence, but is not required.
+    if (!grantEvidence || !hasSelfUpdate || !state.trustsRole) continue;
+    const additionalPolicyNote = hasAdditionalUnconditionalPolicy
+      ? " A separate unconditional permissive policy also exists; PostgreSQL OR-combines permissive policies."
+      : " No separate unconditional policy is required for this signal: the owner self-update policy itself permits changing columns allowed by the UPDATE grant.";
     findings.push(finding(
       "role-self-promotion-" + grantEvidence.path + "-" + grantEvidence.line,
       "High",
       "Profile self-update may permit promotion to an administrative role",
-      "An authenticated table-wide UPDATE grant or a column-level UPDATE grant on the role column, an owner-scoped self-update policy and a separate permissive policy with an unconditional WITH CHECK expression appear together. PostgreSQL OR-combines permissive policies. Check effective column privileges, remaining restrictive policies and deployed migration order before confirming the escalation.",
+      "An authenticated table-wide UPDATE grant or a column-level UPDATE grant on the role column, an owner-scoped self-update policy and a role-trusting admin helper appear together." + additionalPolicyNote + " Check effective column privileges, remaining restrictive policies and deployed migration order before confirming the escalation.",
       grantEvidence.path, grantEvidence.line, "role_self_promotion",
     ));
   }
@@ -542,30 +579,48 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     }
   }
 
-  // Detect hardcoded authentication constants, including short passwords
-  // actually compared to requester input. Never emit credential literals.
-  for (const file of files.filter(f => /\.[cm]?[jt]sx?$/i.test(f.path))) {
-    const source = file.content.replace(/\/\*[\s\S]*?\*\//g,
-      block => block.replace(/[^\n]/g, " "));
-    const staticAuth = /\b(?:const|let|var)\s+([A-Z][A-Z0-9_]*(?:ACCESS_KEY_ID|SECRET_ACCESS_KEY|AUTH_TOKEN|API_TOKEN|API_KEY|PASS|PASSWORD|SECRET|AUTH_KEY))\s*=\s*(['"])([^'"\r\n]{4,128})\2/gi;
-    for (const match of source.matchAll(staticAuth)) {
-      const identifier = match[1];
-      // JWT literals already have a dedicated detector and a narrow repair
-      // verification contract. Avoid a second generic finding for the same key.
-      if (/^(?:JWT_SECRET|JWT_SIGNING_KEY)$/.test(identifier)) continue;
-      const literal = match[3].trim();
-      if (/^(?:example|placeholder|changeme|replace|your_|dummy|fake|not_a_secret)/i.test(literal)) continue;
-      const compared = new RegExp("(?:===|!==|==|!=)\\s*" + identifier + "\\b|\\b" +
-        identifier + "\\s*(?:===|!==|==|!=)").test(source.slice((match.index ?? 0) + match[0].length));
-      if (literal.length < 16 && !compared) continue;
-      const line = lineAt(file.content, match.index ?? 0);
+  // Detect provider credentials and sensitive assignments in JavaScript,
+  // TypeScript and Python. These bounded heuristics deliberately emit only
+  // file/line/check metadata; credential values are never returned.
+  for (const file of files.filter(f => /\.(?:[cm]?[jt]sx?|py)$/i.test(f.path))) {
+    const python = /\.py$/i.test(file.path);
+    const source = maskSourceComments(file.content, python);
+    const reportedLines = new Set<number>();
+    const reportSecret = (offset: number) => {
+      const line = lineAt(file.content, offset);
+      if (reportedLines.has(line)) return;
+      reportedLines.add(line);
       findings.push(finding(
         "static-auth-" + file.path + "-" + line,
         "High",
-        "Authentication credential is hardcoded in source",
-        "An authentication token, key or password is assigned a literal in source. Review whether this is an active credential or non-production example; remove active credentials and rotate them without printing them in findings.",
+        "Provider or authentication credential is hardcoded in source",
+        "A provider credential or sensitive key/password assignment was detected in source. Review whether it is active, remove it from source and rotate it without exposing its value in findings.",
         file.path, line, "hardcoded_secret",
       ));
+    };
+    const providerPatterns = [
+      /\bsk_live_[A-Za-z0-9]{10,}\b/g,
+      /\bsk-proj-[A-Za-z0-9_-]{16,}\b/g,
+      /\bgh[pousr]_[A-Za-z0-9]{20,}\b/g,
+      /\bgithub_pat_[A-Za-z0-9_]{20,}\b/g,
+      /\bxox[baprs]-[A-Za-z0-9-]{15,}\b/g,
+      /\bSG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}\b/g,
+      /\bAC[0-9a-f]{32}\b/gi,
+    ];
+    for (const pattern of providerPatterns) {
+      for (const match of source.matchAll(pattern)) reportSecret(match.index ?? 0);
+    }
+    // Covers declarations (API_KEY/SECRET), lower-case names (stripeKey),
+    // object properties (apiKey) and Python attributes (stripe.api_key).
+    const sensitiveAssignment = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|:)\s*(['"])([^'"\r\n]{8,512})\2/gi;
+    for (const match of source.matchAll(sensitiveAssignment)) {
+      const identifier = match[1];
+      if (!/(?:api[_-]?key|secret|password|pass|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|openai[_-]?key)/i.test(identifier)) continue;
+      const literal = match[3].trim();
+      if (/^(?:example|placeholder|changeme|replace|your_|dummy|fake|not_a_secret|test_only|test_secret)/i.test(literal)) continue;
+      const providerLike = /^(?:sk_live_|sk-proj-|gh[pousr]_|github_pat_|xox[baprs]-|SG\.|AC[0-9a-f]{32})/i.test(literal);
+      if (literal.length < 16 && !providerLike) continue;
+      reportSecret(match.index ?? 0);
     }
   }
 

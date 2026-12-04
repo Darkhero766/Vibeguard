@@ -44,20 +44,43 @@ async function scanCode(content) {
 async function scanSql(content, filePath='supabase/migrations/001.sql') {
   return scanFiles([{path:filePath,content}]);
 }
-test('extended non-secret Critical findings in test fixtures are contextualized', async () => {
+test('ordinary non-privilege findings in test fixtures are contextualized', async () => {
  const finding = {
-  id: 'grant-anon-test',
-  severity: 'Critical',
-  title: 'Database privileges granted to anon',
-  description: 'A migration grants anon access.',
-  filePath: 'packages/client/test/supabase/migrations/001.sql',
-  line: 12,
-  check: 'sql_grant_anon',
+  id: 'generic-test', severity: 'Critical', title: 'Unsafe code pattern',
+  description: 'A dangerous code pattern was found.',
+  filePath: 'packages/client/test/fixtures/example.ts',
+  line: 12, check: 'unsafe_eval',
  };
  const result = await contextFinding(finding);
  assert.equal(result.severity, 'Medium');
- assert.match(result.title, /^\[Test fixture\]/);
+ assert.match(result.title, /^\\[Test fixture\\]/);
  assert.match(result.description, /not by itself evidence of production exposure/);
+});
+
+test('privilege findings remain Critical even inside test fixtures', async () => {
+ const finding = {
+  id: 'grant-anon-test', severity: 'Critical', title: 'Database privileges granted to anon',
+  description: 'A migration grants anon access.',
+  filePath: 'packages/client/test/supabase/migrations/001.sql',
+  line: 12, check: 'sql_grant_anon',
+ };
+ const result = await contextFinding(finding);
+ assert.equal(result.severity, 'Critical');
+ assert.doesNotMatch(result.title, /^\\[Test fixture\\]/);
+});
+
+test('deployable API route paths are never severity-downgraded by fixture-like segments', async () => {
+ for (const segment of ['test', 'tests', 'e2e', 'mocks', 'fixtures', 'spec']) {
+  const finding = {
+   id: 'route-' + segment, severity: 'High', title: 'Unauthenticated write',
+   description: 'A route writes without a detected auth guard.',
+   filePath: 'app/api/' + segment + '/orders/route.ts',
+   line: 9, check: 'unauthenticated_write',
+  };
+  const result = await contextFinding(finding);
+  assert.equal(result.severity, 'High', segment);
+  assert.doesNotMatch(result.title, /^\\[Test fixture\\]/, segment);
+ }
 });
 
 test('extended credential findings remain Critical inside test fixtures', async () => {
@@ -138,6 +161,33 @@ test('test-path context preserves JWT signing secret severity without fixture de
  assert.doesNotMatch(secret.title,/^\\[Test fixture\\]/);
 });
 
+test('provider secret detection covers common JS, TS and Python leak forms without returning values',async()=>{
+ const cases = [
+  ['src/stripe.ts', "const STRIPE_SECRET_KEY = 'sk_live_0123456789abcdef';"],
+  ['src/stripe-client.ts', "const stripe = new Stripe('sk_live_0123456789abcdef');"],
+  ['src/stripe-config.ts', "const stripeKey = 'sk_live_0123456789abcdef';"],
+  ['src/openai.ts', "const client = new OpenAI({ apiKey: 'sk-proj-0123456789abcdefghijklmnop' });"],
+  ['src/config.ts', "const API_KEY = '0123456789abcdef0123456789abcdef';"],
+  ['src/config.ts', "const config = { apiKey: '0123456789abcdef0123456789abcdef' };"],
+  ['src/config.ts', "const SECRET = '0123456789abcdef0123456789abcdef';"],
+  ['src/stripe.py', "stripe.api_key = 'sk_live_0123456789abcdef'"],
+  ['src/settings.py', "SECRET_KEY = '0123456789abcdef0123456789abcdef'"],
+ ];
+ for (const [filePath, content] of cases) {
+  const findings = await scanFiles([{path:filePath,content}]);
+  const finding = findings.find(f=>f.check==='hardcoded_secret');
+  assert.ok(finding, filePath);
+  assert.doesNotMatch(JSON.stringify(finding), /sk_live_|sk-proj-|0123456789abcdef/);
+ }
+});
+
+test('secret-looking examples inside source comments are not reported',async()=>{
+ const js = await scanFiles([{path:'src/example.ts',content:"// const STRIPE_SECRET_KEY = 'sk_live_0123456789abcdef';\\nconst value = process.env.STRIPE_SECRET_KEY;"}]);
+ const py = await scanFiles([{path:'src/example.py',content:"# SECRET_KEY = '0123456789abcdef0123456789abcdef'\\nSECRET_KEY = os.environ['SECRET_KEY']"}]);
+ assert.equal(js.some(f=>f.check==='hardcoded_secret'),false);
+ assert.equal(py.some(f=>f.check==='hardcoded_secret'),false);
+});
+
 test('internal Supabase auth schema tables are not assumed to be API-exposed',async()=>{
  const findings=await scanSql('CREATE TABLE auth.users(id uuid);');
  assert.equal(findings.filter(f=>f.check==='rls').length,0);
@@ -150,13 +200,12 @@ test('standard storage schema tables remain in the RLS coverage boundary',async(
  assert.equal(rls[0].severity,'Critical');
 });
 
-test('RLS findings in test migration fixtures are contextualized and downgraded',async()=>{
+test('RLS privilege findings retain Critical severity in test migration fixtures',async()=>{
  const findings=await scanSql('CREATE TABLE public.users(id uuid);','packages/client/test/supabase/migrations/001.sql');
  const rls=findings.find(f=>f.check==='rls');
  assert.ok(rls);
- assert.equal(rls.severity,'Medium');
- assert.match(rls.title,/^\[Test fixture\]/);
- assert.match(rls.description,/not by itself evidence of production exposure/);
+ assert.equal(rls.severity,'Critical');
+ assert.doesNotMatch(rls.title,/^\\[Test fixture\\]/);
 });
 
 test('quoted PostgreSQL table names preserve case in RLS tracking',async()=>{
@@ -184,6 +233,16 @@ const rolePromotionSql=(extra, grant='GRANT UPDATE ON TABLE public.profiles TO a
  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE role = 'admin') $$;",
  'SELECT public.is_platform_admin();',
 ].join('\n');
+test('A1: owner self-update with table-wide UPDATE grant detects role self-promotion without a second broad policy',async()=>{
+ const findings=await scanSql(rolePromotionSql(''));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
+test('A3: owner self-update with role-column UPDATE grant detects role self-promotion without a second broad policy',async()=>{
+ const findings=await scanSql(rolePromotionSql('', 'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;'));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
+});
+
 test('detects a surviving broad permissive UPDATE policy after an owner policy',async()=>{
  const findings=await scanSql(rolePromotionSql(
   'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);'
@@ -227,11 +286,8 @@ test('quoted profile table names use PostgreSQL quoted-name semantics',async()=>
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 
-test('detects a column-only UPDATE grant on the role column',async()=>{
- const findings=await scanSql(rolePromotionSql(
-  'CREATE POLICY broad_update ON public.profiles AS PERMISSIVE FOR UPDATE TO authenticated USING (true) WITH CHECK (true);',
-  'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;'
- ));
+test('column-only UPDATE grant on the role column is detected without a second permissive policy',async()=>{
+ const findings=await scanSql(rolePromotionSql('', 'GRANT UPDATE (role) ON TABLE public.profiles TO authenticated;'));
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 test('quoted role column UPDATE grant is recognized with quoted relation names',async()=>{
