@@ -185,6 +185,57 @@ test('provider secret detection covers common JS, TS and Python leak forms witho
  }
 });
 
+test('sensitive identifier detection uses component boundaries', async () => {
+ const negatives = [
+  ['src/labels.ts', "const compassLabels = '" + "C".repeat(40) + "';"],
+  ['src/email.ts', "const secretaryEmail = '" + "S".repeat(40) + "';"],
+  ['src/token.ts', "const bypassToken = '" + "B".repeat(40) + "';"],
+ ];
+ for (const [filePath, content] of negatives) {
+  const findings = await scanFiles([{ path: filePath, content }]);
+  assert.equal(findings.some(f => f.check === 'hardcoded_secret'), false, filePath);
+ }
+ const positives = [
+  ['src/config.ts', "const MY_API_TOKEN = '" + "K".repeat(40) + "';"],
+  ['src/config.ts', "const stripeKey = '" + "T".repeat(40) + "';"],
+  ['src/config.ts', "const SECRET = '" + "Z".repeat(40) + "';"],
+ ];
+ for (const [filePath, content] of positives) {
+  const findings = await scanFiles([{ path: filePath, content }]);
+  assert.ok(findings.some(f => f.check === 'hardcoded_secret'), filePath);
+ }
+});
+
+test('Next.js route groups remain deployable and route-write checks scan grouped API paths', async () => {
+ const findings = await scanFiles([{
+  path: 'app/(group)/api/test/route.ts',
+  content: 'export async function POST(){await db.from("orders").insert({});}',
+ }]);
+ const write = findings.find(f => f.check === 'unauthenticated_write');
+ assert.ok(write);
+ assert.equal(write.severity, 'High');
+ const contextual = await contextFinding({
+  id: 'route-group-fixture', severity: 'High', title: 'Unauthenticated write',
+  description: 'Deployable route write.',
+  filePath: 'app/(group)/api/test/route.ts', line: 1, check: 'unauthenticated_write',
+ });
+ assert.equal(contextual.severity, 'High');
+ assert.doesNotMatch(contextual.title, /^\[Test fixture\]/);
+});
+
+test('role-promotion evidence is accumulated across SQL files in one migration lineage', async () => {
+ const findings = await scanFiles([
+  { path: 'supabase/migrations/001_profiles.sql', content: [
+    'CREATE TABLE public.profiles(id uuid, role text);',
+    'GRANT UPDATE ON TABLE public.profiles TO authenticated;',
+    'CREATE POLICY owner_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+  ].join('\n') },
+  { path: 'supabase/migrations/002_admin_helper.sql', content:
+    "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $ SELECT role = 'admin' $;\nSELECT public.is_platform_admin();" },
+ ]);
+ assert.ok(findings.some(f => f.check === 'role_self_promotion'));
+});
+
 test('secret-looking examples inside source comments are not reported',async()=>{
  const js = await scanFiles([{path:'src/example.ts',content:"// const STRIPE_SECRET_KEY = 'sk_live_0123456789abcdef';\nconst value = process.env.STRIPE_SECRET_KEY;"}]);
  const py = await scanFiles([{path:'src/example.py',content:"# SECRET_KEY = '0123456789abcdef0123456789abcdef'\\nSECRET_KEY = os.environ['SECRET_KEY']"}]);
