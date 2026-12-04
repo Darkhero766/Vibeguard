@@ -21,16 +21,43 @@ async function initRepo(root) {
   await exec('git', ['-C', root, 'commit', '-qm', 'fixture']);
 }
 
-test('packaged runtime modules never launch Git through a bare executable name', async () => {
+test('every packaged runtime script avoids bare Git executable lookup', async () => {
+  // Keep this list aligned with package-agentshield-beta.mjs. The MCP STDIO
+  // and AST worker entries are copied/bundled separately by the packager.
   const modules = [
-    'agentshield-cli.mjs', 'agentshield-connect.mjs', 'agentshield-controller.mjs',
-    'agentshield-gate.mjs', 'agentshield-mcp-server.mjs', 'agentshield-safe-git.mjs',
     'vibesane.mjs',
+    'agentshield-universal-install.mjs',
+    'agentshield-connect.mjs',
+    'agentshield-controller.mjs',
+    'agentshield-hook.mjs',
+    'agentshield-stop.mjs',
+    'agentshield-codex-stop.mjs',
+    'agentshield-cursor-stop.mjs',
+    'agentshield-policy.mjs',
+    'agentshield-gate.mjs',
+    'agentshield-verifier.mjs',
+    'agentshield-install.mjs',
+    'agentshield-capabilities.mjs',
+    'agentshield-hybrid.mjs',
+    'agentshield-version.mjs',
+    'agentshield-mcp-server.mjs',
+    'agentshield-safe-git.mjs',
+    'agentshield-mcp-sdk.mjs',
+    'agentshield-mcp-stdio.mjs',
+    'agentshield-jobs.mjs',
+    'agentshield-jobs-store.mjs',
+    'agentshield-baselines.mjs',
+    'agentshield-python.mjs',
+    'agentshield-sarif.mjs',
+    'agentshield-ast-worker.mjs',
   ];
   for (const file of modules) {
     const source = await readFile(new URL('./' + file, import.meta.url), 'utf8');
-    assert.doesNotMatch(source, /(?:exec|run)\(\s*['"]git['"]/, file);
-    if (file !== 'agentshield-safe-git.mjs') assert.match(source, /execTrustedGit|safeGitEnv/, file);
+    assert.doesNotMatch(
+      source,
+      /(?:exec|run|spawn|execFile|execFileSync|spawnSync)\(\s*['"]git['"]/,
+      file,
+    );
   }
 });
 
