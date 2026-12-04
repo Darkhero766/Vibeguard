@@ -392,3 +392,59 @@ test('enforced final gate refuses dirty-only coverage when no target base ref is
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('final gate detects skip-worktree and assume-unchanged index flags', async (t) => {
+  const root = await repoFixture();
+  try {
+    await exec('git', ['-C', root, 'update-index', '--skip-worktree', 'src/app.js']);
+    const skip = await snapshot(root);
+    assert.deepEqual(skip.indexFlaggedPaths, ['src/app.js']);
+    await exec('git', ['-C', root, 'update-index', '--no-skip-worktree', 'src/app.js']);
+    await exec('git', ['-C', root, 'update-index', '--assume-unchanged', 'src/app.js']);
+    const assumed = await snapshot(root);
+    assert.deepEqual(assumed.indexFlaggedPaths, ['src/app.js']);
+  } finally {
+    await exec('git', ['-C', root, 'update-index', '--no-skip-worktree', 'src/app.js']).catch(() => {});
+    await exec('git', ['-C', root, 'update-index', '--no-assume-unchanged', 'src/app.js']).catch(() => {});
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('final gate fingerprint changes when a file is atomically replaced with identical bytes', async (t) => {
+  const root = await repoFixture();
+  try {
+    const before = await snapshot(root);
+    const file = path.join(root, 'src', 'app.js');
+    const replacement = path.join(root, 'src', 'app.replacement.js');
+    const original = await (await import('node:fs/promises')).readFile(file);
+    await writeFile(replacement, original);
+    await rm(file);
+    await (await import('node:fs/promises')).rename(replacement, file);
+    const after = await snapshot(root);
+    assert.notEqual(before.fingerprint, after.fingerprint);
+    assert.notDeepEqual(before.observations, after.observations);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('final gate rejects a named base ref that moved after configuration pinning', async (t) => {
+  const root = await repoFixture();
+  try {
+    await exec('git', ['-C', root, 'branch', 'target-base']);
+    const pinned = (await exec('git', ['-C', root, 'rev-parse', 'target-base'])).stdout.trim();
+    await writeFile(path.join(root, 'src', 'app.js'), 'export const safe = false;\n');
+    await exec('git', ['-C', root, 'add', 'src/app.js']);
+    await exec('git', ['-C', root, 'commit', '-qm', 'topic update']);
+    const initial = await snapshot(root, { baseRef: 'target-base' });
+    assert.equal(initial.baseCommit, pinned);
+    await exec('git', ['-C', root, 'branch', '-f', 'target-base', 'HEAD']);
+    await assert.rejects(
+      snapshot(root, { baseRef: 'target-base', pinnedBaseCommit: pinned }),
+      /Configured base reference moved after it was pinned/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
