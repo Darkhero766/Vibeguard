@@ -19,6 +19,7 @@ const installer = path.resolve(scripts, 'agentshield-install.mjs');
 const universalInstaller = path.resolve(scripts, 'agentshield-universal-install.mjs');
 const connector = path.resolve(scripts, 'agentshield-connect.mjs');
 const exec = promisify(execFile);
+import { assertSafeGitConfiguration, execTrustedGit, findGitWorktreeRoot } from './agentshield-safe-git.mjs';
 const MAX_HOST_CONFIG_BYTES = 256_000;
 
 function cwdFrom(args) {
@@ -32,10 +33,12 @@ async function isFile(location) {
   catch { return false; }
 }
 async function codexProjectRoot(cwd) {
-  const result = await exec('git', [
+  const discoveredRoot = await findGitWorktreeRoot(cwd);
+  await assertSafeGitConfiguration(discoveredRoot);
+  const result = await execTrustedGit([
     '-c', 'core.fsmonitor=false',
     '-C', cwd, 'rev-parse', '--show-toplevel',
-  ], { timeout: 5000, maxBuffer: 4000 });
+  ], { cwd: discoveredRoot, timeout: 5000, maxBuffer: 4000 });
   return realpath(result.stdout.trim());
 }
 async function ensureSafeDirectory(directory) {
@@ -346,9 +349,8 @@ async function doctor(args) {
     rooMcpConfigured: false, copilotMcpConfigured: false, settingsReadable: true };
   let root = null;
   try {
-    const r = await exec('git', ['-c', 'core.fsmonitor=false',
-      '-C', cwd, 'rev-parse', '--show-toplevel'], { timeout: 5000, maxBuffer: 4000 });
-    root = await realpath(r.stdout.trim()); checks.gitRepository = true;
+    root = await codexProjectRoot(cwd);
+    checks.gitRepository = true;
   } catch {}
   if (root) {
     try {

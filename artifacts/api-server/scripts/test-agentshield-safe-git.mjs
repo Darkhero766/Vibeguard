@@ -21,6 +21,19 @@ async function initRepo(root) {
   await exec('git', ['-C', root, 'commit', '-qm', 'fixture']);
 }
 
+test('packaged runtime modules never launch Git through a bare executable name', async () => {
+  const modules = [
+    'agentshield-cli.mjs', 'agentshield-connect.mjs', 'agentshield-controller.mjs',
+    'agentshield-gate.mjs', 'agentshield-mcp-server.mjs', 'agentshield-safe-git.mjs',
+    'vibesane.mjs',
+  ];
+  for (const file of modules) {
+    const source = await readFile(new URL('./' + file, import.meta.url), 'utf8');
+    assert.doesNotMatch(source, /(?:exec|run)\(\s*['"]git['"]/, file);
+    if (file !== 'agentshield-safe-git.mjs') assert.match(source, /execTrustedGit|safeGitEnv/, file);
+  }
+});
+
 test('trusted Git resolution ignores workspace-local executables and relative PATH entries', async (t) => {
   const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-trusted-git-'));
   const root = path.join(parent, 'repo');
