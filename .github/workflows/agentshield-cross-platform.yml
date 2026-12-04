@@ -9,6 +9,7 @@ on:
       - integration/foxy-beta6
     paths:
       - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/package.json"
       - "artifacts/api-server/skills/**"
       - "artifacts/api-server/release-evidence/**"
@@ -28,6 +29,7 @@ on:
       - main
     paths:
       - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/package.json"
       - "artifacts/api-server/skills/**"
       - "artifacts/api-server/release-evidence/**"
