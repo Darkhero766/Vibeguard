@@ -10,6 +10,7 @@ const repoDir = resolve(apiDir, "../..");
 const outputDir = resolve(repoDir, process.env.FOXY_REPORT_DIR || "artifacts/api-server/.foxy-qualification");
 const tasks = [
  ["Foxy build","pnpm",["run","build:agentshield"]],
+ ["Scanner auth/RLS/secret regression tests","pnpm",["run","test:agentshield:auth-regression"]],
  ["MCP regression tests","pnpm",["run","test:agentshield:mcp"]],
  ["Transactional jobs-store tests","pnpm",["run","test:agentshield:jobs"]],
  ["MCP smoke","pnpm",["run","test:agentshield:mcp:smoke"]],

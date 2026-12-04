@@ -99,6 +99,7 @@ jobs:
           pnpm --filter @workspace/api-server run test:agentshield:mcp
           pnpm --filter @workspace/api-server run test:agentshield:jobs
           pnpm --filter @workspace/api-server run test:agentshield:release
+          pnpm --filter @workspace/api-server run test:agentshield:auth-regression
           pnpm --filter @workspace/api-server run test:agentshield:package
 
   qualify:
