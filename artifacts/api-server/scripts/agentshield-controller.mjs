@@ -33,22 +33,26 @@ async function ensurePrivateDirectory(directory) {
   if (!info.isDirectory() || info.isSymbolicLink()) {
     throw new Error('AgentShield state directory must be a real directory.');
   }
+  // Canonicalize the path instead of rejecting every ancestor alias:
+  // macOS legitimately resolves /var through /private/var. A symlink at the
+  // final state directory remains forbidden, and the canonical target must be
+  // owned by this user with private permissions on POSIX.
   const canonical = path.resolve(await realpath(absolute));
-  const same = process.platform === 'win32'
-    ? canonical.toLowerCase() === absolute.toLowerCase()
-    : canonical === absolute;
-  if (!same) throw new Error('AgentShield state directory traverses a symlinked path.');
+  const canonicalInfo = await lstat(canonical);
+  if (!canonicalInfo.isDirectory() || canonicalInfo.isSymbolicLink()) {
+    throw new Error('AgentShield state directory must resolve to a real directory.');
+  }
   if (process.platform !== 'win32' && typeof process.getuid === 'function') {
-    if (info.uid !== process.getuid()) {
+    if (canonicalInfo.uid !== process.getuid()) {
       throw new Error('AgentShield state directory is not owned by the current user.');
     }
-    await chmod(absolute, 0o700);
-    info = await lstat(absolute);
+    await chmod(canonical, 0o700);
+    info = await lstat(canonical);
     if (info.uid !== process.getuid() || (info.mode & 0o077) !== 0) {
       throw new Error('AgentShield state directory permissions are not private.');
     }
   }
-  return absolute;
+  return canonical;
 }
 
 async function rootOf(cwd) {
