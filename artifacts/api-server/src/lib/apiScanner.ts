@@ -612,7 +612,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     }
     // Covers declarations (API_KEY/SECRET), lower-case names (stripeKey),
     // object properties (apiKey) and Python attributes (stripe.api_key).
-    const sensitiveAssignment = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|:)\s*(['"])([^'"\r\n]{8,512})\2/gi;
+    const sensitiveAssignment = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|:)\s*(['"])([^'"\r\n]{4,512})\2/gi;
     for (const match of source.matchAll(sensitiveAssignment)) {
       const identifier = match[1];
       if (!/(?:api[_-]?key|secret|password|pass|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|openai[_-]?key)/i.test(identifier)) continue;

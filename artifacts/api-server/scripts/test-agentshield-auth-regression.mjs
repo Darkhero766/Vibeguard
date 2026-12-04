@@ -183,7 +183,7 @@ test('provider secret detection covers common JS, TS and Python leak forms witho
 });
 
 test('secret-looking examples inside source comments are not reported',async()=>{
- const js = await scanFiles([{path:'src/example.ts',content:"// const STRIPE_SECRET_KEY = 'sk_live_0123456789abcdef';\\nconst value = process.env.STRIPE_SECRET_KEY;"}]);
+ const js = await scanFiles([{path:'src/example.ts',content:"// const STRIPE_SECRET_KEY = 'sk_live_0123456789abcdef';\nconst value = process.env.STRIPE_SECRET_KEY;"}]);
  const py = await scanFiles([{path:'src/example.py',content:"# SECRET_KEY = '0123456789abcdef0123456789abcdef'\\nSECRET_KEY = os.environ['SECRET_KEY']"}]);
  assert.equal(js.some(f=>f.check==='hardcoded_secret'),false);
  assert.equal(py.some(f=>f.check==='hardcoded_secret'),false);
