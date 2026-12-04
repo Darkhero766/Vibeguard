@@ -619,7 +619,16 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       const literal = match[3].trim();
       if (/^(?:example|placeholder|changeme|replace|your_|dummy|fake|not_a_secret|test_only|test_secret)/i.test(literal)) continue;
       const providerLike = /^(?:sk_live_|sk-proj-|gh[pousr]_|github_pat_|xox[baprs]-|SG\.|AC[0-9a-f]{32})/i.test(literal);
+      const escapedIdentifier = identifier.replace(/[.*+?^\x24{}()|[\]\\]/g, "\\      const providerLike = /^(?:sk_live_|sk-proj-|gh[pousr]_|github_pat_|xox[baprs]-|SG\.|AC[0-9a-f]{32})/i.test(literal);
       if (literal.length < 16 && !providerLike) continue;
+      reportSecret(match.index ?? 0);");
+      const compared = new RegExp(
+        "(?:===|!==|==|!=)\\s*" + escapedIdentifier + "\\b|\\b"
+          + escapedIdentifier + "\\s*(?:===|!==|==|!=)",
+      ).test(source.slice((match.index ?? 0) + match[0].length));
+      // Preserve the earlier short-password rule: short literals are reported
+      // when application code explicitly compares them with request/input data.
+      if (literal.length < 16 && !providerLike && !compared) continue;
       reportSecret(match.index ?? 0);
     }
   }

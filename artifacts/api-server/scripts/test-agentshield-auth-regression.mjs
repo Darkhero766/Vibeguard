@@ -172,6 +172,7 @@ test('provider secret detection covers common JS, TS and Python leak forms witho
   ['src/config.ts', "const SECRET = '0123456789abcdef0123456789abcdef';"],
   ['src/stripe.py', "stripe.api_key = 'sk_live_0123456789abcdef'"],
   ['src/settings.py', "SECRET_KEY = '0123456789abcdef0123456789abcdef'"],
+  ['src/auth.ts', "const AUTH_TOKEN = 'short'; if (request.body.token === AUTH_TOKEN) return true;"],
  ];
  for (const [filePath, content] of cases) {
   const findings = await scanFiles([{path:filePath,content}]);
