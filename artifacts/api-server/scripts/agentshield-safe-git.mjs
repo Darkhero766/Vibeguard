@@ -31,7 +31,17 @@ export async function resolveTrustedGitExecutable({
   pathValue = process.env.PATH || "",
   cwd = process.cwd(),
 } = {}) {
-  const workingRoot = await realpath(path.resolve(cwd)).catch(() => path.resolve(cwd));
+  const canonicalCwd = await realpath(path.resolve(cwd)).catch(() => path.resolve(cwd));
+  let workingRoot = canonicalCwd;
+  try {
+    // Resolve the actual worktree boundary before trusting PATH. Checking only
+    // the caller's current subdirectory leaves repository-root decoys trusted.
+    workingRoot = await findGitWorktreeRoot(canonicalCwd);
+  } catch (error) {
+    if (error?.message !== 'Foxy could not locate a Git worktree from the requested directory.') {
+      throw error;
+    }
+  }
   const seen = new Set();
   const executableName = process.platform === "win32" ? "git.exe" : "git";
   for (const entry of String(pathValue).split(path.delimiter)) {
