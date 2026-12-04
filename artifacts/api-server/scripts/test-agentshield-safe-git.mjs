@@ -5,7 +5,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { chmod, mkdtemp, mkdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
-import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, execTrustedGit, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, resolveTrustedGitExecutable, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import { connectAgentShield } from './agentshield-connect.mjs';
 import { resolveGitRoot } from './agentshield-universal-install.mjs';
 
@@ -20,6 +20,33 @@ async function initRepo(root) {
   await exec('git', ['-C', root, 'add', 'sample.txt']);
   await exec('git', ['-C', root, 'commit', '-qm', 'fixture']);
 }
+
+test('trusted Git resolution ignores workspace-local executables and relative PATH entries', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-trusted-git-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(root, { recursive: true });
+  const decoyName = process.platform === 'win32' ? 'git.exe' : 'git';
+  const decoy = path.join(root, decoyName);
+  await writeFile(decoy, process.platform === 'win32' ? 'not a real executable' : '#!/bin/sh\necho decoy\n');
+  if (process.platform !== 'win32') await chmod(decoy, 0o700);
+  const pathValue = [root, '.', ...(process.env.PATH || '').split(path.delimiter)].join(path.delimiter);
+  const resolved = await resolveTrustedGitExecutable({ pathValue, cwd: root });
+  assert.ok(path.isAbsolute(resolved));
+  assert.notEqual(await realpath(resolved), await realpath(decoy));
+  assert.equal((await stat(resolved)).isFile(), true);
+});
+
+test('trusted Git resolution fails closed when PATH contains only the workspace', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-no-trusted-git-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(root, { recursive: true });
+  await assert.rejects(
+    resolveTrustedGitExecutable({ pathValue: root, cwd: root }),
+    /trusted absolute PATH entry outside the workspace/,
+  );
+});
 
 test('accepts ordinary Git repository configuration', async (t) => {
   const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-safe-git-'));

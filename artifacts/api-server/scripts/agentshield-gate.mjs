@@ -6,7 +6,7 @@ import { lstat, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { createHash } from 'node:crypto';
 import path from 'node:path';
-import { assertSafeGitConfiguration, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, execTrustedGit, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
 const SOURCE = /\.(?:[cm]?[jt]sx?|pyi?|sql|json|ya?ml)$/i;
@@ -47,9 +47,9 @@ function supported(file) {
   return !ignored(file) && (SOURCE.test(slash) || ENV.test(slash));
 }
 async function git(root, args) {
-  const result = await exec('git', [
+  const result = await execTrustedGit([
     '-c', 'core.fsmonitor=false', '-C', root, ...args,
-  ], { timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
+  ], { cwd: root, timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
     env: safeGitEnv() });
   return result.stdout;
 }
