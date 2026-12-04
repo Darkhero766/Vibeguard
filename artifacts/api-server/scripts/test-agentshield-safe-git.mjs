@@ -77,6 +77,23 @@ test('trusted Git resolution ignores workspace-local executables and relative PA
   assert.equal((await stat(resolved)).isFile(), true);
 });
 
+test('trusted Git resolution rejects a repository-root decoy when called from a nested directory', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-nested-trusted-git-'));
+  const root = path.join(parent, 'repo');
+  const nested = path.join(root, 'src', 'nested');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(nested, { recursive: true });
+  const decoyName = process.platform === 'win32' ? 'git.exe' : 'git';
+  const decoy = path.join(root, decoyName);
+  await writeFile(decoy, process.platform === 'win32' ? 'not a real executable' : '#!/bin/sh\necho decoy\n');
+  if (process.platform !== 'win32') await chmod(decoy, 0o700);
+  await writeFile(path.join(root, '.git'), 'gitdir: .git-placeholder\n').catch(() => {});
+  // A real marker is sufficient for filesystem-only worktree boundary discovery.
+  const pathValue = [root, ...(process.env.PATH || '').split(path.delimiter)].join(path.delimiter);
+  const resolved = await resolveTrustedGitExecutable({ pathValue, cwd: nested });
+  assert.notEqual(await realpath(resolved), await realpath(decoy));
+});
+
 test('trusted Git resolution fails closed when PATH contains only the workspace', async (t) => {
   const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-no-trusted-git-'));
   const root = path.join(parent, 'repo');
