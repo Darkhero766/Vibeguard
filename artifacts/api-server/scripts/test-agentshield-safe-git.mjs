@@ -87,7 +87,7 @@ test('trusted Git resolution rejects a repository-root decoy when called from a 
   const decoy = path.join(root, decoyName);
   await writeFile(decoy, process.platform === 'win32' ? 'not a real executable' : '#!/bin/sh\necho decoy\n');
   if (process.platform !== 'win32') await chmod(decoy, 0o700);
-  await writeFile(path.join(root, '.git'), 'gitdir: .git-placeholder\n').catch(() => {});
+  await mkdir(path.join(root, '.git'));
   // A real marker is sufficient for filesystem-only worktree boundary discovery.
   const pathValue = [root, ...(process.env.PATH || '').split(path.delimiter)].join(path.delimiter);
   const resolved = await resolveTrustedGitExecutable({ pathValue, cwd: nested });
