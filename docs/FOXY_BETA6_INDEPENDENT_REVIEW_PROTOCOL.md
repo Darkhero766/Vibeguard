@@ -4,7 +4,7 @@
 
 ## 1. Evidence binding
 
-The reviewer must begin from the live PR #74 head and record the exact 40-character SHA, base SHA, package version, canonical 33-file package-content SHA-256, exact-source qualification run IDs, operating systems, tools, reviewer identity and review date. Current candidate package-content SHA-256 is ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714; re-confirm it from the exact live PR head before review.
+The reviewer must begin from the live PR #74 head and record the exact 40-character SHA, base SHA, package version, canonical 33-file package-content SHA-256, exact-source qualification run IDs, operating systems, tools, reviewer identity and review date. At candidate head `472a654e1c4755ddf0a44d5f5ad69344bb766181`, the Linux and Windows Node 24.23.0 qualification artifacts independently produced package-content SHA-256 `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5e7c595b56e`; macOS Node 24 qualification remains outstanding. Reconfirm the digest from the final exact-head artifacts before review.
 
 Do not reuse a SHA from an older runbook section. If the PR head changes after review, the review is stale. Review the aggregate diff against the merge base with main, not merely the last commit.
 
@@ -206,7 +206,7 @@ Review the current aggregate PR #74 diff against its merge base with `main`, inc
 
 - `artifacts/api-server/src/lib/apiScanner.ts`: PostgreSQL quoted identifiers, grant and revoke state, permissive/restrictive policy composition, role scoping, and CREATE / ALTER / DROP POLICY state. In particular, inspect ALTER POLICY clause semantics: TO, USING and WITH CHECK are independently replaced only when present; omitted clauses are retained; RENAME changes the policy key.
 - `artifacts/api-server/scripts/test-agentshield-auth-regression.mjs`: eight ALTER POLICY regression cases plus the existing quoted-identifier, policy ordering, grant, revoke and role-column cases.
-- `artifacts/vibeguard/public/install.sh`: fail-closed GitHub Release bootstrap; package-content pin must equal the current 33-file package manifest digest. Candidate digest last measured was `ea1fe12189e1639f0f22683bde89f20c763a4127f1249d2d40786b245271f714`; recompute it after any packaged-source change.
+- `artifacts/vibeguard/public/install.sh`: fail-closed GitHub Release bootstrap; package-content pin must equal the current 33-file package manifest digest. Candidate digest last measured was `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5e7c595b56e`; recompute it after any packaged-source change.
 - `.github/workflows/foxy-github-release.yml` and `artifacts/api-server/scripts/foxy-release-governance.mjs`: release review is now bound to PR #74, rather than the already-merged PR #72. Verify workflow permissions, tag immutability, branch protections, human review binding, accuracy evidence and protected environment assumptions.
 - `docs/FOXY_INSTALLER_AND_RELEASE_RUNBOOK.md` and `docs/FOXY_BETA6_OPERATIONS_AND_ROLLBACK.md`: operational and reviewer handoff. Documentation does not prove rollback readiness.
 
