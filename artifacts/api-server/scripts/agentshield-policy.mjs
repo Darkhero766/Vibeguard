@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true, mode: 'monitor', maxAttempts: 2, timeBudgetSeconds: 120,
-  blockingSeverity: 'High', completionGate: 'advisory', baseRef: null, verification: { syntaxCheck: false, approved: false },
+  blockingSeverity: 'High', completionGate: 'advisory', baseRef: null, baseCommit: null, verification: { syntaxCheck: false, approved: false },
   privacy: { retentionHours: 24 }, acknowledgements: [],
 });
 export const SEVERITY = { Critical: 4, High: 3, Medium: 2, Low: 1 };
@@ -48,6 +48,9 @@ export function parseConfig(raw = {}) {
     || config.baseRef.includes('//') || config.baseRef.includes('@{') || config.baseRef.endsWith('/')
     || config.baseRef.endsWith('.') || config.baseRef.startsWith('-'))) {
     throw new Error('baseRef must be a safe local Git ref or commit SHA.');
+  }
+  if (config.baseCommit !== null && (typeof config.baseCommit !== 'string' || !/^[a-f0-9]{40,64}$/i.test(config.baseCommit))) {
+    throw new Error('baseCommit must be a full Git commit SHA captured when baseRef was configured.');
   }
   if (!Number.isInteger(config.maxAttempts) || config.maxAttempts < 1 || config.maxAttempts > 4) throw new Error('maxAttempts must be between 1 and 4.');
   if (!Number.isInteger(config.timeBudgetSeconds) || config.timeBudgetSeconds < 15 || config.timeBudgetSeconds > 900) throw new Error('timeBudgetSeconds must be between 15 and 900.');
