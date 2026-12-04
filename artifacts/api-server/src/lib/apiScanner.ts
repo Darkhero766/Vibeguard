@@ -385,21 +385,23 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const survivingPolicies = [...state.policies.values()].filter((policy) =>
       (policy.command === "all" || policy.command === "update")
       && policy.roles.some((role) => role === "public" || role === "authenticated"));
-    const hasSelfUpdate = survivingPolicies.some((policy) =>
+    // Two policy shapes create the role-promotion risk:
+    // (1) owner-scoped WITH CHECK (auth.uid() and no role constraint), and
+    // (2) an unconditional permissive WITH CHECK (true).
+    // ALTER POLICY may widen USING while preserving WITH CHECK, so do not
+    // require auth.uid() to remain in both expressions.
+    const hasOwnerScopedCheck = survivingPolicies.some((policy) =>
       policy.permissive
-      && /\bauth\.uid\s*\(/i.test(policy.usingExpression)
       && /\bauth\.uid\s*\(/i.test(policy.checkExpression)
       && !/\brole\b/i.test(policy.checkExpression));
-    const hasAdditionalUnconditionalPolicy = survivingPolicies.some((policy) =>
+    const hasUnconditionalPermissiveCheck = survivingPolicies.some((policy) =>
       policy.permissive && /^\s*true\s*$/i.test(policy.checkExpression));
     const grantEvidence = [...state.tableUpdateGrants.values(), ...state.roleColumnUpdateGrants.values()][0];
-    // RLS restricts rows, not columns. A user who can update their own profile
-    // can also update its role column when the effective UPDATE grant permits it.
-    // A second unconditional policy increases confidence, but is not required.
-    if (!grantEvidence || !hasSelfUpdate || !state.trustsRole) continue;
-    const additionalPolicyNote = hasAdditionalUnconditionalPolicy
-      ? " A separate unconditional permissive policy also exists; PostgreSQL OR-combines permissive policies."
-      : " No separate unconditional policy is required for this signal: the owner self-update policy itself permits changing columns allowed by the UPDATE grant.";
+    if (!grantEvidence || (!hasOwnerScopedCheck && !hasUnconditionalPermissiveCheck) || !state.trustsRole) continue;
+    const additionalPolicyNote = hasOwnerScopedCheck
+      ? " An owner-scoped WITH CHECK policy is present; RLS restricts resulting rows, not columns."
+      : " An unconditional permissive WITH CHECK policy is present; PostgreSQL OR-combines permissive policies.";
+
     findings.push(finding(
       "role-self-promotion-" + grantEvidence.path + "-" + grantEvidence.line,
       "High",
