@@ -1,3 +1,4 @@
+import { build } from 'esbuild';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile, mkdtemp, writeFile, mkdir, rm } from 'node:fs/promises';
@@ -5,7 +6,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { benchmark } from './benchmark-agentshield-accuracy.mjs';
 import { WEEK5_EVALUATION } from './agentshield-week5-evaluation.mjs';
 
@@ -86,4 +87,39 @@ test('nonproduction demo and private-beta review checklist remain available', as
   assert.match(checklist, /Claude Code/);
   assert.match(checklist, /explicitly approves/);
   assert.match(docs, /No remote telemetry/i);
+});
+
+
+test('V2 scanner raises predictable request-derived MD5 reset tokens to Critical without raising ordinary MD5 use', async t => {
+  const temp = await mkdtemp(path.join(tmpdir(), 'agentshield-v2-context-'));
+  t.after(async () => rm(temp, { recursive: true, force: true }));
+  const outfile = path.join(temp, 'extendedScannerV2.mjs');
+  await build({
+    entryPoints: [path.join(root, 'artifacts/api-server/src/lib/extendedScannerV2.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'node',
+    target: 'node20',
+    outfile,
+    write: true,
+    logLevel: 'silent',
+  });
+  const { scanExtendedFilesV2 } = await import(pathToFileURL(outfile).href);
+  const findings = scanExtendedFilesV2([
+    {
+      path: 'app/api/reset/route.ts',
+      content: 'export async function POST(req) { if (req.body.token === md5(req.body.login)) return true; }',
+    },
+    {
+      path: 'src/cache.ts',
+      content: 'export const digest = md5(input);',
+    },
+  ]);
+  const reset = findings.find(f => f.filePath === 'app/api/reset/route.ts' && f.check === 'weak_hash');
+  const ordinary = findings.find(f => f.filePath === 'src/cache.ts' && f.check === 'weak_hash');
+  assert.ok(reset, 'request-derived reset-token pattern must be detected');
+  assert.equal(reset.severity, 'Critical');
+  assert.match(reset.title, /password reset token/i);
+  assert.ok(ordinary, 'ordinary MD5 use remains visible for review');
+  assert.equal(ordinary.severity, 'High');
 });
