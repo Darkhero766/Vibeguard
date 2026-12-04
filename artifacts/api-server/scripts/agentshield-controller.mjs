@@ -9,7 +9,7 @@ import { promisify } from 'node:util';
 import { mkdir, lstat, readFile, writeFile, rename, rm, readdir, realpath, chmod } from 'node:fs/promises';
 import { DEFAULT_CONFIG, parseConfig, freshState, trackFile, guidanceFor, summarize, completionGateDecision } from './agentshield-policy.mjs';
 import { verifyResolvedFile } from './agentshield-verifier.mjs';
-import { finalGate } from './agentshield-gate.mjs';
+import { finalGate, snapshot } from './agentshield-gate.mjs';
 import { execTrustedGit } from './agentshield-safe-git.mjs';
 
 const run = promisify(execFile);
@@ -606,7 +606,12 @@ export async function command(argv = process.argv.slice(2)) {
       if (opts.attempts != null) candidate.maxAttempts = Number(opts.attempts);
       if (opts.threshold != null) candidate.blockingSeverity = opts.threshold;
       if (opts.completionGate != null) candidate.completionGate = opts.completionGate;
-      if (opts.baseRef != null) candidate.baseRef = opts.baseRef;
+      if (opts.baseRef != null) {
+        const baseSnapshot = await snapshot(root, { baseRef: opts.baseRef });
+        if (!baseSnapshot.baseCommit) throw new Error('The configured target base did not resolve to a commit SHA.');
+        candidate.baseRef = opts.baseRef;
+        candidate.baseCommit = baseSnapshot.baseCommit;
+      }
       if (opts.enabled != null) {
         if (!['true', 'false'].includes(opts.enabled)) throw new Error('--enabled must be true or false.');
         candidate.enabled = opts.enabled === 'true';
