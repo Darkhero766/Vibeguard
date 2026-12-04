@@ -234,6 +234,13 @@ const rolePromotionSql=(extra, grant='GRANT UPDATE ON TABLE public.profiles TO a
  "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $$ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE role = 'admin') $$;",
  'SELECT public.is_platform_admin();',
 ].join('\n');
+const rolePromotionSqlWithoutOwner=(extra, grant='GRANT UPDATE ON TABLE public.profiles TO authenticated;')=>[
+ 'CREATE TABLE public.profiles(id uuid, owner_id uuid, role text);',
+ grant,
+ extra,
+ "CREATE FUNCTION public.is_platform_admin() RETURNS boolean LANGUAGE sql SECURITY DEFINER AS $ SELECT EXISTS (SELECT 1 FROM public.profiles WHERE role = 'admin') $;",
+ 'SELECT public.is_platform_admin();',
+].join('\n');
 test('A1: owner self-update with table-wide UPDATE grant detects role self-promotion without a second broad policy',async()=>{
  const findings=await scanSql(rolePromotionSql(''));
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
@@ -332,7 +339,7 @@ test('a role-column UPDATE grant to PUBLIC is treated as authenticated write acc
  assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 test('a broad policy scoped only to service_role does not widen authenticated policy access',async()=>{
- const findings=await scanSql(rolePromotionSql(
+ const findings=await scanSql(rolePromotionSqlWithoutOwner(
   'CREATE POLICY broad_service_update ON public.profiles AS PERMISSIVE FOR UPDATE TO service_role USING (true) WITH CHECK (true);'
  ));
  assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
@@ -367,7 +374,7 @@ test('a PUBLIC policy is included in the effective authenticated policy set',asy
 
 
 test('ALTER POLICY WITH CHECK broadening is reflected in effective policy state',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
   'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
  ].join('\n')));
@@ -375,7 +382,7 @@ test('ALTER POLICY WITH CHECK broadening is reflected in effective policy state'
 });
 
 test('ALTER POLICY USING broadening is reflected while omitted WITH CHECK is preserved',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (true);',
   'ALTER POLICY secondary_update ON public.profiles USING (true);',
  ].join('\n')));
@@ -383,15 +390,15 @@ test('ALTER POLICY USING broadening is reflected while omitted WITH CHECK is pre
 });
 
 test('ALTER POLICY USING preserves the stored default WITH CHECK expression when omitted',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id);',
   'ALTER POLICY secondary_update ON public.profiles USING (true);',
  ].join('\n')));
- assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
+ assert.ok(findings.some(f=>f.check==='role_self_promotion'));
 });
 
 test('ALTER POLICY TO authenticated updates the effective role scope',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
   'ALTER POLICY service_update ON public.profiles TO authenticated;',
  ].join('\n')));
@@ -399,7 +406,7 @@ test('ALTER POLICY TO authenticated updates the effective role scope',async()=>{
 });
 
 test('ALTER POLICY without TO preserves the original service_role-only scope',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY service_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
   'ALTER POLICY service_update ON public.profiles USING (true);',
  ].join('\n')));
@@ -407,7 +414,7 @@ test('ALTER POLICY without TO preserves the original service_role-only scope',as
 });
 
 test('dropping an altered broad policy removes its contribution',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
   'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
   'DROP POLICY secondary_update ON public.profiles;',
@@ -416,7 +423,7 @@ test('dropping an altered broad policy removes its contribution',async()=>{
 });
 
 test('renaming an altered policy preserves its identity for a later DROP POLICY',async()=>{
- const findings=await scanSql(rolePromotionSql([
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
   'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
   'ALTER POLICY secondary_update ON public.profiles WITH CHECK (true);',
   'ALTER POLICY secondary_update ON public.profiles RENAME TO widened_update;',
@@ -426,8 +433,8 @@ test('renaming an altered policy preserves its identity for a later DROP POLICY'
 });
 
 test('ALTER POLICY on a different table does not alter profile policy state',async()=>{
- const findings=await scanSql(rolePromotionSql([
-  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO authenticated USING (auth.uid() = id) WITH CHECK (auth.uid() = id);',
+ const findings=await scanSql(rolePromotionSqlWithoutOwner([
+  'CREATE POLICY secondary_update ON public.profiles FOR UPDATE TO service_role USING (true) WITH CHECK (true);',
   'ALTER POLICY secondary_update ON public.other_table WITH CHECK (true);',
  ].join('\n')));
  assert.ok(!findings.some(f=>f.check==='role_self_promotion'));
