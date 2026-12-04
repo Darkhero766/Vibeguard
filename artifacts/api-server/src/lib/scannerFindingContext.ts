@@ -21,7 +21,7 @@ const NEVER_DOWNGRADE_CHECKS = new Set([
 
 function isDeployablePath(filePath: string): boolean {
   const normalized = filePath.replace(/\\/g, "/");
-  return /(^|\/)(?:app\/api|pages\/api|supabase\/functions|server)(?:\/|$)/i.test(normalized);
+  return /(^|\/)(?:app\/(?:\([^/]+\)\/)*api|pages\/api|supabase\/functions|server)(?:\/|$)/i.test(normalized);
 }
 
 export function isTestFixturePath(filePath: string): boolean {
