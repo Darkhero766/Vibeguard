@@ -617,6 +617,9 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     const sensitiveAssignment = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|:)\s*(['"])([^'"\r\n]{4,512})\2/gi;
     for (const match of source.matchAll(sensitiveAssignment)) {
       const identifier = match[1];
+      // JWT signing keys have a dedicated detector and narrow independent
+      // verifier. Avoid emitting a duplicate generic-secret finding for them.
+      if (/^jwt[_-]?(?:secret|signing[_-]?key)$/i.test(identifier)) continue;
       if (!/(?:api[_-]?(?:key|token)|secret|password|pass|access[_-]?token|auth[_-]?token|private[_-]?key|stripe[_-]?key|openai[_-]?key)/i.test(identifier)) continue;
       const literal = match[3].trim();
       if (/^(?:example|placeholder|changeme|replace|your_|dummy|fake|not_a_secret|test_only|test_secret)/i.test(literal)) continue;
