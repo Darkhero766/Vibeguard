@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, lstat, readFile, writeFile, rename, rm, readdir, realpath } from 'node:fs/promises';
+import { mkdir, lstat, readFile, writeFile, rename, rm, readdir, realpath, chmod } from 'node:fs/promises';
 import { DEFAULT_CONFIG, parseConfig, freshState, trackFile, guidanceFor, summarize, completionGateDecision } from './agentshield-policy.mjs';
 import { verifyResolvedFile } from './agentshield-verifier.mjs';
 import { finalGate } from './agentshield-gate.mjs';
@@ -16,10 +16,40 @@ const run = promisify(execFile);
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const cli = path.resolve(scripts, '../dist/agentshield.mjs');
 const configDir = process.env.VIBESANE_AGENTSHIELD_CONFIG_HOME || path.join(os.homedir(), '.config', 'vibesane', 'agentshield');
-const stateBase = process.env.VIBESANE_AGENTSHIELD_STATE_HOME || path.join(os.tmpdir(), 'vibesane-agentshield');
+const defaultStateBase = process.platform === 'win32'
+  ? path.join(os.homedir(), 'AppData', 'Local', 'VibeSane', 'AgentShield')
+  : process.platform === 'darwin'
+    ? path.join(os.homedir(), 'Library', 'Application Support', 'VibeSane', 'AgentShield')
+    : path.join(os.homedir(), '.local', 'state', 'vibesane', 'agentshield');
+const stateBase = path.resolve(process.env.VIBESANE_AGENTSHIELD_STATE_HOME || defaultStateBase);
 const digest = (x) => createHash('sha256').update(String(x)).digest('hex').slice(0, 28);
 const brief = (s, max = 250) => String(s ?? '').replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, max);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function ensurePrivateDirectory(directory) {
+  const absolute = path.resolve(directory);
+  await mkdir(absolute, { recursive: true, mode: 0o700 });
+  let info = await lstat(absolute);
+  if (!info.isDirectory() || info.isSymbolicLink()) {
+    throw new Error('AgentShield state directory must be a real directory.');
+  }
+  const canonical = path.resolve(await realpath(absolute));
+  const same = process.platform === 'win32'
+    ? canonical.toLowerCase() === absolute.toLowerCase()
+    : canonical === absolute;
+  if (!same) throw new Error('AgentShield state directory traverses a symlinked path.');
+  if (process.platform !== 'win32' && typeof process.getuid === 'function') {
+    if (info.uid !== process.getuid()) {
+      throw new Error('AgentShield state directory is not owned by the current user.');
+    }
+    await chmod(absolute, 0o700);
+    info = await lstat(absolute);
+    if (info.uid !== process.getuid() || (info.mode & 0o077) !== 0) {
+      throw new Error('AgentShield state directory permissions are not private.');
+    }
+  }
+  return absolute;
+}
 
 async function rootOf(cwd) {
   const { stdout } = await execTrustedGit(['-c', 'core.fsmonitor=false',
@@ -112,8 +142,9 @@ async function pruneExpiredSessions(root, config) {
 async function withLockedState(root, session, config, callback) {
   const file = sessionFile(root, session);
   if (!config.privacy.retentionHours) return callback(freshState(), false);
+  await ensurePrivateDirectory(stateBase);
+  await ensurePrivateDirectory(projectStateDir(root));
   await pruneExpiredSessions(root, config);
-  await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
   const lock = file + '.lock';
   let acquired = false;
   let lockIdentity = null;
