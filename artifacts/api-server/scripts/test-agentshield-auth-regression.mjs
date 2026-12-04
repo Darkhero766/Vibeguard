@@ -159,6 +159,8 @@ test('test-path context preserves JWT signing secret severity without fixture de
  assert.ok(secret);
  assert.equal(secret.severity,'High');
  assert.doesNotMatch(secret.title,/^\\[Test fixture\\]/);
+ assert.equal(findings.filter(f=>f.check==='hardcoded_secret').length,0,
+  'JWT signing material must not also produce a duplicate generic secret finding');
 });
 
 test('provider secret detection covers common JS, TS and Python leak forms without returning values',async()=>{
