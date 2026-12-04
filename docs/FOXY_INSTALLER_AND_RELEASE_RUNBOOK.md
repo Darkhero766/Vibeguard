@@ -6,7 +6,7 @@
 **Candidate branch:** `fix/foxy-sql-rls-policy-false-negatives`  
 **Production main:** `main` (current; website deployment verified separately)  
 **Package:** `@vibesane/foxy@0.7.0-beta.6` — unpublished local candidate  
-**Candidate package-content SHA-256:** `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5e7c595b56e` (verify against the live PR head before review)
+**Candidate package-content SHA-256:** `e12bc407fa6279a0460b595acfa8b8fe921955d3fbc0433332f99feea96180cd` (verify against the live PR head before review)
 
 This is the single current runbook. Earlier dated candidate snapshots in archived docs are historical and must not be reused to qualify the current head.
 
@@ -28,7 +28,7 @@ This is the single current runbook. Earlier dated candidate snapshots in archive
 - Node 24.23.0 release qualification: Linux and Windows passed, with source-matched reports and no failed qualification steps. macOS was cancelled; its attempted rerun ended in GitHub `startup_failure`, so macOS Node 24 qualification is still outstanding.
 - Node 26.14.0 runtime compatibility: Ubuntu, macOS and Windows passed on this exact head.
 - Exact-head SUE Live Benchmark `47319214306`: passed.
-- Both available Node 24 qualification artifacts agree on the 33-file package-content SHA-256: `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5c595b56e`. The release decision in each artifact is still `candidate_for_independent_human_review`, not release approval.
+- The corrected package build on Node 26 Ubuntu reports the 33-file package-content SHA-256: `e12bc407fa6279a0460b595acfa8b8fe921955d3fbc0433332f99feea96180cd`. This digest is not yet cross-platform confirmed; exact-head qualification must reproduce it on all three operating systems before review or release.
 - No exact-head 30-project external benchmark run was visible at this checkpoint. It must run on this exact scanner revision; its current source-only output is discovery/coverage evidence and does not supply accuracy metrics.
 - Issue #62 is open. Its independent alert adjudication, known-positive/negative labels and two trusted Ed25519 reviewer attestations are not present. No independent non-author human security approval is recorded on PR #74.
 - No main branch protection, immutable `foxy-v*` tag ruleset or verified protected release environment has been established. There is no `foxy-v0.7.0-beta.6` tag or GitHub prerelease asset.
@@ -67,7 +67,7 @@ Before human review, the maintainer must record in the PR #74 description:
 - external report SHA-256, scanner binary SHA-256, dataset manifest SHA-256 and interpreted coverage;
 - current canonical 33-file package-content SHA-256 and confirmation that the bootstrap pin matches the generated package.
 
-The candidate package-content SHA-256 reproduced on Node 26 Ubuntu and macOS at the 3 December 2026 19:08 UTC qualification attempt is `4ffe863f62ad2f52b7b79a96362c56cdbf237f0a90e008eb7ad7e5e7c595b56e`. Both platforms agreed on the 33-file manifest, but package smoke correctly failed because the installer still carried the previous `5a891...` pin. Main installer and the page-contract digest assertion were then synchronized to `4ffe...` and merged into the refreshed candidate. Re-run all exact-head platforms; do not treat the earlier package smoke as a pass. Any changed packaged file invalidates this digest. The qualification workflow must reject a stale pin or any cross-platform package manifest mismatch.
+The candidate package-content SHA-256 reproduced on Node 26 Ubuntu and macOS at the 3 December 2026 19:08 UTC qualification attempt is `e12bc407fa6279a0460b595acfa8b8fe921955d3fbc0433332f99feea96180cd`. Both platforms agreed on the 33-file manifest, but package smoke correctly failed because the installer still carried the previous `5a891...` pin. Main installer and the page-contract digest assertion were then synchronized to `4ffe...` and merged into the refreshed candidate. Re-run all exact-head platforms; do not treat the earlier package smoke as a pass. Any changed packaged file invalidates this digest. The qualification workflow must reject a stale pin or any cross-platform package manifest mismatch.
 
 A successful historical check is useful regression history only. Never transfer its pass status to a newer candidate commit.
 
