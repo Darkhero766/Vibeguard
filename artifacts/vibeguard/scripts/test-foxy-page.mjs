@@ -24,7 +24,7 @@ const version = versionSource.match(/AGENTSHIELD_VERSION\s*=\s*'([^']+)'/)?.[1];
 assert.ok(version, 'The canonical Foxy package version must be present.');
 assert.ok(page.includes('Beta ' + version), 'The website beta version must match the canonical package version.');
 assert.ok(installer.includes("readonly VERSION='" + version + "'"), 'The curl installer must pin the same package version.');
-const beta6PackageContentSha256 = '4125fe42ceef3bb6c3055f131b551a2eb92dc0692702223171c14bc86fc8fe3b';
+const beta6PackageContentSha256 = 'f072c2e3d75bc8a89a3af76bd2c9f98549e27fad6ca3ce0c5663796f1897b63b';
 assert.ok(installer.includes("readonly EXPECTED_PACKAGE_CONTENT_SHA256='" + beta6PackageContentSha256 + "'"),
   'The public installer must pin the independently measured Beta.6 package manifest.');
 assert.ok(page.includes('24.22.3+') && page.includes('26.13.1+'), 'The public page must advertise the patched Node.js LTS floors.');
