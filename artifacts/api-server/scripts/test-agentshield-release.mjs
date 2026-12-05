@@ -207,6 +207,10 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(governance.includes('review.user?.type !== "User"'),
     'The approval filter must reject bot and non-human review actors.');
   assert.ok(governance.includes('Foxy immutable beta tags'));
+  assert.ok(workflow.includes('(cd artifacts/api-server && node ./scripts/package-agentshield-beta.mjs)'),
+    'Release packaging must run from the API-server directory to reproduce the qualification package manifest.');
+  assert.ok(workflow.includes('const packageFailures = []'),
+    'Release packaging must emit condition-specific integrity diagnostics.');
   assert.ok(governance.includes('verifyExternalAccuracyReleaseEvidence'));
   assert.ok(workflow.includes('Recompute signed external scanner accuracy evidence against the release binary'));
   assert.ok(workflow.includes('FOXY_REVIEWER_TRUST_STORE_SHA256'));

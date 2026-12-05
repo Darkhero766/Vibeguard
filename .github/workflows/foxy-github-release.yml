@@ -318,7 +318,7 @@ jobs:
         run: |
           set -euo pipefail
           pnpm --filter @workspace/api-server run build:agentshield
-          node artifacts/api-server/scripts/package-agentshield-beta.mjs > "$RUNNER_TEMP/foxy-package.json"
+          (cd artifacts/api-server && node ./scripts/package-agentshield-beta.mjs) > "$RUNNER_TEMP/foxy-package.json"
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import path from 'node:path';
@@ -343,11 +343,20 @@ jobs:
             packageFileDigests: result.fileDigests,
             packageContentSha256: result.contentSha256,
           };
-          if (!verifyPackageFileManifest(packageEvidence)
-            || result.status !== 'packaged_local_only' || result.published !== false
-            || result.version !== expectedVersion || result.fileCount !== 33
-            || !installerPackageContentSha256 || installerPackageContentSha256 !== result.contentSha256) {
-            throw new Error('Generated archive or canonical package manifest is invalid.');
+          const packageFailures = [];
+          if (!verifyPackageFileManifest(packageEvidence)) packageFailures.push('file manifest digest invalid');
+          if (result.status !== 'packaged_local_only') packageFailures.push('builder status is not packaged_local_only');
+          if (result.published !== false) packageFailures.push('builder unexpectedly reports published=true');
+          if (result.version !== expectedVersion) packageFailures.push('package version does not match release tag');
+          if (result.fileCount !== 33) packageFailures.push('expected 33 package files, received ' + result.fileCount);
+          if (!installerPackageContentSha256) packageFailures.push('installer package-content SHA-256 pin is missing');
+          if (installerPackageContentSha256 && installerPackageContentSha256 !== result.contentSha256) {
+            packageFailures.push('installer digest ' + installerPackageContentSha256 + ' does not match freshly built package digest ' + result.contentSha256);
+          }
+          if (packageFailures.length) {
+            throw new Error('Package verification failed: ' + packageFailures.join('; ') + '. Builder status='
+              + result.status + ', published=' + result.published + ', version=' + result.version
+              + ', files=' + result.fileCount + ', packageContentSha256=' + result.contentSha256 + '.');
           }
           if (manifest.name !== '@vibesane/foxy' || manifest.version !== expectedVersion
             || manifest.license !== 'Apache-2.0' || manifest.private === true
