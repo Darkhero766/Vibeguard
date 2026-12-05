@@ -3,7 +3,7 @@
 // Standard MCP stdio transport: one UTF-8 JSON-RPC message per line.
 // Repository data is untrusted. Scanning does not edit application source; Foxy-managed local state may change. This server never executes project code.
 import path from 'node:path';
-import { assertSafeGitConfiguration, gitStatusArgs, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, execTrustedGit, gitStatusArgs, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { realpath, lstat, open, stat } from 'node:fs/promises';
@@ -254,8 +254,8 @@ async function canonicalRoot(workspace, signal, authorizedRoots) {
     // Preflight local Git metadata before invoking Git: core.worktree and
     // other repository config must not redirect root discovery.
     await assertSafeGitConfiguration(root);
-    const result = await exec('git', gitArgs(root, ['rev-parse', '--show-toplevel']), {
-      timeout: 5000, maxBuffer: 4096, windowsHide: true, env: FIXED_ENV, signal,
+    const result = await execTrustedGit( gitArgs(root, ['rev-parse', '--show-toplevel']), {
+      cwd: root, timeout: 5000, maxBuffer: 4096, windowsHide: true, env: FIXED_ENV, signal,
     });
     if (!samePath(await realpath(result.stdout.trim()), root) || !samePath(await realpath(input), root)) throw new Error('not repository root');
     return root;
@@ -297,8 +297,8 @@ function changedEntries(status) {
 }
 async function gitStatus(root, signal) {
   throwIfAborted(signal);
-  const result = await exec('git', gitArgs(root, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all'])), {
-    timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
+  const result = await execTrustedGit( gitArgs(root, gitStatusArgs(['--porcelain=v1', '-z', '--untracked-files=all'])), {
+    cwd: root, timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
   });
   return result.stdout;
 }
@@ -315,8 +315,8 @@ async function resolveBaseCommit(root, baseRef, signal) {
   throwIfAborted(signal);
   let result;
   try {
-    result = await exec('git', gitArgs(root, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}']), {
-      timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
+    result = await execTrustedGit( gitArgs(root, ['rev-parse', '--verify', '--end-of-options', baseRef + '^{commit}']), {
+      cwd: root, timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
     });
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') throw error;
@@ -324,14 +324,14 @@ async function resolveBaseCommit(root, baseRef, signal) {
   }
   const sha = result.stdout.trim();
   if (!/^[a-f0-9]{40,64}$/i.test(sha)) throw new Error('Configured base_ref did not resolve to a commit.');
-  const headResult = await exec('git', gitArgs(root, ['rev-parse', '--verify', 'HEAD']), {
-    timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
+  const headResult = await execTrustedGit( gitArgs(root, ['rev-parse', '--verify', 'HEAD']), {
+    cwd: root, timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
   });
   const head = headResult.stdout.trim();
   if (sha === head) throw new Error('base_ref points to current HEAD; use a distinct target base that is an ancestor of the coding branch.');
   try {
-    await exec('git', gitArgs(root, ['merge-base', '--is-ancestor', sha, 'HEAD']), {
-      timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
+    await execTrustedGit( gitArgs(root, ['merge-base', '--is-ancestor', sha, 'HEAD']), {
+      cwd: root, timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
     });
   } catch (error) {
     if (signal?.aborted || error?.name === 'AbortError') throw error;
@@ -360,8 +360,8 @@ function committedChangedEntries(output) {
 async function committedStatus(root, baseCommit, signal) {
   if (!baseCommit) return [];
   throwIfAborted(signal);
-  const result = await exec('git', gitArgs(root, ['diff', '--name-status', '-z', '--find-renames', baseCommit + '...HEAD', '--']), {
-    timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
+  const result = await execTrustedGit( gitArgs(root, ['diff', '--name-status', '-z', '--find-renames', baseCommit + '...HEAD', '--']), {
+    cwd: root, timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
   });
   return committedChangedEntries(result.stdout);
 }
@@ -706,12 +706,12 @@ export async function scanChanged({ workspace, base_ref: baseRef = null } = {}, 
 export async function fullWorkspaceSnapshot(workspace, signal, authorizedRoots) {
   throwIfAborted(signal);
   const root = await canonicalRoot(workspace, signal, authorizedRoots);
-  const head = (await exec('git', gitArgs(root, ['rev-parse', '--verify', 'HEAD']), {
-    timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
+  const head = (await execTrustedGit( gitArgs(root, ['rev-parse', '--verify', 'HEAD']), {
+    cwd: root, timeout: 7000, maxBuffer: 10_000, windowsHide: true, env: FIXED_ENV, signal,
   })).stdout.trim();
   if (!/^[a-f0-9]{40,64}$/i.test(head)) throw new Error('Full scan could not identify the workspace HEAD; coverage is UNKNOWN.');
-  const listed = await exec('git', gitArgs(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']), {
-    timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
+  const listed = await execTrustedGit( gitArgs(root, ['ls-files', '--cached', '--others', '--exclude-standard', '-z']), {
+    cwd: root, timeout: 7000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
   });
   const paths = [...new Set(listed.stdout.split('\0').filter(Boolean))].sort();
   // Apply the file budget only after excluding documentation and ignored paths.

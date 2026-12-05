@@ -9,7 +9,7 @@ import { chmod, lstat, mkdir, open, realpath, rename, stat, unlink, writeFile } 
 import { createHash, randomUUID } from 'node:crypto';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { assertSafeGitConfiguration, findGitWorktreeRoot, safeGitEnv } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, execTrustedGit, findGitWorktreeRoot, safeGitEnv } from './agentshield-safe-git.mjs';
 
 const exec = promisify(execFile);
 const SERVER_LABEL = 'vibesane-agentshield';
@@ -99,8 +99,8 @@ async function ensureGitLocalOnlyConfigPaths(root, hosts, stateRoot) {
   const paths = [...new Set(hosts.map((host) => HOST_CONFIG_PATHS[host]).filter(Boolean))];
   for (const relativePath of paths) {
     try {
-      await exec('git', ['-C', root, 'ls-files', '--error-unmatch', '--', relativePath], {
-        timeout: 7000, maxBuffer: 4000, windowsHide: true, env: safeGitEnv(),
+      await execTrustedGit(['-C', root, 'ls-files', '--error-unmatch', '--', relativePath], {
+        cwd: root, timeout: 7000, maxBuffer: 4000, windowsHide: true, env: safeGitEnv(),
       });
       throw new Error('Foxy will not write machine-specific MCP paths into the tracked workspace file '
         + relativePath + '. Move that file out of Git tracking before installing Foxy.');
@@ -110,9 +110,9 @@ async function ensureGitLocalOnlyConfigPaths(root, hosts, stateRoot) {
     }
   }
 
-  const { stdout } = await exec('git', [
+  const { stdout } = await execTrustedGit([
     '-C', root, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude',
-  ], { timeout: 7000, maxBuffer: 4000, windowsHide: true, env: safeGitEnv() });
+  ], { cwd: root, timeout: 7000, maxBuffer: 4000, windowsHide: true, env: safeGitEnv() });
   const excludeFile = path.resolve(stdout.trim());
   await ensureSafeDirectory(path.dirname(excludeFile));
   return withHostConfigLock(excludeFile, async () => {

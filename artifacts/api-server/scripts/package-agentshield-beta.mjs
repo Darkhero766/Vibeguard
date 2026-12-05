@@ -316,7 +316,12 @@ async function main() {
     shell: process.platform === 'win32',
     env: { ...process.env, npm_config_audit: 'false', npm_config_fund: 'false' },
   });
-  const metadata = JSON.parse(stdout)[0];
+  const packOutput = JSON.parse(stdout);
+  const metadata = Array.isArray(packOutput) ? packOutput[0] : packOutput;
+  if (!metadata || typeof metadata !== 'object' || !Array.isArray(metadata.files)
+    || typeof metadata.filename !== 'string' || !Number.isSafeInteger(metadata.size)) {
+    throw new Error('npm pack returned an unsupported or malformed JSON result.');
+  }
   const expected = new Set([
     'package.json',
     'README.md',

@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { chmod, mkdtemp, mkdir, readFile, realpath, rm, utimes, writeFile } from 'node:fs/promises';
-import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
+import { chmod, mkdtemp, mkdir, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
+import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, resolveTrustedGitExecutable, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import { connectAgentShield } from './agentshield-connect.mjs';
 import { resolveGitRoot } from './agentshield-universal-install.mjs';
 
@@ -20,6 +20,90 @@ async function initRepo(root) {
   await exec('git', ['-C', root, 'add', 'sample.txt']);
   await exec('git', ['-C', root, 'commit', '-qm', 'fixture']);
 }
+
+test('every packaged runtime script avoids bare Git executable lookup', async () => {
+  // Keep this list aligned with package-agentshield-beta.mjs. The MCP STDIO
+  // and AST worker entries are copied/bundled separately by the packager.
+  const modules = [
+    'vibesane.mjs',
+    'agentshield-universal-install.mjs',
+    'agentshield-connect.mjs',
+    'agentshield-controller.mjs',
+    'agentshield-hook.mjs',
+    'agentshield-stop.mjs',
+    'agentshield-codex-stop.mjs',
+    'agentshield-cursor-stop.mjs',
+    'agentshield-policy.mjs',
+    'agentshield-gate.mjs',
+    'agentshield-verifier.mjs',
+    'agentshield-install.mjs',
+    'agentshield-capabilities.mjs',
+    'agentshield-hybrid.mjs',
+    'agentshield-version.mjs',
+    'agentshield-mcp-server.mjs',
+    'agentshield-safe-git.mjs',
+    'agentshield-mcp-sdk.mjs',
+    'agentshield-mcp-stdio.mjs',
+    'agentshield-jobs.mjs',
+    'agentshield-jobs-store.mjs',
+    'agentshield-baselines.mjs',
+    'agentshield-python.mjs',
+    'agentshield-sarif.mjs',
+    'agentshield-ast-worker.mjs',
+  ];
+  for (const file of modules) {
+    const source = await readFile(new URL('./' + file, import.meta.url), 'utf8');
+    assert.doesNotMatch(
+      source,
+      /(?:exec|run|spawn|execFile|execFileSync|spawnSync)\(\s*['"]git['"]/,
+      file,
+    );
+  }
+});
+
+test('trusted Git resolution ignores workspace-local executables and relative PATH entries', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-trusted-git-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(root, { recursive: true });
+  const decoyName = process.platform === 'win32' ? 'git.exe' : 'git';
+  const decoy = path.join(root, decoyName);
+  await writeFile(decoy, process.platform === 'win32' ? 'not a real executable' : '#!/bin/sh\necho decoy\n');
+  if (process.platform !== 'win32') await chmod(decoy, 0o700);
+  const pathValue = [root, '.', ...(process.env.PATH || '').split(path.delimiter)].join(path.delimiter);
+  const resolved = await resolveTrustedGitExecutable({ pathValue, cwd: root });
+  assert.ok(path.isAbsolute(resolved));
+  assert.notEqual(await realpath(resolved), await realpath(decoy));
+  assert.equal((await stat(resolved)).isFile(), true);
+});
+
+test('trusted Git resolution rejects a repository-root decoy when called from a nested directory', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-nested-trusted-git-'));
+  const root = path.join(parent, 'repo');
+  const nested = path.join(root, 'src', 'nested');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(nested, { recursive: true });
+  const decoyName = process.platform === 'win32' ? 'git.exe' : 'git';
+  const decoy = path.join(root, decoyName);
+  await writeFile(decoy, process.platform === 'win32' ? 'not a real executable' : '#!/bin/sh\necho decoy\n');
+  if (process.platform !== 'win32') await chmod(decoy, 0o700);
+  await mkdir(path.join(root, '.git'));
+  // A real marker is sufficient for filesystem-only worktree boundary discovery.
+  const pathValue = [root, ...(process.env.PATH || '').split(path.delimiter)].join(path.delimiter);
+  const resolved = await resolveTrustedGitExecutable({ pathValue, cwd: nested });
+  assert.notEqual(await realpath(resolved), await realpath(decoy));
+});
+
+test('trusted Git resolution fails closed when PATH contains only the workspace', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-no-trusted-git-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await mkdir(root, { recursive: true });
+  await assert.rejects(
+    resolveTrustedGitExecutable({ pathValue: root, cwd: root }),
+    /trusted absolute PATH entry outside the workspace/,
+  );
+});
 
 test('accepts ordinary Git repository configuration', async (t) => {
   const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-safe-git-'));

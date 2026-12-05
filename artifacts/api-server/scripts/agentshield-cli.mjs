@@ -5,7 +5,7 @@ import { promisify } from 'node:util';
 import { lstat, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import path from 'node:path';
-import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
+import { assertSafeGitConfiguration, execTrustedGit, findGitWorktreeRoot, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
 import { scanApiFiles } from '../src/lib/apiScanner.ts';
 import { scanExtendedFilesV2 } from '../src/lib/extendedScannerV2.ts';
 import { scanPythonFiles } from './agentshield-python.mjs';
@@ -55,8 +55,8 @@ export function options(args) {
 
 async function git(cwd, args) {
   try {
-    const result = await run('git', ['-c', 'core.fsmonitor=false', '-C', cwd, ...args], {
-      encoding: 'utf8', timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
+    const result = await execTrustedGit(['-c', 'core.fsmonitor=false', '-C', cwd, ...args], {
+      cwd, encoding: 'utf8', timeout: 7000, maxBuffer: 2_000_000, windowsHide: true,
       env: safeGitEnv(),
     });
     return result.stdout;

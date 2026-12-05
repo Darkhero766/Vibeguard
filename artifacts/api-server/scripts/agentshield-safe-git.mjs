@@ -4,7 +4,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import { constants } from 'node:fs';
-import { open, lstat, mkdtemp, opendir, realpath, rm, writeFile } from 'node:fs/promises';
+import { access, open, lstat, stat, mkdtemp, opendir, realpath, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
@@ -20,6 +20,58 @@ const MAX_SUBMODULE_METADATA_DEPTH = 16;
 // Git for Windows expects the device spelling NUL; Node's os.devNull uses
 // \\.\\NUL, which Git's config-file reader rejects on supported Windows builds.
 export const GIT_NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
+
+function isWithinPath(root, candidate) {
+  const relative = path.relative(path.resolve(root), path.resolve(candidate));
+  return relative === "" || (!path.isAbsolute(relative) && relative !== ".."
+    && !relative.startsWith(".." + path.sep));
+}
+
+export async function resolveTrustedGitExecutable({
+  pathValue = process.env.PATH || "",
+  cwd = process.cwd(),
+} = {}) {
+  const canonicalCwd = await realpath(path.resolve(cwd)).catch(() => path.resolve(cwd));
+  let workingRoot = canonicalCwd;
+  try {
+    // Resolve the actual worktree boundary before trusting PATH. Checking only
+    // the caller's current subdirectory leaves repository-root decoys trusted.
+    workingRoot = await findGitWorktreeRoot(canonicalCwd);
+  } catch (error) {
+    if (error?.message !== 'Foxy could not locate a Git worktree from the requested directory.') {
+      throw error;
+    }
+  }
+  const seen = new Set();
+  const executableName = process.platform === "win32" ? "git.exe" : "git";
+  for (const entry of String(pathValue).split(path.delimiter)) {
+    // Relative/empty PATH entries resolve against cwd and are not trusted.
+    if (!entry || !path.isAbsolute(entry)) continue;
+    const directory = await realpath(entry).catch(() => null);
+    if (!directory || seen.has(directory)) continue;
+    seen.add(directory);
+    if (isWithinPath(workingRoot, directory)) continue;
+    const candidate = await realpath(path.join(directory, executableName)).catch(() => null);
+    if (!candidate || isWithinPath(workingRoot, candidate)) continue;
+    try {
+      const info = await stat(candidate);
+      if (!info.isFile()) continue;
+      if (process.platform !== "win32") await access(candidate, constants.X_OK);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+  throw new Error("Foxy could not resolve Git from a trusted absolute PATH entry outside the workspace; refusing to launch a workspace-provided Git executable.");
+}
+
+export async function execTrustedGit(args, options = {}) {
+  const executable = await resolveTrustedGitExecutable({
+    pathValue: options.env?.PATH ?? process.env.PATH ?? "",
+    cwd: options.cwd ?? process.cwd(),
+  });
+  return exec(executable, args, options);
+}
 
 function executableConfigKey(key) {
   const normalized = String(key).toLowerCase();
@@ -280,7 +332,7 @@ function approvedGitConfigKey(key) {
     || /^submodule\..+\.(?:url|active|branch|ignore)$/.test(normalized);
 }
 
-async function keysFromConfigSnapshot(content) {
+async function keysFromConfigSnapshot(content, workspaceRoot = process.cwd()) {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'vibesane-foxy-git-config-'));
   const file = path.join(directory, 'config');
   try {
@@ -295,9 +347,9 @@ async function keysFromConfigSnapshot(content) {
       ...(process.env.SYSTEMROOT ? { SYSTEMROOT: process.env.SYSTEMROOT } : {}),
       ...(process.env.WINDIR ? { WINDIR: process.env.WINDIR } : {}),
     };
-    const { stdout } = await exec('git', [
+    const { stdout } = await execTrustedGit([
       'config', '--file', file, '--no-includes', '--name-only', '--null', '--list',
-    ], { timeout: 5000, maxBuffer: 128_000, windowsHide: true, env });
+    ], { timeout: 5000, maxBuffer: 128_000, windowsHide: true, env, cwd: workspaceRoot });
     return stdout.split('\0').filter(Boolean).map((key) => key.toLowerCase());
   } finally {
     await rm(directory, { recursive: true, force: true });
@@ -328,7 +380,7 @@ export async function assertSafeGitConfiguration(worktreeRoot) {
     if (totalConfigBytes > MAX_TOTAL_CONFIG_BYTES) {
       throw new Error('Foxy refused Git metadata exceeding the total configuration size limit.');
     }
-    const keys = await keysFromConfigSnapshot(content);
+    const keys = await keysFromConfigSnapshot(content, root);
     const blocked = keys.find(executableConfigKey);
     if (blocked) {
       const error = new Error(

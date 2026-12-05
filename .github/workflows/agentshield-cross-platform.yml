@@ -7,8 +7,10 @@ on:
   push:
     branches:
       - integration/foxy-beta6
+      - fix/foxy-sql-rls-policy-false-negatives
     paths:
       - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/package.json"
       - "artifacts/api-server/skills/**"
       - "artifacts/api-server/release-evidence/**"
@@ -28,6 +30,7 @@ on:
       - main
     paths:
       - "artifacts/api-server/scripts/**"
+      - "artifacts/api-server/src/lib/**"
       - "artifacts/api-server/package.json"
       - "artifacts/api-server/skills/**"
       - "artifacts/api-server/release-evidence/**"
@@ -99,6 +102,7 @@ jobs:
           pnpm --filter @workspace/api-server run test:agentshield:mcp
           pnpm --filter @workspace/api-server run test:agentshield:jobs
           pnpm --filter @workspace/api-server run test:agentshield:release
+          pnpm --filter @workspace/api-server run test:agentshield:auth-regression
           pnpm --filter @workspace/api-server run test:agentshield:package
 
   qualify:

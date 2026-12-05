@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
-  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, sourceCategory, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles,
+  safeRepoPath, isIgnoredRepoPath, isSupportedSourcePath, selectSourceEntries, sourceCategory, stableFindingId, fetchTree, mapWithConcurrency, reconcileScannedFiles, writeProjectCheckpoint,
 } from './benchmark-agentshield-external.mjs';
 import { wilsonInterval, scoreExternalBenchmark, safeEvidencePath, reviewerAttestationPayload, reviewerKeyFingerprint } from './score-agentshield-external.mjs';
 import { verifyEvidenceBundle } from './verify-foxy-external-benchmark.mjs';
@@ -145,6 +145,33 @@ test('scanner-reported coverage is reconciled rather than inferred from staged f
   assert.throws(() => reconcileScannedFiles({ filesScanned: 2, scannedPaths: ['src/a.ts'] }, provided), /consistent filesScanned/);
   assert.throws(() => reconcileScannedFiles({ filesScanned: 1, scannedPaths: ['src/missing.ts'] }, provided), /unprovided scanned path/);
   assert.throws(() => reconcileScannedFiles({ filesScanned: 2, scannedPaths: ['src/a.ts', 'src/a.ts'] }, provided), /duplicate/);
+});
+
+test('completed project checkpoints are atomic, scoped and source-free JSON records', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'foxy-benchmark-checkpoint-'));
+  try {
+    const project = {
+      id: 'P01',
+      repository: 'example/project',
+      commit: 'a'.repeat(40),
+      status: 'partial_coverage',
+      scannedFileCount: 3,
+      findingCount: 1,
+      findings: [{ alertId: 'b'.repeat(64), path: 'src/example.ts', line: 7, title: 'Synthetic finding' }],
+      sourceHandling: { projectCodeExecuted: false, rawSourceIncludedInReport: false },
+    };
+    const checkpoint = await writeProjectCheckpoint(root, project);
+    const parsed = JSON.parse(await readFile(checkpoint, 'utf8'));
+    assert.equal(parsed.schemaVersion, 1);
+    assert.deepEqual(parsed.project, project);
+    assert.ok(checkpoint.endsWith('progress-P01.json'));
+    await assert.rejects(
+      () => writeProjectCheckpoint(root, { ...project, id: '../escape' }),
+      /valid frozen project ID/,
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('bounded project concurrency preserves manifest order', async () => {
