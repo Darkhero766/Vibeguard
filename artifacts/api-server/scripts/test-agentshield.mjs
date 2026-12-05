@@ -167,6 +167,7 @@ test('Claude Code Stop hook enforces blockers then allows a complete clean resca
   await run('git', ['-C', cwd, '-c', 'user.name=AgentShield Test', '-c',
     'user.email=agentshield-test@example.invalid', 'commit', '-qm', 'synthetic clean baseline']);
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   await run('git', ['-C', cwd, '-c', 'user.name=AgentShield Test', '-c',
     'user.email=agentshield-test@example.invalid', 'commit', '--allow-empty', '-qm', 'distinct synthetic HEAD']);
   await writeFile(target, 'const MY_API_TOKEN = "' + secret + '";\n');
@@ -179,7 +180,7 @@ test('Claude Code Stop hook enforces blockers then allows a complete clean resca
     completionGate: 'enforce',
     mode: 'assist',
     blockingSeverity: 'High',
-    baseRef: 'agentshield-base',
+    baseRef: 'agentshield-base', baseCommit,
   }));
 
   const env = {
@@ -214,6 +215,7 @@ test('Claude Code Stop hook blocks enforce mode when there are no changed files 
   await run('git', ['-C', cwd, '-c', 'user.name=AgentShield Test', '-c',
     'user.email=agentshield-test@example.invalid', 'commit', '-qm', 'synthetic clean baseline']);
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   await run('git', ['-C', cwd, '-c', 'user.name=AgentShield Test', '-c',
     'user.email=agentshield-test@example.invalid', 'commit', '--allow-empty', '-qm', 'distinct synthetic HEAD']);
 
@@ -221,7 +223,7 @@ test('Claude Code Stop hook blocks enforce mode when there are no changed files 
   t.after(async () => { await rm(controlHome, { recursive: true, force: true }); });
   const rootHash = createHash('sha256').update(await realpath(cwd)).digest('hex').slice(0, 28);
   await writeFile(path.join(controlHome, rootHash + '.json'), JSON.stringify({
-    completionGate: 'enforce', mode: 'assist', enabled: true, baseRef: 'agentshield-base',
+    completionGate: 'enforce', mode: 'assist', enabled: true, baseRef: 'agentshield-base', baseCommit,
   }));
   const env = {
     ...process.env,
@@ -297,6 +299,7 @@ test('base-ref scan detects committed changes even when the worktree is clean', 
   const { cwd, target } = await fixture(t, 'src/auth.ts', 'export const safe = true;\n');
   await commitFixture(cwd, 'synthetic base');
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   const secret = 'K'.repeat(40);
   await writeFile(target, 'const MY_API_TOKEN = "' + secret + '";\n');
   await commitFixture(cwd, 'synthetic committed credential');
@@ -321,6 +324,7 @@ test('base-ref scan follows a committed rename and scans the destination path', 
   const { cwd, target } = await fixture(t, 'src/old.js', 'export const value = true;\n');
   await commitFixture(cwd, 'synthetic base');
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   const renamed = path.join(cwd, 'src', 'renamed.js');
   await run('git', ['-C', cwd, 'mv', target, renamed]);
   await commitFixture(cwd, 'synthetic rename');
@@ -334,6 +338,7 @@ test('base-ref scan treats committed deletions and missing refs as incomplete', 
   const { cwd, target } = await fixture(t, 'src/deleted.js', 'export const value = true;\n');
   await commitFixture(cwd, 'synthetic base');
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   await run('git', ['-C', cwd, 'rm', '-q', target]);
   await commitFixture(cwd, 'synthetic deletion');
   const deleted = await scan(cwd, ['--changed', '--base-ref', 'agentshield-base']);
@@ -351,6 +356,7 @@ test('Claude Code Stop hook enforces commit-aware base-to-HEAD scope', async (t)
   const { cwd, target } = await fixture(t, 'src/auth.ts', 'export const safe = true;\n');
   await commitFixture(cwd, 'synthetic base');
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   const token = 'P'.repeat(40);
   await writeFile(target, 'const MY_API_TOKEN = "' + token + '";\n');
   await commitFixture(cwd, 'synthetic committed blocker');
@@ -359,7 +365,7 @@ test('Claude Code Stop hook enforces commit-aware base-to-HEAD scope', async (t)
   t.after(async () => { await rm(controlHome, { recursive: true, force: true }); });
   const rootHash = createHash('sha256').update(await realpath(cwd)).digest('hex').slice(0, 28);
   await writeFile(path.join(controlHome, rootHash + '.json'), JSON.stringify({
-    completionGate: 'enforce', mode: 'assist', baseRef: 'agentshield-base', blockingSeverity: 'High',
+    completionGate: 'enforce', mode: 'assist', baseRef: 'agentshield-base', baseCommit, blockingSeverity: 'High',
   }));
   const env = {
     ...process.env,
@@ -397,6 +403,7 @@ test('Codex Stop hook blocks committed findings and permits a clean remediation 
   const { cwd, target } = await fixture(t, 'src/auth.ts', 'export const safe = true;\n');
   await commitFixture(cwd, 'synthetic base');
   await run('git', ['-C', cwd, 'branch', 'agentshield-base']);
+  const baseCommit = (await run('git', ['-C', cwd, 'rev-parse', 'agentshield-base'])).stdout.trim();
   const secret = 'C'.repeat(40);
   await writeFile(target, 'const MY_API_TOKEN = "' + secret + '";\n');
   await commitFixture(cwd, 'synthetic committed blocker');
@@ -405,7 +412,7 @@ test('Codex Stop hook blocks committed findings and permits a clean remediation 
   t.after(async () => { await rm(controlHome, { recursive: true, force: true }); });
   const rootHash = createHash('sha256').update(await realpath(cwd)).digest('hex').slice(0, 28);
   await writeFile(path.join(controlHome, rootHash + '.json'), JSON.stringify({
-    completionGate: 'enforce', mode: 'assist', baseRef: 'agentshield-base', blockingSeverity: 'High',
+    completionGate: 'enforce', mode: 'assist', baseRef: 'agentshield-base', baseCommit, blockingSeverity: 'High',
   }));
   const env = {
     ...process.env,
