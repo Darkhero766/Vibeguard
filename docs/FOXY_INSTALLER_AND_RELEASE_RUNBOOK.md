@@ -1,6 +1,10 @@
 # Foxy release operator handoff
 
-## Beta.7 candidate, 6 December 2026
+## Public preview checkpoint
+
+Beta.7 was published from f6133a4b222bf22d83221fd865ba9597881f2eaa as an experimental prerelease with unsigned build metadata. The live installer passed on Linux and Codex discovered ten MCP tools. Beta.7 can report a false clean after a finding-bearing file leaves the diff. Use the same fixed pre-change base commit for scanning and verification. The post-release correction requires a new version and package pin before distribution.
+
+## Historical beta.7 candidate, 6 December 2026
 
 Base main is 2c7aa134d53eab9a46352b84cb7d278d4da1fd7a. Beta.6 stays at c5cd54c59e3caa8f965dcacb8b9984209be6eef8. GitHub listed zero public releases and main was unprotected when this candidate was prepared. Keep the public installer disabled pending publication and live host verification.
 

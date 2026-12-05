@@ -946,6 +946,13 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
       note: 'The bounded finding output was truncated; AgentShield cannot safely compare every finding. Treat remediation as UNKNOWN and review the full CLI report.',
     };
   }
+  const rescannedPaths = new Set(before.candidatePaths);
+  if (baseline.result.findings.some(finding => !rescannedPaths.has(finding.filePath))) {
+    return {
+      status: 'verification_incomplete', baselineId, securityGuarantee: false,
+      note: 'A file with a baseline finding was outside the rescan. Use a base_ref covering the original changes to verify remediation.',
+    };
+  }
   const delta = compareFindings(baseline.result.findings, current.findings);
   const status = delta.remaining.length ? 'findings_remain'
     : delta.newFindings.length ? 'new_findings_detected' : 'rescan_clean';

@@ -1,3 +1,7 @@
+## Unreleased
+
+- Foxy now returns verification_incomplete when a file with a baseline finding falls outside the changed-file rescan after a commit.
+
 ## 2026-12-06
 
 - Prepared Foxy beta.7 with a reproduced installer manifest pin. Release checks discover the merged candidate PR by tag SHA, compare its tree with the reviewed head and load signed benchmark evidence from a separate pinned commit. Publication and public installation remain pending.

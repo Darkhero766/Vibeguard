@@ -561,6 +561,17 @@ test('MCP committed-diff scan, list and verification retain the same base-ref sc
     await exec('git', ['-C', root, 'add', '.']);
     await exec('git', ['-C', root, 'commit', '-qm', 'committed update']);
 
+    const credential = path.join(root, 'config.js');
+    await writeFile(credential, 'export const api_key = "sk_live_' + 'a'.repeat(32) + '";');
+    await exec('git', ['-C', root, 'add', 'config.js']);
+    const uncommitted = await scanChanged({ workspace: root });
+    assert.ok(uncommitted.findings.some(finding => finding.ruleId === 'hardcoded_secret'));
+    await exec('git', ['-C', root, 'commit', '-qm', 'checkpoint synthetic finding']);
+    await writeFile(source, 'export const version = 20;');
+    assert.equal((await verifyRemediation(root, uncommitted.scanId)).status, 'verification_incomplete');
+    await exec('git', ['-C', root, 'rm', 'config.js']);
+    await exec('git', ['-C', root, 'commit', '-qm', 'remove synthetic fixture']);
+
     const first = await scanChanged({ workspace: root, base_ref: 'agentshield-base' });
     assert.equal(first.status, 'complete');
     assert.ok(first.scanId);
