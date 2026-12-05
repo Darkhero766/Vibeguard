@@ -556,7 +556,7 @@ jobs:
           rulesets_json="$(gh api "repos/$GITHUB_REPOSITORY/rulesets?per_page=100&includes_parents=true&targets=tag")"
           ruleset_id="$(FOXY_RULESETS_JSON="$rulesets_json" node -e '
             const rulesets=JSON.parse(process.env.FOXY_RULESETS_JSON);
-            const match=rulesets.find(item=>item.name==="foxy immutable beta tag");
+            const match=rulesets.find(item=>item.name==="Foxy immutable beta tags");
             if(!match)throw new Error("A tag ruleset named Foxy immutable beta tags is required.");
             process.stdout.write(String(match.id));
           ')"
