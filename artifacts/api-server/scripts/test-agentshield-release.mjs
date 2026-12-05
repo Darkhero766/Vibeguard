@@ -206,7 +206,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
     'The approval filter must reject the PR author.');
   assert.ok(governance.includes('review.user?.type !== "User"'),
     'The approval filter must reject bot and non-human review actors.');
-  assert.ok(governance.includes('foxy immutable beta tag'));
+  assert.ok(governance.includes('Foxy immutable beta tags'));
   assert.ok(workflow.includes('(cd artifacts/api-server && node ./scripts/package-agentshield-beta.mjs)'),
     'Release packaging must run from the API-server directory to reproduce the qualification package manifest.');
   assert.ok(workflow.includes('const packageFailures = []'),
@@ -326,7 +326,7 @@ function validEnvironmentPolicies() {
 
 function validBetaTagRuleset() {
   return {
-    name: 'foxy immutable beta tag',
+    name: 'Foxy immutable beta tags',
     target: 'tag',
     enforcement: 'active',
     conditions: { ref_name: { include: ['refs/tags/foxy-v*'], exclude: [] } },
