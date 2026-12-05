@@ -457,7 +457,7 @@ jobs:
             process.stdout.write(JSON.stringify(result, null, 2) + "\n");
           '
 
-      - name: Verify PR #74 is merged and independently approved on its final head
+      - name: Verify the release source PR is merged and independently approved on its final head
         id: pr-review
         env:
           GH_TOKEN: ${{ github.token }}
@@ -469,8 +469,13 @@ jobs:
             echo "FOXY_GOVERNANCE_READ_TOKEN is required to verify reviewer repository permissions." >&2
             exit 1
           fi
-          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/74")"
-          review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/74/reviews?per_page=100")"
+          release_pr="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls?per_page=100" | jq -er --arg sha "$GITHUB_SHA" '[.[][] | select(.base.ref == "main" and .merged_at != null and .merge_commit_sha == $sha)] | if length == 1 then .[0].number else error("Expected one merged release PR") end')"
+          pr_json="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$release_pr")"
+          reviewed_head="$(jq -er '.head.sha' <<< "$pr_json")"
+          [[ "$reviewed_head" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$reviewed_head"
+          git diff --quiet "$reviewed_head" "$GITHUB_SHA" -- || { echo "Reviewed and released trees differ" >&2; exit 1; }
+          review_pages="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/pulls/$release_pr/reviews?per_page=100")"
           reviewer_logins="$(FOXY_REVIEW_PAGES_JSON="$review_pages" node -e '
             const pages=JSON.parse(process.env.FOXY_REVIEW_PAGES_JSON);
             const logins=[...new Set(pages.flat(Infinity).map(r=>r?.user?.login).filter(x=>typeof x==="string"))];
@@ -488,7 +493,7 @@ jobs:
             ')"
             permission_records+="$reviewer=$permission"$'\n'
           done <<< "$reviewer_logins"
-          FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_REVIEWER_PERMISSIONS="$permission_records" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
+          FOXY_RELEASE_PR="$release_pr" FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_REVIEWER_PERMISSIONS="$permission_records" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
             import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
             const installer = fs.readFileSync("artifacts/vibeguard/public/install.sh", "utf8");
@@ -506,7 +511,7 @@ jobs:
               reviewPages,
               process.env.FOXY_RELEASE_SHA,
               packageDigest,
-              74
+              Number(process.env.FOXY_RELEASE_PR)
             );
             fs.appendFileSync(process.env.GITHUB_OUTPUT, "reviewed_head_sha=" + result.reviewedHeadSha + "\n");
             process.stdout.write(JSON.stringify(result, null, 2) + "\n");
@@ -622,11 +627,21 @@ jobs:
         env:
           FOXY_ARCHIVE: ${{ steps.evidence.outputs.archive }}
           FOXY_REVIEWED_HEAD_SHA: ${{ steps.pr-review.outputs.reviewed_head_sha }}
+          FOXY_EVIDENCE_COMMIT: ${{ vars.FOXY_EVIDENCE_COMMIT }}
           FOXY_EXPECTED_REVIEWER_TRUST_SHA256: ${{ secrets.FOXY_REVIEWER_TRUST_STORE_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
-          evidence_dir="artifacts/api-server/release-evidence/foxy-beta6"
+          [[ "$FOXY_EVIDENCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags --depth=1 origin "$FOXY_EVIDENCE_COMMIT"
+          evidence_dir="$(mktemp -d)"
+          export FOXY_SCORE_PATH="$evidence_dir/external-benchmark-score-report.json"
+          for name in external-benchmark-report.json external-benchmark-adjudication.json benchmark-reviewer-trust.json; do
+            object="$FOXY_EVIDENCE_COMMIT:artifacts/api-server/release-evidence/$GITHUB_REF_NAME/$name"
+            [[ "$(git cat-file -t "$object")" == blob ]]
+            [[ "$(git cat-file -s "$object")" -le 67108864 ]]
+            git cat-file blob "$object" > "$evidence_dir/$name"
+          done
           report="$evidence_dir/external-benchmark-report.json"
           adjudication="$evidence_dir/external-benchmark-adjudication.json"
           reviewer_trust="$evidence_dir/benchmark-reviewer-trust.json"
@@ -652,7 +667,7 @@ jobs:
           import fs from 'node:fs';
           import { verifyExternalAccuracyReleaseEvidence } from './artifacts/api-server/scripts/foxy-release-governance.mjs';
           const score = JSON.parse(fs.readFileSync(
-            'artifacts/api-server/release-evidence/foxy-beta6/external-benchmark-score-report.json', 'utf8'));
+            process.env.FOXY_SCORE_PATH, 'utf8'));
           const result = verifyExternalAccuracyReleaseEvidence(
             score,
             process.env.FOXY_SCANNER_SHA,
@@ -716,8 +731,8 @@ jobs:
 
           - Source commit: $FOXY_SHA
           - Package archive SHA-256: ${{ steps.evidence.outputs.sha256 }}
-          - Signed SLSA v1 build provenance: verify the archive with `gh attestation verify` and the exact `.github/workflows/foxy-github-release.yml` signer.
-          - Source-matched package evidence: attached as `foxy-release-evidence.json`.
+          - Signed SLSA v1 build provenance: verify the archive with gh attestation verify and the exact .github/workflows/foxy-github-release.yml signer.
+          - Source-matched package evidence: attached as foxy-release-evidence.json.
           - Distribution rights and third-party notices were owner-confirmed for this exact package manifest.
           - Incident ownership, installer shutdown and superseding-release rollback procedures were owner-confirmed.
           - Automated qualification: exact-source Windows, macOS and Ubuntu/Linux matrix passed.

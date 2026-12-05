@@ -1,3 +1,7 @@
+## 2026-12-06
+
+- Prepared Foxy beta.7 with a reproduced installer manifest pin. Release checks discover the merged candidate PR by tag SHA, compare its tree with the reviewed head and load signed benchmark evidence from a separate pinned commit. Publication and public installation remain pending.
+
 ## 2026-10-13
 
 ### Mobile SUE audit layout correction
