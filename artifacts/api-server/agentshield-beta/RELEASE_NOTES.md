@@ -1,4 +1,4 @@
-# VibeSane Foxy 0.7.0-beta.7 — unpublished candidate
+# VibeSane Foxy 0.7.0-beta.8 — unpublished candidate
 
 **Status:** internal release candidate only. The package `@vibesane/foxy` is not published to npm. No public launch, production deployment or external beta distribution is authorized.
 
