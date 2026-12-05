@@ -231,7 +231,7 @@ export async function finalGate(root, config, scan) {
     }
     const report = await scan(root, ['--changed', ...(before.baseCommit ? ['--base-ref', before.baseCommit] : [])]);
     if (report.status !== 'complete') throw new Error('Scanner did not return a complete result.');
-    const after = await snapshot(root, { baseRef: config.baseRef || null });
+    const after = await snapshot(root, { baseRef: config.baseRef || null, pinnedBaseCommit: config.baseCommit || null });
     if (before.fingerprint !== after.fingerprint) throw new Error('Files changed while final scan was running.');
     if (after.indexFlaggedPaths.length || after.unsupportedChangedPaths.length || after.missingChangedPaths.length || after.unsafeChangedPaths.length)
       throw new Error('Unsupported, missing, or unsafe changed files appeared during the final scan.');
