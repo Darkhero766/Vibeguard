@@ -121,7 +121,7 @@ export function verifyReleaseEnvironment(environment, policyResponse, ownerConfi
 }
 
 export function verifyImmutableBetaTagRuleset(ruleset, ownerConfirmedNoBypass) {
-  if (!ruleset || ruleset.name !== "Foxy immutable beta tags"
+  if (!ruleset || ruleset.name !== "foxy immutable beta tag"
     || ruleset.target !== "tag"
     || !["active", "enabled"].includes(ruleset.enforcement)) {
     reject("The active Foxy immutable beta tag ruleset is missing or invalid.");
