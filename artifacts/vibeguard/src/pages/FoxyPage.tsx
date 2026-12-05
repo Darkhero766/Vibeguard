@@ -96,7 +96,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.7</div>
+              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.8</div>
               <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
@@ -344,7 +344,7 @@ export default function FoxyPage() {
                   <b>{INSTALL_ENABLED ? 'Verified release available' : 'Beta release is not published yet'}</b>
                   <p>{INSTALL_ENABLED
                     ? 'Verify the release identity and review the installation plan before continuing.'
-                    : 'This is a command preview only. Copy and installation stay locked until the immutable Beta.7 archive, SHA-256 metadata and release checks are verified.'}</p>
+                    : 'This is a command preview only. Copy and installation stay locked until the immutable Beta.8 archive, SHA-256 metadata and release checks are verified.'}</p>
                 </div>
               </div>
             </div>
