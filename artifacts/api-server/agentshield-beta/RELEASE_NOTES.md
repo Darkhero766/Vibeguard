@@ -1,4 +1,4 @@
-# VibeSane Foxy 0.7.0-beta.6 — unpublished candidate
+# VibeSane Foxy 0.7.0-beta.7 — unpublished candidate
 
 **Status:** internal release candidate only. The package `@vibesane/foxy` is not published to npm. No public launch, production deployment or external beta distribution is authorized.
 
@@ -13,21 +13,21 @@
 
 ## Runtime and package
 
-- Node.js 24.15.0 or newer; Git required.
+- Node.js 24.22.3+ in 24.x or 26.13.1+ in 26.x; Git required.
 - No runtime npm dependencies in the published package.
 - npm lifecycle scripts are not required; installation/publishing must use `--ignore-scripts`.
 - Windows, macOS and Ubuntu/Linux are included in the qualification matrix. Actual host acceptance remains separate.
 
-## Latest exact-source package qualification — 28 November 2026
+## Historical beta.6 package qualification — 28 November 2026
 
-The latest completed three-platform qualification is source `a0651317c1cb16170d563867adcf5ddff08d5927`, [workflow #46169706820](https://github.com/Darkhero766/Vibeguard/actions/runs/46169706820). Windows, macOS and Ubuntu/Linux all completed successfully.
+The historical three-platform qualification used source `a0651317c1cb16170d563867adcf5ddff08d5927`, [workflow #46169706820](https://github.com/Darkhero766/Vibeguard/actions/runs/46169706820). Windows, macOS and Ubuntu/Linux all completed successfully.
 
 - Regression suite: **479/479 passed on each platform**, with zero failures, cancellations or skips.
 - Workspace TypeScript build, VibeSane frontend/API typechecks and frontend/standalone Foxy preview builds passed.
 - Cross-platform connector regression tests and MCP STDIO integration smoke passed.
 - Curated, holdout and additional adversarial synthetic benchmark gates passed.
 - Offline package installation, CLI, MCP and launcher smoke passed.
-- Package: `@vibesane/foxy@0.7.0-beta.6`; 33 packaged files.
+- Historical package: `@vibesane/foxy@0.7.0-beta.6`; 33 packaged files.
 - Canonical package-content SHA-256, identical across all three platforms: `2a0405717fd3a8873e74eded393de73a286c70fd71a2626c24cab841cc7a95fa`.
 - Each report: `validation_passed_review_required`, release decision `candidate_for_independent_human_review`, `qualificationFailures=[]`, `failedSteps=[]`.
 

@@ -1,3 +1,19 @@
+# Foxy release operator handoff
+
+## Beta.7 candidate, 6 December 2026
+
+Base main is 2c7aa134d53eab9a46352b84cb7d278d4da1fd7a. Beta.6 stays at c5cd54c59e3caa8f965dcacb8b9984209be6eef8. GitHub listed zero public releases and main was unprotected when this candidate was prepared. Keep the public installer disabled pending publication and live host verification.
+
+The candidate installer pins the 33-file manifest digest a3dbea7e933883f851a6a02d3481cff0e5a0dd85305c6d1e47649453d99fa07c. Reproduce the digest from the exact PR head on all supported runners. The reviewer must use the existing substantive review protocol with the heading **Foxy independent security review** and the final head and digest. Merge only when the reviewed head and merge commit have identical trees.
+
+Collect the independently signed report, adjudication and reviewer keyring after freezing the candidate. Store those three JSON files in a separate commit in this repository under artifacts/api-server/release-evidence/foxy-v0.7.0-beta.7/ using the filenames expected by the workflow. Keep that commit reachable and configure its full SHA in the protected release environment variable FOXY_EVIDENCE_COMMIT. The workflow reads only those fixed blobs, verifies the separately anchored keyring and recomputes the score against the shipped scanner, reviewed head and dataset. Never check out or execute evidence-commit code.
+
+Before tagging, complete independent review, benchmark adjudication (#62), real-host acceptance, main and tag protections, protected environment setup, rights and rollback checks. Tag the verified merge as foxy-v0.7.0-beta.7 and dispatch the workflow on that tag. Verify the published archive, provenance and live bootstrap with a clean host before enabling public installation. Keep hosted work (#61/#63) separate.
+
+---
+
+## Archived beta.6 runbook (4 December snapshot)
+
 # Foxy Beta.6 release runbook and current candidate state
 
 **Last consolidated:** 4 December 2026  
@@ -8,7 +24,7 @@
 **Package:** `@vibesane/foxy@0.7.0-beta.6` — unpublished local candidate  
 **Candidate package-content SHA-256:** `e12bc407fa6279a0460b595acfa8b8fe921955d3fbc0433332f99feea96180cd` (verify against the live PR head before review)
 
-This is the single current runbook. Earlier dated candidate snapshots in archived docs are historical and must not be reused to qualify the current head.
+This was the beta.6 runbook. Earlier dated candidate snapshots in archived docs are historical and must not be reused to qualify the current head.
 
 ## 1. Current release state
 

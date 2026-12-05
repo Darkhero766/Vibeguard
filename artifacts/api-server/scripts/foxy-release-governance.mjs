@@ -162,8 +162,8 @@ export { REQUIRED_QUALIFICATION_CHECKS };
  * approval bound to the exact final PR head. reviewPages is the --slurp output
  * from gh api --paginate and therefore an array of review arrays.
  */
-export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expectedPackageContentSha256, expectedPrNumber = 74) {
-  if (!pr || pr.number !== expectedPrNumber || pr.state !== "closed" || pr.merged !== true
+export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expectedPackageContentSha256, expectedPrNumber) {
+  if (!Number.isSafeInteger(expectedPrNumber) || expectedPrNumber < 1 || !pr || pr.number !== expectedPrNumber || pr.state !== "closed" || pr.merged !== true
     || pr.base?.ref !== "main" || !pr.head?.sha || !pr.merge_commit_sha
     || pr.merge_commit_sha !== releaseSha) {
     reject("The release tag must point to the merge commit of the expected merged PR targeting main.");
@@ -197,7 +197,7 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
       || !trustedPermissions.has(review.repository_permission)) return false;
     const body = typeof review.body === "string" ? review.body : "";
     const requiredReviewEvidence = [
-      "Foxy Beta.6 independent security review",
+      "Foxy independent security review",
       "Reviewed head SHA: " + pr.head.sha,
       "Package manifest SHA-256: " + expectedPackageContentSha256,
       "Scope inspected:",
@@ -210,7 +210,7 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
     return requiredReviewEvidence.every(marker => body.includes(marker));
   });
   if (independentApprovals.length < 1) {
-    reject("PR #74 needs a latest APPROVED review from a non-author human, tied to its final head SHA.");
+    reject("The release PR needs a latest APPROVED review from a non-author human, tied to its final head SHA.");
   }
   return {
     verified: true,
