@@ -57,7 +57,10 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     let report;
     let tokenUsed = Boolean(githubToken);
 
-    const extendedPromise = runExtendedSecurityChecksV2(parsed.data.repoUrl, githubToken);
+    const extendedPromise = runExtendedSecurityChecksV2(parsed.data.repoUrl, githubToken).catch((error: unknown) => {
+      req.log.warn({ err: error }, "Extended security checks failed; returning core findings");
+      return null;
+    });
 
     try {
       report = await scanRepositoryViaApi(parsed.data.repoUrl, githubToken);
@@ -83,16 +86,9 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       }
     }
 
-    let extendedFindings: Awaited<ReturnType<typeof runExtendedSecurityChecksV2>> = [];
-    let extendedSucceeded = false;
-    try {
-      extendedFindings = await extendedPromise;
-      extendedSucceeded = true;
-    } catch (extendedError) {
-      req.log.warn({ err: extendedError }, "Extended security checks failed; returning core findings");
-    }
+    const extendedFindings = await extendedPromise;
 
-    const normalizedExtended = extendedFindings.map((item) => ({
+    const normalizedExtended = (extendedFindings ?? []).map((item) => ({
       ...item,
       severity: item.severity === "Low" ? "Medium" : item.severity,
     }));
@@ -111,7 +107,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     const finalReport = {
       ...report,
       findings,
-      checksRun: extendedSucceeded ? TOTAL_SECURITY_CHECKS : CORE_SECURITY_CHECKS,
+      checksRun: extendedFindings !== null ? TOTAL_SECURITY_CHECKS : CORE_SECURITY_CHECKS,
     };
     cacheScanResult(finalReport.repo, finalReport);
     if (req.userId) {

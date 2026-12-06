@@ -5,3 +5,5 @@ In Clerk, create an OAuth application for the environment. Configure Supabase Au
 Set `VITE_SENTRY_DSN` to the browser project's public DSN at build time. Verify an intentional staging JavaScript error appears with only the sanitized asset path and location. Omit the DSN to disable collection. No session replay or tracing is configured.
 
 The proposed $24 Foxy Pro tier has no checkout. Existing $12 subscriptions continue through the existing Dodo product.
+
+Deployment status: the website build passes locally. Account configuration, paid-user continuity and delivery of a sanitized staging event still require verification.

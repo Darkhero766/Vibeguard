@@ -763,6 +763,17 @@ main:has(#repo-url) section.vg-rise > div.flex.flex-wrap.items-center.gap-y-3.bo
   font-family: var(--app-font-sans);
   letter-spacing: 0;
 }
+.dark .foxy-home {
+  color-scheme: dark;
+  --background: 40 8% 12%;
+  --foreground: 44 17% 89%;
+  --card: 40 7% 16%;
+  --card-foreground: 44 17% 89%;
+  --fh-ink: hsl(var(--foreground));
+  --fh-muted: #b6b5aa;
+  --primary: 12 85% 73%;
+  --primary-foreground: 14 17% 12%;
+}
 .foxy-home-wrap {
   width: min(1040px, calc(100% - 40px));
   margin-inline: auto;
@@ -1133,6 +1144,9 @@ main:has(#repo-url) section.vg-rise > div.flex.flex-wrap.items-center.gap-y-3.bo
   background: var(--fh-yellow);
   box-shadow: 7px 7px 0 var(--fh-ink);
 }
+.dark .foxy-home-install-shell { --fh-yellow: #24251f; --primary: 12 85% 73%; }
+.dark .foxy-home-install-copy > p:not(.foxy-home-section-label),
+.dark .foxy-home-requirements { color: var(--fh-muted); }
 .foxy-home-install-copy .foxy-home-heading { color: var(--fh-ink); }
 .foxy-home-install-copy .foxy-home-heading span { color: hsl(var(--primary)); }
 .foxy-home-install-copy > p:not(.foxy-home-section-label) { max-width: 395px; margin-top: 18px; color: #3e3c2e; font-size: 12px; line-height: 1.85; }
