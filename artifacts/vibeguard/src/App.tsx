@@ -84,9 +84,21 @@ export default function App() {
   // This prevents the one-frame low-contrast/glitched dashboard seen after
   // Settings → VibeSane navigation on mobile.
   useLayoutEffect(() => {
+    if (path === '/foxy') {
+      const preference = window.matchMedia('(prefers-color-scheme: dark)');
+      const apply = () => {
+        let theme = 'system';
+        try { theme = localStorage.getItem('vibesane-theme') ?? 'system'; } catch { /* Storage can be disabled. */ }
+        document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && preference.matches));
+      };
+      apply();
+      preference.addEventListener('change', apply);
+      return () => preference.removeEventListener('change', apply);
+    }
     if (path !== '/settings') {
       document.documentElement.classList.remove('dark');
     }
+    return undefined;
   }, [path]);
 
   if (rawPath === '/dashboard') window.history.replaceState(null, '', `/?${window.location.search.replace(/^\?/, '') || 'upgraded=true'}`);

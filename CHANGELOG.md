@@ -9,6 +9,8 @@
 
 ## Unreleased
 
+- Foxy’s product page honors the saved appearance preference and follows system theme changes.
+
 - Foxy now returns verification_incomplete when a file with a baseline finding falls outside the changed-file rescan after a commit.
 
 ## 2026-12-06

@@ -45,7 +45,7 @@ export default function PricingPage() {
             <p className="mt-4 text-[16px] leading-7 text-muted-foreground">Start for free. Upgrade when you're shipping more.</p>
           </div>
 
-          <div className="mt-14 grid grid-cols-1 gap-6 sm:grid-cols-2 lg:max-w-3xl">
+          <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
             <div className="vg-rise border border-border bg-card p-7" style={{ animationDelay: '60ms' }}>
               <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Free</div>
               <div className="mt-3 flex items-end gap-1"><span className="text-[40px] font-extrabold tracking-[-0.05em]">$0</span><span className="mb-2 text-[14px] text-muted-foreground">/ forever</span></div>
@@ -83,12 +83,18 @@ export default function PricingPage() {
                 <div className="relative">
                   <div className="flex items-center gap-2 font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-primary"><ShieldCheck size={14} /> Pro</div>
                   <div className="mt-3 flex items-end gap-1"><span className="text-[42px] font-black tracking-[-0.06em]">$12.00</span><span className="mb-2 text-[14px] text-muted-foreground">/ month</span></div>
-                  <p className="mt-2 text-[13px] text-muted-foreground">More scans. More repositories. Full VibeSane protection.</p>
+                  <p className="mt-2 text-[13px] text-muted-foreground">Includes PR reviews, SUE reviews and the standard Foxy workflow.</p>
                   <a href="/checkout" className="vg-button vg-focus mt-6 flex w-full items-center justify-center gap-2 border border-primary bg-primary py-3 text-[13px] font-bold text-primary-foreground shadow-[3px_3px_0_hsl(var(--foreground))] transition-transform hover:-translate-y-0.5 hover:bg-primary/90"><Zap size={15} />Get Pro <span aria-hidden="true">→</span></a>
                   <ul className="mt-7 space-y-3">{PRO_FEATURES.map((f, index) => <li key={f} className="flex items-start gap-2.5 text-[13px] text-foreground"><span className="mt-0.5 flex h-[17px] w-[17px] shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary"><Check size={11} strokeWidth={3} /></span><span className={index === 0 ? 'font-semibold' : ''}>{f}</span></li>)}</ul>
                 </div>
               </div>
             )}
+            <div className="vg-rise border border-border bg-card p-7">
+              <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Foxy Pro · Planned</h2>
+              <p className="mt-3 text-[40px] font-extrabold tracking-tight">$24<span className="ml-1 text-sm font-normal text-muted-foreground">/ month</span></p>
+              <p className="mt-3 text-sm leading-6 text-muted-foreground">For teams that want more Foxy reviews and shared remediation history. Pilot enrollment opens later.</p>
+              <Link href="/foxy" className="vg-button vg-focus mt-6 inline-flex items-center gap-2 border border-border px-4 py-2 text-sm font-semibold hover:border-primary">Explore Foxy <ArrowRight size={14} /></Link>
+            </div>
           </div>
         </section>
       </main><Footer />
