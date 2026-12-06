@@ -17,7 +17,7 @@ if (import.meta.env.VITE_SENTRY_DSN) {
     beforeSend(event) {
       // Keep auth callbacks, repository names and scan contents out of telemetry.
       return {
-        event_id: event.event_id, timestamp: event.timestamp, level: event.level,
+        type: event.type, event_id: event.event_id, timestamp: event.timestamp, level: event.level,
         platform: 'javascript', message: 'Unhandled frontend error',
         exception: { values: event.exception?.values?.map(error => ({
           type: 'ApplicationError', value: 'Frontend exception',
