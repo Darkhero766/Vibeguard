@@ -616,6 +616,18 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
     for (const pattern of providerPatterns) {
       for (const match of source.matchAll(pattern)) reportSecret(match.index ?? 0);
     }
+    // An AWS access key ID identifies a credential pair. It cannot sign a request alone.
+    for (const match of source.matchAll(/\bAWS_ACCESS_KEY_ID\s*[:=]\s*(["'])(?:AKIA|ASIA)[A-Z0-9]{16}\1/g)) {
+      const line = lineAt(file.content, match.index ?? 0);
+      if (reportedLines.has(line)) continue;
+      findings.push(finding(
+        "static-aws-id-" + file.path + "-" + line, "Medium",
+        "AWS access key identifier is hardcoded in source",
+        "Review how the corresponding secret is provisioned. Use the runtime credential provider and investigate any exposure of the paired secret.",
+        file.path, line, "hardcoded_secret",
+      ));
+      reportedLines.add(line);
+    }
     // Covers declarations (API_KEY/SECRET), lower-case names (stripeKey),
     // object properties (apiKey) and Python attributes (stripe.api_key).
     const sensitiveAssignment = /\b([A-Za-z_$][A-Za-z0-9_$]*)\s*(?:=|:)\s*(['"])([^'"\r\n]{4,512})\2/gi;

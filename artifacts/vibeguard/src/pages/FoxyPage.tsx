@@ -344,7 +344,7 @@ export default function FoxyPage() {
                   <b>{INSTALL_ENABLED ? 'Verified release available' : 'Beta release is not published yet'}</b>
                   <p>{INSTALL_ENABLED
                     ? 'Verify the release identity and review the installation plan before continuing.'
-                    : 'This is a command preview only. Copy and installation stay locked until the immutable Beta.8 archive, SHA-256 metadata and release checks are verified.'}</p>
+                    : 'This is a command preview only. Copy and installation stay locked until the immutable Beta.9 archive, SHA-256 metadata and release checks are verified.'}</p>
                 </div>
               </div>
             </div>

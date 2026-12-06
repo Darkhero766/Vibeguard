@@ -327,7 +327,7 @@ jobs:
           const stage = path.resolve('artifacts/api-server/dist/agentshield-beta-stage');
           const manifest = JSON.parse(fs.readFileSync(path.join(stage, 'package.json'), 'utf8'));
           const expectedVersion = process.env.GITHUB_REF_NAME.slice('foxy-v'.length);
-          const installerSource = fs.readFileSync('artifacts/vibeguard/public/install.sh', 'utf8');
+          const installerSource = fs.readFileSync('artifacts/api-server/scripts/install-candidate.sh', 'utf8');
           const installerVersion = installerSource.match(/^readonly VERSION='([^']+)'$/m)?.[1];
           const installerPackageContentSha256 = installerSource.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256=\x27([a-f0-9]{64})\x27$/m)?.[1];
           const pageSource = fs.readFileSync('artifacts/vibeguard/src/pages/FoxyPage.tsx', 'utf8');
@@ -496,7 +496,7 @@ jobs:
           FOXY_RELEASE_PR="$release_pr" FOXY_PR_JSON="$pr_json" FOXY_REVIEW_PAGES_JSON="$review_pages" FOXY_REVIEWER_PERMISSIONS="$permission_records" FOXY_RELEASE_SHA="$GITHUB_SHA" node --input-type=module -e '
             import fs from "node:fs";
             import { verifyMergedPullRequestReview } from "./artifacts/api-server/scripts/foxy-release-governance.mjs";
-            const installer = fs.readFileSync("artifacts/vibeguard/public/install.sh", "utf8");
+            const installer = fs.readFileSync("artifacts/api-server/scripts/install-candidate.sh", "utf8");
             const packageDigest = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256=\x27([a-f0-9]{64})\x27$/m)?.[1];
             if (!packageDigest) throw new Error("The reviewed installer package-content SHA-256 pin is missing.");
             const permissions = Object.fromEntries(

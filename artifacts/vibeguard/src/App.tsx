@@ -98,6 +98,7 @@ export default function App() {
     if (path !== '/settings') {
       document.documentElement.classList.remove('dark');
     }
+    return undefined;
   }, [path]);
 
   if (rawPath === '/dashboard') window.history.replaceState(null, '', `/?${window.location.search.replace(/^\?/, '') || 'upgraded=true'}`);

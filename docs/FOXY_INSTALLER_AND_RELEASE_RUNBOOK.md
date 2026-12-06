@@ -1,6 +1,10 @@
 # Foxy release operator handoff
 
-## Public preview checkpoint
+## Beta.9 candidate
+
+Public distribution is beta.8 at commit 654c6ccd457c43bbfb86e79384aeb028c8b922be. Beta.9 adds the scoped AWS identifier rule. Linux qualification and the 30-case synthetic adversarial corpus passed. The hosted PR and homepage changes require staging and an authenticated GitHub App delivery before deployment. Live public scan requests returned HTTP 502 during this checkpoint. Verify the provider logs before attributing a cause.
+
+## Historical beta.7 preview checkpoint
 
 Beta.7 was published from f6133a4b222bf22d83221fd865ba9597881f2eaa as an experimental prerelease with unsigned build metadata. The live installer passed on Linux and Codex discovered ten MCP tools. Beta.7 can report a false clean after a finding-bearing file leaves the diff. Use the same fixed pre-change base commit for scanning and verification. The post-release correction requires a new version and package pin before distribution.
 

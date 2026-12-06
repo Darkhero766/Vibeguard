@@ -1,3 +1,13 @@
+## Unreleased — scanner coverage
+
+- Foxy returns repair guidance once per distinct finding rule and ready-to-use verification arguments for complete synchronous scans with findings.
+- PR review recognizes findings that follow a Git rename and still reports findings in newly copied files.
+- Public reports show the check count when available and withhold the clean verdict on partial or empty scans.
+- Foxy local qualification now runs the existing CLI output regression suite.
+
+- PR scanning uses the comparison merge base so target-branch changes cannot distort the baseline.
+- Homepage scans share one GitHub read between rule engines and label incomplete coverage. PR checks compare the core and extended rules and preserve the last successful baseline on scan failure. Foxy beta.9 candidate adds scoped AWS key ID detection.
+
 ## Unreleased
 
 - Foxy’s product page honors the saved appearance preference and follows system theme changes.

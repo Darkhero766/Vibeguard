@@ -7,6 +7,7 @@
 import type { Finding } from './finding';
 
 export interface ScanReport {
+  coverageStatus?: "complete" | "partial";
   repo: string;
   repoUrl: string;
   findings: Finding[];

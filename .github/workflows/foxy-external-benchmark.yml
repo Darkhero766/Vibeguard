@@ -10,7 +10,7 @@ on:
       # the report revision and packaged scanner cannot silently drift apart.
       - "artifacts/api-server/scripts/**"
       - "artifacts/api-server/src/lib/**"
-      - "artifacts/vibeguard/public/install.sh"
+      - "artifacts/api-server/scripts/install-candidate.sh"
       - "artifacts/api-server/package.json"
       - ".github/workflows/foxy-external-benchmark.yml"
       - ".github/workflows/foxy-github-release.yml"

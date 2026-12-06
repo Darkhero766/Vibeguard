@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENTSHIELD_VERSION } from '../../api-server/scripts/agentshield-version.mjs';
+import { PUBLISHED_FOXY_VERSION } from './published-foxy-version.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const endpoint = process.argv[2] || process.env.FOXY_INSTALLER_URL || 'https://vibesane.app/install.sh';
 const sourcePath = resolve(here, '../public/install.sh');
 const source = await readFile(sourcePath);
 const sourceText = source.toString('utf8');
-const expectedVersion = "readonly VERSION='" + AGENTSHIELD_VERSION + "'";
+const expectedVersion = "readonly VERSION='" + PUBLISHED_FOXY_VERSION + "'";
 const expectedPin = sourceText.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
 assert.ok(!sourceText.includes('\r') && sourceText.startsWith('#!/usr/bin/env bash\n'),
   'Reviewed source must be an LF-only Bash installer.');
@@ -46,7 +46,7 @@ assert.deepEqual(deployed, source, 'Public installer bytes differ from the revie
 console.log(JSON.stringify({
   status: 'public_installer_verified',
   endpoint: current.toString(),
-  version: AGENTSHIELD_VERSION,
+  version: PUBLISHED_FOXY_VERSION,
   bytes: deployed.length,
   packageContentSha256: expectedPin[1],
   exactSourceMatch: true,

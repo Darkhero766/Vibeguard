@@ -2,7 +2,7 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { AGENTSHIELD_VERSION } from '../../api-server/scripts/agentshield-version.mjs';
+import { PUBLISHED_FOXY_VERSION } from './published-foxy-version.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const siteDir = resolve(here, '../dist/public');
@@ -26,7 +26,7 @@ if (builtInstaller.includes('\r')) {
 if (!builtInstaller.startsWith('#!/usr/bin/env bash' + String.fromCharCode(10))) {
   throw new Error('The built /install.sh does not begin with the expected Bash shebang.');
 }
-if (!builtInstaller.includes("readonly VERSION='" + AGENTSHIELD_VERSION + "'")) {
+if (!builtInstaller.includes("readonly VERSION='" + PUBLISHED_FOXY_VERSION + "'")) {
   throw new Error('The built /install.sh version differs from the canonical Foxy package version.');
 }
 if (!/readonly EXPECTED_PACKAGE_CONTENT_SHA256='[a-f0-9]{64}'/.test(builtInstaller)) {
@@ -45,7 +45,7 @@ if (environment === 'staging' && installEnabled) {
 const metadata = {
   product: 'Foxy',
   application: 'VibeSane',
-  release: AGENTSHIELD_VERSION,
+  release: PUBLISHED_FOXY_VERSION,
   environment,
   installEnabled,
   sourceRevision: process.env.FOXY_SOURCE_SHA || process.env.GITHUB_SHA || 'local-build',

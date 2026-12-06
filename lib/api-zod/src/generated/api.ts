@@ -20,6 +20,7 @@ export const CreateScanBody = zod.object({
 export const createScanResponseFilesScannedMin = 0;
 
 export const CreateScanResponse = zod.object({
+  "coverageStatus": zod.enum(["complete", "partial"]).optional(),
   "repo": zod.string(),
   "repoUrl": zod.string(),
   "findings": zod.array(zod.object({

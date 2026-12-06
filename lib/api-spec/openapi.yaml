@@ -105,6 +105,9 @@ components:
     ScanReport:
       type: object
       properties:
+        coverageStatus:
+          type: string
+          enum: [complete, partial]
         repo:
           type: string
         repoUrl:

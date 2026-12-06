@@ -566,6 +566,8 @@ test('MCP committed-diff scan, list and verification retain the same base-ref sc
     await exec('git', ['-C', root, 'add', 'config.js']);
     const uncommitted = await scanChanged({ workspace: root });
     assert.ok(uncommitted.findings.some(finding => finding.ruleId === 'hardcoded_secret'));
+    assert.deepEqual(uncommitted.verifyAfterEdit, { workspace: await realpath(root), baseline_id: uncommitted.scanId });
+    assert.deepEqual(uncommitted.remediationGuidance.map(item => item.ruleId), [...new Set(uncommitted.findings.map(item => item.ruleId))]);
     await exec('git', ['-C', root, 'commit', '-qm', 'checkpoint synthetic finding']);
     await writeFile(source, 'export const version = 20;');
     assert.equal((await verifyRemediation(root, uncommitted.scanId)).status, 'verification_incomplete');
