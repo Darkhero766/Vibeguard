@@ -78,6 +78,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@sentry/react": "^11.23.0",
     "@supabase/supabase-js": "^2.110.8"
   }
 }
