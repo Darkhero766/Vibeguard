@@ -1,5 +1,6 @@
 ## Unreleased — scanner coverage
 
+- PR scanning uses the comparison merge base so target-branch changes cannot distort the baseline.
 - Homepage scans share one GitHub read between rule engines and label incomplete coverage. PR checks compare the core and extended rules and preserve the last successful baseline on scan failure. Foxy beta.9 candidate adds scoped AWS key ID detection.
 
 ## Unreleased
