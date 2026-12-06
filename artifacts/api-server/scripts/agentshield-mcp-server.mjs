@@ -697,7 +697,13 @@ export async function scanChanged({ workspace, base_ref: baseRef = null } = {}, 
       runtimeFingerprint: baseline.runtimeFingerprint,
       rulesetVersion: baseline.rulesetVersion, reportSchemaVersion: baseline.reportSchemaVersion,
       createdAt: baseline.createdAt, expiresAt: baseline.expiresAt };
+    const ruleIds = [...new Set(baselineResult.findings.map(finding => finding.ruleId))];
     return { ...baselineResult, scanId: baseline.scanId,
+      ...(ruleIds.length ? {
+        remediationGuidance: ruleIds.map(explainFinding),
+        verifyAfterEdit: { workspace: snapshot.root, baseline_id: baseline.scanId,
+          ...(after.baseCommit ? { base_ref: after.baseCommit } : {}) },
+      } : {}),
       baselineExpiresInMs: Math.max(0, baseline.expiresAt - Date.now()), baselineContext };
   }
   return scopedResult;

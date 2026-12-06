@@ -6,21 +6,20 @@ import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const src = resolve(here, '../src');
-const apiScripts = resolve(here, '../../api-server/scripts');
 const [page, app, nav, footer, installer, versionSource, sitemap, seoGenerator, styles, archivedConcept] = await Promise.all([
   readFile(resolve(src, 'pages/FoxyPage.tsx'), 'utf8'),
   readFile(resolve(src, 'App.tsx'), 'utf8'),
   readFile(resolve(src, 'components/Nav.tsx'), 'utf8'),
   readFile(resolve(src, 'components/Footer.tsx'), 'utf8'),
   readFile(resolve(here, '../public/install.sh'), 'utf8'),
-  readFile(resolve(apiScripts, 'agentshield-version.mjs'), 'utf8'),
+  readFile(resolve(here, 'published-foxy-version.mjs'), 'utf8'),
   readFile(resolve(here, '../public/sitemap.xml'), 'utf8'),
   readFile(resolve(here, 'generate-seo-pages.mjs'), 'utf8'),
   readFile(resolve(here, '../src/index.css'), 'utf8'),
   readFile(resolve(here, '../../../docs/design/FOXY_VIOLET_ORBITAL_CONCEPT_ON_HOLD.md'), 'utf8'),
 ]);
 
-const version = versionSource.match(/AGENTSHIELD_VERSION\s*=\s*'([^']+)'/)?.[1];
+const version = versionSource.match(/PUBLISHED_FOXY_VERSION\s*=\s*'([^']+)'/)?.[1];
 assert.ok(version, 'The canonical Foxy package version must be present.');
 assert.ok(page.includes('Beta ' + version), 'The website beta version must match the canonical package version.');
 assert.ok(installer.includes("readonly VERSION='" + version + "'"), 'The curl installer must pin the same package version.');

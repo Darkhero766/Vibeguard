@@ -95,7 +95,7 @@ try {
   assert(typeof packaged.archive === 'string' && typeof packaged.sha256 === 'string',
     'Packaging did not return an archive path and SHA-256.');
   archive = packaged.archive;
-  const installerSource = await readFile(path.resolve(root, '../vibeguard/public/install.sh'), 'utf8');
+  const installerSource = await readFile(path.join(scriptsDir, 'install-candidate.sh'), 'utf8');
   const pinnedPackageHash = installerSource.match(/readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'/);
   assert(pinnedPackageHash, 'The public bootstrap must pin an independent canonical package-content SHA-256.');
   assert(pinnedPackageHash[1] === packaged.contentSha256,
@@ -110,7 +110,7 @@ try {
   // unavailable. The curl shim supplies local release metadata and a local
   // archive only; no network request or registry publication occurs.
   if (process.platform !== 'win32') {
-    const installerPath = path.resolve(root, '../vibeguard/public/install.sh');
+    const installerPath = path.join(scriptsDir, 'install-candidate.sh');
     const shimDir = path.join(temp, 'bootstrap-shims');
     await mkdir(shimDir, { recursive: true });
     const curlShim = path.join(shimDir, 'curl');

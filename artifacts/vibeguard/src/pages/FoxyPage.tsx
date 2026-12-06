@@ -96,7 +96,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.9</div>
+              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.8</div>
               <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
