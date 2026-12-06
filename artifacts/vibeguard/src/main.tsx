@@ -12,7 +12,6 @@ import './index.css';
 if (import.meta.env.VITE_SENTRY_DSN) {
   void import('@sentry/react').then(({ init }) => init({
     dsn: import.meta.env.VITE_SENTRY_DSN,
-    sendDefaultPii: false,
     beforeBreadcrumb: () => null,
     beforeSend(event) {
       // Keep auth callbacks, repository names and scan contents out of telemetry.
