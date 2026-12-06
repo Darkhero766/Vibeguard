@@ -1,7 +1,7 @@
 import { db, protectionEvents, protectedRepositories } from "@workspace/db";
 import { desc, eq } from "drizzle-orm";
 
-export type ProtectionReport = { findings?: Array<{ severity: string }> };
+export type ProtectionReport = { incomplete?: boolean; findings?: Array<{ severity: string }> };
 
 export async function saveProtectedRepository(input: { owner: string; repo: string; repoUrl: string; baselineSha: string; score: number; report: ProtectionReport }) {
   const findings = input.report.findings ?? [];
@@ -52,6 +52,7 @@ export async function recordProtectionEvent(input: { repo: string; event: string
   const high = findings.filter((f) => f.severity === "High").length;
   const medium = findings.filter((f) => f.severity === "Medium").length;
   await db.insert(protectionEvents).values({ repo: input.repo, event: input.event, sha: input.sha, status: input.status, findingsCount: findings.length, criticalCount: critical, highCount: high, mediumCount: medium });
+  if (input.report.incomplete) return;
   const update = { lastScore: Math.max(0, 100 - critical * 18 - high * 10 - medium * 4), criticalCount: critical, highCount: high, mediumCount: medium, lastEvent: input.event, lastEventAt: new Date(), updatedAt: new Date(), ...(input.advanceHead ? { lastSha: input.sha } : {}) };
   await db.update(protectedRepositories).set(update).where(eq(protectedRepositories.repo, input.repo));
 }

@@ -44,6 +44,7 @@ type Finding = {
   description: string; filePath: string; line: number; check: string;
 };
 type ScanReport = {
+  coverageStatus?: "complete" | "partial";
   repo: string; repoUrl: string; findings: Finding[];
   filesScanned: number; scannedAt: string;
 };
@@ -218,12 +219,12 @@ function CleanResult({ report }: { report: ScanReport }) {
       </div>
       <h2 className="mt-6 text-[24px] font-bold tracking-[-0.035em]">No high-signal issues found.</h2>
       <p className="mt-2.5 max-w-xl text-[14px] leading-6 text-muted-foreground">
-        VibeGuard checked all {report.filesScanned} files and did not find any of the security patterns it looks for.
+        VibeSane returned no findings from the checks completed on {report.filesScanned} files.
       </p>
       <div className="mt-6 flex flex-wrap gap-5 font-mono text-[11px] uppercase tracking-[0.1em] text-[#66763e]">
         <span>{report.filesScanned} files scanned</span>
         <span>•</span>
-        <span>clear result</span>
+        <span>{report.coverageStatus === 'complete' ? 'supported scope checked' : 'coverage unconfirmed'}</span>
       </div>
     </div>
   );
@@ -421,7 +422,7 @@ function LastScanCard({ scan, onView }: { scan: ScanReport; onView: () => void }
         </p>
         <p className="mt-0.5 text-[12px] text-muted-foreground">
           {total === 0
-            ? 'No issues found'
+            ? (scan.coverageStatus === 'complete' ? 'No findings in checked files' : 'No findings · coverage unconfirmed')
             : `${total} ${total === 1 ? 'finding' : 'findings'}${parts.length > 0 ? ' — ' + parts.join(', ') : ''}`}
         </p>
       </div>
@@ -865,6 +866,7 @@ function Home() {
       `VibeGuard report — ${displayReport.repo}`,
       `Repository: ${displayReport.repoUrl}`,
       `Scanned: ${formatDate(displayReport.scannedAt)}`,
+      `Coverage: ${displayReport.coverageStatus ?? "unconfirmed"}`,
       `Files scanned: ${displayReport.filesScanned}`,
       '',
       displayReport.findings.length ? 'Findings:' : 'No high-signal issues found.',
@@ -1015,7 +1017,10 @@ function Home() {
 
           {/* ── Results ── */}
           {displayReport && !isScanning && (
-            <Report copied={copied} onCopy={handleCopy} onRescan={handleRescan} report={displayReport} onBack={handleReset} />
+            <div>
+              {displayReport.coverageStatus !== 'complete' && <p role="status" className="border border-border bg-muted p-4 text-sm">Coverage is incomplete or unconfirmed. Review omitted files before relying on this result.</p>}
+              <Report copied={copied} onCopy={handleCopy} onRescan={handleRescan} report={displayReport} onBack={handleReset} />
+            </div>
           )}
         </div>
       </main>

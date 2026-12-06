@@ -1,8 +1,9 @@
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
 import { scanPublicRepository } from "../lib/scanner";
-import { scanRepositoryViaApi } from "../lib/apiScanner";
-import { runExtendedSecurityChecksV2 } from "../lib/extendedScannerV2";
+import { scanApiFiles } from "../lib/apiScanner";
+import { readRepositoryFilesWithStats } from "../lib/githubRepoReader";
+import { scanExtendedFilesV2 } from "../lib/extendedScannerV2";
 import { CORE_SECURITY_CHECKS, TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
 import { optionalAuth, type AuthedRequest } from "../middlewares/auth";
 import { getGithubTokenForUser } from "../lib/github";
@@ -55,41 +56,43 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
 
   try {
     let report;
-    let tokenUsed = Boolean(githubToken);
 
-    const extendedPromise = runExtendedSecurityChecksV2(parsed.data.repoUrl, githubToken);
+    let extendedFindings: ReturnType<typeof scanExtendedFilesV2> = [];
+    let extendedSucceeded = false;
+    let complete = false;
+    async function scanSnapshot(token?: string) {
+      const { owner, repo, files, coverage } = await readRepositoryFilesWithStats(parsed.data!.repoUrl, token);
+      const findings = scanApiFiles(files);
+      try {
+        extendedFindings = scanExtendedFilesV2(files);
+        extendedSucceeded = true;
+        complete = coverage.complete && files.length > 0;
+      } catch (error) {
+        req.log.warn({ err: error }, "Extended checks unavailable");
+      }
+      return { repo: owner + "/" + repo, repoUrl: parsed.data!.repoUrl, findings, filesScanned: files.length, scannedAt: new Date().toISOString() };
+    }
 
     try {
-      report = await scanRepositoryViaApi(parsed.data.repoUrl, githubToken);
+      report = await scanSnapshot(githubToken);
     } catch (firstError) {
       const status = errorStatus(firstError);
       const message = errorMessage(firstError);
       req.log.warn({ err: firstError, status }, "GitHub API scan failed; falling back to Git clone");
       try {
         report = await scanPublicRepository(parsed.data.repoUrl, githubToken);
-        tokenUsed = Boolean(githubToken);
       } catch (cloneError) {
         const cloneStatus = errorStatus(cloneError);
         const cloneMessage = errorMessage(cloneError);
         if (githubToken && (cloneStatus === 401 || cloneStatus === 403 || cloneStatus === 404)) {
           req.log.warn({ err: cloneError, status: cloneStatus }, "Authenticated Git clone failed; retrying API anonymously");
-          report = await scanRepositoryViaApi(parsed.data.repoUrl, undefined);
-          tokenUsed = false;
+          report = await scanSnapshot();
         } else {
           const wrapped = new Error(cloneMessage || message);
           Object.assign(wrapped, { status: cloneStatus ?? status ?? 502 });
           throw wrapped;
         }
       }
-    }
-
-    let extendedFindings: Awaited<ReturnType<typeof runExtendedSecurityChecksV2>> = [];
-    let extendedSucceeded = false;
-    try {
-      extendedFindings = await extendedPromise;
-      extendedSucceeded = true;
-    } catch (extendedError) {
-      req.log.warn({ err: extendedError }, "Extended security checks failed; returning core findings");
     }
 
     const normalizedExtended = extendedFindings.map((item) => ({
@@ -113,11 +116,11 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       findings,
       checksRun: extendedSucceeded ? TOTAL_SECURITY_CHECKS : CORE_SECURITY_CHECKS,
     };
-    cacheScanResult(finalReport.repo, finalReport);
+    if (complete) cacheScanResult(finalReport.repo, finalReport);
     if (req.userId) {
       try { await consumePublicScan(req.userId); } catch (error) { req.log.warn({ err: error }, "Could not record public scan usage"); }
     }
-    res.json(CreateScanResponse.parse(finalReport));
+    res.json(CreateScanResponse.parse({ ...finalReport, coverageStatus: complete ? "complete" : "partial" }));
   } catch (error) {
     const status = errorStatus(error);
     const message = errorMessage(error);

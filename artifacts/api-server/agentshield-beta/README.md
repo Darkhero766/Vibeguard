@@ -1,4 +1,4 @@
-# VibeSane Foxy 0.7.0-beta.8 — controlled release candidate
+# VibeSane Foxy 0.7.0-beta.9 — controlled release candidate
 
 **Status: unpublished and not approved for external distribution.** The npm package `@vibesane/foxy` has not been published. Do not treat this document as a public install announcement.
 
@@ -26,7 +26,7 @@ The builder prints the local archive path and SHA-256 evidence. For a POSIX loca
 
 ```sh
 npm install --global --prefix "$HOME/.local" --ignore-scripts \
-  "$PWD/artifacts/api-server/dist/vibesane-foxy-0.7.0-beta.8.tgz"
+  "$PWD/artifacts/api-server/dist/vibesane-foxy-0.7.0-beta.9.tgz"
 export PATH="$HOME/.local/bin:$PATH"
 vibesane --help
 vibesane mcp-doctor
