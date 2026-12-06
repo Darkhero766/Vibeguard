@@ -178,3 +178,9 @@ PR #70 remains draft/open/unmerged. The package is unpublished. No production de
 **No-go:** public release, npm publication, marking the PR ready, merging, deploying, or enabling a production completion gate.
 
 The candidate has cleared automated cross-platform qualification. It has not cleared independent security review, real installed-host acceptance, stack reconciliation or owner release approval.
+
+## 2026-12-06 verification
+
+The public beta.8 bootstrap matched the repository's installer. The beta.9 local package smoke reproduced its pinned 33-file digest using workspace-local dependencies. Keep the public bootstrap pointed at a published archive during rollout.
+
+The production website bundle contains the Sentry browser project endpoint. Receipt of a sanitized browser event still needs confirmation. The Supabase staging project has an enabled custom:clerk OIDC provider, and Clerk lists its exact staging callback. The Supabase authorize endpoint returned a redirect to the Clerk development issuer. A completed staging login, returning-user account continuity, production Clerk configuration and a competitive accuracy benchmark remain unverified.

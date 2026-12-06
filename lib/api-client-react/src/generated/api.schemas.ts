@@ -52,6 +52,7 @@ export interface Finding {
 }
 
 export interface ScanReport {
+  coverageStatus?: "complete" | "partial";
   repo: string;
   repoUrl: string;
   findings: Finding[];
