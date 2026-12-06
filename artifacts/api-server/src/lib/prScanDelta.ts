@@ -12,19 +12,25 @@ async function getChangedFiles(token: string, repo: string, baseSha: string, hea
   if (!mergeBaseSha || !/^[a-f0-9]{40}$/i.test(mergeBaseSha)) throw new Error("GitHub comparison omitted a valid merge base");
   const basePaths: string[] = [];
   const headPaths: string[] = [];
+  const renamedPaths = new Map<string, string>();
   for (const file of data.files) {
     if (!file.filename || !["modified", "added", "removed", "renamed", "copied", "changed"].includes(file.status)) throw new Error("Unknown comparison entry");
     if (file.status !== "removed") headPaths.push(file.filename);
-    if (file.status === "renamed" && !file.previous_filename) throw new Error("Missing previous path");
+    if (file.status === "renamed") {
+      if (!file.previous_filename) throw new Error("Missing previous path");
+      renamedPaths.set(file.previous_filename, file.filename);
+    }
     if (file.status !== "added" && file.status !== "copied") basePaths.push(file.previous_filename ?? file.filename);
   }
-  return { mergeBaseSha, basePaths, headPaths, count: data.files.length };
+  return { mergeBaseSha, basePaths, headPaths, renamedPaths, count: data.files.length };
 }
-function findingKey(finding: any): string { return `${finding.filePath}:${finding.line}:${finding.check}:${finding.title}`; }
+function findingKey(finding: { filePath: string; line: number; check: string; title: string }, path = finding.filePath) {
+  return JSON.stringify([path, finding.line, finding.check, finding.title]);
+}
 
 export async function scanDelta(repo: string, token: string, headSha: string, baseSha: string) {
   const repoUrl = `https://github.com/${repo}`;
-  const { mergeBaseSha, basePaths, headPaths, count } = await getChangedFiles(token, repo, baseSha, headSha);
+  const { mergeBaseSha, basePaths, headPaths, renamedPaths, count } = await getChangedFiles(token, repo, baseSha, headSha);
   async function scanRevision(sha: string, paths: string[]) {
     if (!paths.length) return { findings: [], filesScanned: 0 };
     const { files, coverage } = await readRepositoryFilesWithStats(`${repoUrl}?ref=${sha}`, token, paths);
@@ -32,7 +38,7 @@ export async function scanDelta(repo: string, token: string, headSha: string, ba
     return { findings: [...scanApiFiles(files), ...scanExtendedFilesV2(files)], filesScanned: files.length };
   }
   const [base, head] = await Promise.all([scanRevision(mergeBaseSha, basePaths), scanRevision(headSha, headPaths)]);
-  const seen = new Set(base.findings.map(findingKey));
+  const seen = new Set(base.findings.map(finding => findingKey(finding, renamedPaths.get(finding.filePath))));
   const findings = head.findings.filter(item => {
     const key = findingKey(item);
     if (seen.has(key)) return false;
