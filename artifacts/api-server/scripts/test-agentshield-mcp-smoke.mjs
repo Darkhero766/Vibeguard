@@ -32,8 +32,8 @@ let transport;
 let stderr = '';
 async function connectFoxy() {
   transport = new StdioClientTransport({
-    command: process.execPath,
-    args: [path.join(scripts, 'agentshield-mcp-stdio.mjs')],
+    command: process.env.FOXY_SMOKE_LAUNCHER || process.execPath,
+    args: process.env.FOXY_SMOKE_LAUNCHER ? [] : [path.join(scripts, 'agentshield-mcp-stdio.mjs')],
     cwd: api,
     env,
     stderr: 'pipe',
@@ -170,6 +170,13 @@ try {
 
   assert.equal(Object.hasOwn(changedResults, 'baselineContext'), false,
     'internal baseline storage metadata must never be exposed to MCP callers');
+  await writeFile(changedPath, '// Updated formatting only.\nexport function render(value) { return eval(value); }');
+  const partial = await client.callTool({ name: 'verify_remediation', arguments: {
+    workspace: repo, baseline_id: changedResults.scan_id,
+  } });
+  const partialResult = JSON.parse(partial.content[0].text);
+  assert.equal(partialResult.status, 'findings_remain');
+  assert.ok(partialResult.remaining.some(finding => finding.ruleId === 'eval_usage'));
   await writeFile(changedPath, 'export function render(value) { return String(value); }');
 
   // Restart the real STDIO server. The completed job and its baseline must be

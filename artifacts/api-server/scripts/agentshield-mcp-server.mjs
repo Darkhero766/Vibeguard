@@ -913,6 +913,15 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
       note: 'No supported changed source files remain. Remediation cannot be verified from the available changed-file scope.',
     };
   }
+  const retryBudget = Number(process.env.FOXY_REMEDIATION_RETRY_LIMIT ?? 3);
+  if (!Number.isSafeInteger(retryBudget) || retryBudget < 1 || retryBudget > 20) {
+    throw new Error('FOXY_REMEDIATION_RETRY_LIMIT must be an integer from 1 to 20.');
+  }
+  const consecutiveFailures = baseline.result.consecutiveFailures || 0;
+  if (consecutiveFailures >= retryBudget) return {
+    status: 'verification_incomplete', nextAction: 'request_human_review',
+    reason: 'consecutive_nonprogress_limit', retryBudget, scanExecuted: false, securityGuarantee: false,
+  };
   const provenanceBefore = await getBaselineProvenance();
   if (!sameProvenance(baseline, provenanceBefore)) return {
     status: 'verification_incomplete', baselineId, securityGuarantee: false,
@@ -966,7 +975,10 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
   if (!sameProvenance(provenanceAfter, currentProvenance)) {
     throw new Error('AgentShield scanner artifact changed before the verification baseline could be stored; status UNKNOWN.');
   }
-  const currentScanId = rememberBaseline(before.root, after.fingerprint, current, provenanceAfter).scanId;
+  const nextFailures = delta.remaining.length > 0 && delta.removed.length === 0
+    ? consecutiveFailures + 1 : 0;
+  const currentScanId = rememberBaseline(before.root, after.fingerprint,
+    { ...current, consecutiveFailures: nextFailures }, provenanceAfter).scanId;
   return {
     status,
     baselineId,
@@ -974,12 +986,18 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
     baselineFindings: baseline.result.totalFindings,
     currentFindings: current.totalFindings,
     evidence: {
+      scannerFingerprint: baseline.scannerFingerprint,
+      runtimeFingerprint: baseline.runtimeFingerprint,
       rulesetVersion: baseline.rulesetVersion,
       baselineFingerprint: baseline.fingerprint,
       currentFingerprint: after.fingerprint,
       scopeBaseCommit: before.baseCommit || null,
       interpretation: 'Removed means the scanner no longer detected the baseline pattern within the checked scope.',
     },
+    retryBudget, consecutiveFailures: nextFailures,
+    nextAction: nextFailures >= retryBudget ? 'request_human_review'
+      : delta.remaining.length ? 'review_remaining_findings'
+      : delta.newFindings.length ? 'review_new_findings' : 'run_behavior_tests',
     removed: delta.removed,
     remaining: delta.remaining,
     newFindings: delta.newFindings,

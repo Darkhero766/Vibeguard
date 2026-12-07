@@ -263,3 +263,6 @@ Recorded the exact release source, archive digest, package-content pin and owner
 
 ### Foxy beta.9 owner preview
 Published and installed in clean Linux CI with the pinned archive digest. Corrected the post-install smoke command and added scoped verification evidence on the development branch.
+
+### Public installer qualification
+Added a deployed-installer MCP smoke check, cosmetic-edit regression, bounded non-progress feedback and onboarding diagnostics.

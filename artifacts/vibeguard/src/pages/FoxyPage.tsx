@@ -338,13 +338,14 @@ export default function FoxyPage() {
                   <LockKeyhole size={14} /> Install unlocks after verified release
                 </button>
               )}
+              <details><summary>Installed but your agent cannot see Foxy?</summary><p>Open a terminal in your project, run <code>~/.local/bin/foxy install</code>, review the configuration, then restart your agent. Use <code>~/.local/bin/foxy doctor</code> for local diagnostics.</p></details>
               <div className="foxy-home-release-note" role="status">
                 <ShieldCheck size={17} />
                 <div>
-                  <b>{INSTALL_ENABLED ? 'Verified release available' : 'Beta release is not published yet'}</b>
+                  <b>{INSTALL_ENABLED ? 'Verified release available' : 'Installation is disabled for this deployment'}</b>
                   <p>{INSTALL_ENABLED
                     ? 'Verify the release identity and review the installation plan before continuing.'
-                    : 'This is a command preview only. Copy and installation stay locked until the immutable Beta.9 archive, SHA-256 metadata and release checks are verified.'}</p>
+                    : 'The published beta is available on GitHub. This deployment has disabled the copy button.'}</p>
                 </div>
               </div>
             </div>
