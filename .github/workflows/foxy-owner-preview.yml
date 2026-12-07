@@ -1,0 +1,44 @@
+name: Publish Foxy beta.9 owner preview
+on: workflow_dispatch
+permissions:
+  contents: write
+concurrency: foxy-beta-9-publication
+jobs:
+  publish:
+    if: github.actor == 'Darkhero766' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: 33a1a89622412157f9356fec66a59d9b21deff32
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.23.0
+      - run: pnpm install --frozen-lockfile
+      - working-directory: artifacts/api-server
+        run: |
+          node scripts/build-agentshield.mjs
+          node scripts/test-agentshield-mcp.mjs
+          node scripts/test-agentshield-mcp-smoke.mjs
+          node scripts/package-agentshield-beta.mjs
+          echo '631ff1cb74da4024c467b4b1b1e3ee1cf9a4d5fd2d66e0694588076c7f06dac7  dist/vibesane-foxy-0.7.0-beta.9.tgz' | sha256sum -c -
+      - name: Publish exact preview archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=foxy-v0.7.0-beta.9
+          if test -n "$(git ls-remote --tags origin "refs/tags/$tag")"; then
+            git fetch origin "refs/tags/$tag:refs/tags/$tag"
+            test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
+          fi
+          gh release create "$tag" artifacts/api-server/dist/vibesane-foxy-0.7.0-beta.9.tgz --target "$(git rev-parse HEAD)" --prerelease --latest=false --title 'Foxy MCP 0.7.0-beta.9 owner preview' --notes 'Owner-authorized preview with post-edit MCP verification. Independent scanner accuracy validation is pending.'
+      - name: Test published bootstrap from clean home
+        run: |
+          export HOME="$(mktemp -d)"
+          bash artifacts/api-server/scripts/install-candidate.sh </dev/null
+          "$HOME/.local/bin/foxy" --version
