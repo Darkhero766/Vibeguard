@@ -36,9 +36,15 @@ jobs:
             git fetch origin "refs/tags/$tag:refs/tags/$tag"
             test "$(git rev-parse "$tag^{commit}")" = "$(git rev-parse HEAD)"
           fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release download "$tag" --pattern 'vibesane-foxy-0.7.0-beta.9.tgz' --dir "$RUNNER_TEMP"
+            cmp artifacts/api-server/dist/vibesane-foxy-0.7.0-beta.9.tgz "$RUNNER_TEMP/vibesane-foxy-0.7.0-beta.9.tgz"
+            exit 0
+          fi
           gh release create "$tag" artifacts/api-server/dist/vibesane-foxy-0.7.0-beta.9.tgz --target "$(git rev-parse HEAD)" --prerelease --latest=false --title 'Foxy MCP 0.7.0-beta.9 owner preview' --notes 'Owner-authorized preview with post-edit MCP verification. Independent scanner accuracy validation is pending.'
       - name: Test published bootstrap from clean home
         run: |
           export HOME="$(mktemp -d)"
           bash artifacts/api-server/scripts/install-candidate.sh </dev/null
-          "$HOME/.local/bin/foxy" --version
+          "$HOME/.local/bin/foxy" --help > "$RUNNER_TEMP/foxy-help"
+          grep -F "vibesane install" "$RUNNER_TEMP/foxy-help"

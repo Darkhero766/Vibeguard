@@ -260,3 +260,6 @@ Do not treat a green build alone as proof that SUE is correct. Changes must be v
 
 ### Foxy 0.7.0-beta.9 preview preparation
 Recorded the exact release source, archive digest, package-content pin and owner-signing statement. The public installer promotion is pending publication and a clean installation test.
+
+### Foxy beta.9 owner preview
+Published and installed in clean Linux CI with the pinned archive digest. Corrected the post-install smoke command and added scoped verification evidence on the development branch.

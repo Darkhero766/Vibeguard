@@ -189,3 +189,5 @@ The beta.9 release candidate uses artifacts/api-server/scripts/install-candidate
 
 ## Owner-signed beta.9 preview
 The solo-maintainer preview uses owner sign-off. The exact release statement is in docs/releases/foxy-beta.9-preview.txt. Sign its original bytes with the owner's established signing key. Verify the detached signature against the owner's trusted fingerprint and verify the locally rebuilt archive hash before uploading the archive, release statement and signature to a GitHub draft prerelease targeting the specified commit. Verify draft assets before publishing. Test the candidate installer from the immutable source commit in a fresh home against the public release before promoting it. The statement alone is unsigned. No third-party accuracy certification is claimed.
+
+Release run 47789517207 published beta.9 and verified its archive during installation. The subsequent unsupported --version command exited 2. Use --help to smoke-test the installed CLI. New MCP evidence fields require a subsequent package version.
