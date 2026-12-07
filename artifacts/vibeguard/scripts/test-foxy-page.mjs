@@ -27,7 +27,7 @@ const pinnedPackageContentSha256 = installer.match(/^readonly EXPECTED_PACKAGE_C
 assert.ok(pinnedPackageContentSha256, 'The public installer must contain a valid measured package-content SHA-256 pin.');
 assert.ok(page.includes('24.22.3+') && page.includes('26.13.1+'), 'The public page must advertise the patched Node.js LTS floors.');
 assert.ok(page.includes("VITE_FOXY_BETA_INSTALL_ENABLED === 'true'"), 'Public installation must require an explicit build-time opt-in.');
-assert.ok(page.includes('Beta release is not published yet'), 'The page must state when installation is unavailable.');
+assert.ok(page.includes('Installation is disabled for this deployment'), 'The page must state when installation is unavailable.');
 assert.ok(page.includes('No precision, recall, or vulnerability-free claim is published'), 'The public page must not imply unmeasured scanner accuracy.');
 assert.match(page, /read-only/i, 'The page must explain the read-only MCP boundary.');
 assert.ok(page.includes('cooperative'), 'The page must disclose the cooperative completion-gate limitation.');
@@ -56,7 +56,7 @@ assert.ok(!page.includes('VITE_FOXY_BETA_INSTALL_ENABLED === true'), 'The instal
 assert.ok(archivedConcept.includes('ON HOLD') && archivedConcept.includes('775be90b4c2b8aa52e658b1d8b9dc1ccfd604fd2'), 'The unapproved violet/orbital design must remain archived and recoverable.');
 
 assert.ok(page.includes('foxy-home-review-demo') && page.includes('ILLUSTRATIVE PRODUCT PREVIEW') && page.includes('NO LIVE SCAN'), 'The product walkthrough must be clearly marked as illustrative, not live scan evidence.');
-assert.ok(page.includes('INSTALL COMMAND PREVIEW') && page.includes('command preview only'), 'The install panel must distinguish an unpublished command preview from an active installer.');
+assert.ok(page.includes('INSTALL COMMAND PREVIEW') && page.includes('This deployment has disabled the copy button.'), 'The install panel must distinguish an unpublished command preview from an active installer.');
 assert.ok(styles.includes('.foxy-home-review-demo') && styles.includes('.foxy-home-review-finding') && styles.includes('foxy-home-review-body'), 'The product walkthrough must have responsive, scoped review-workbench styling.');
 
 console.log('Foxy website source contract passed.');
