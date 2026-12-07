@@ -180,6 +180,12 @@ export default function FoxyPage() {
               </p>
             </div>
 
+            <details><summary>Replay a verified beta.9 MCP session</summary>
+              <ol><li>The installed MCP scanned a synthetic JavaScript file and reported <code>eval_usage</code>.</li>
+              <li>A formatting-only edit retained the finding. Foxy returned <code>findings_remain</code>.</li>
+              <li>After replacing the evaluation with string conversion and restarting MCP, Foxy recovered the baseline and returned <code>rescan_clean</code>. This verifies disappearance of the static pattern.</li></ol>
+              <a href="https://github.com/Darkhero766/Vibeguard/blob/9a70ebac37a9d826b0706b9a6391584e448beb17/artifacts/api-server/scripts/test-agentshield-mcp-smoke.mjs">Reproduce this synthetic check</a>
+            </details>
             <figure className="foxy-home-review-demo" aria-label="Illustrative Foxy security review interface">
               <figcaption>ILLUSTRATIVE PRODUCT PREVIEW · NO LIVE SCAN</figcaption>
               <div className="foxy-home-review-window">
