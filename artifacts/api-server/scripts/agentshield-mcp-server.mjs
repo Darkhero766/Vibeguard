@@ -900,7 +900,7 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
     };
   }
   if (before.fingerprint === baseline.fingerprint) {
-    return { status: 'no_changes_since_baseline', baselineId, securityGuarantee: false, note: 'Workspace is unchanged since the named baseline; no remediation verification was performed.' };
+    return { status: 'no_changes_since_baseline', nextAction: 'stop_until_workspace_changes', scanExecuted: false, baselineId, securityGuarantee: false, note: 'Workspace is unchanged since the named baseline; no remediation verification was performed.' };
   }
   if (!before.candidatePaths.length) {
     baselineStore.delete(baselineId);
@@ -973,6 +973,13 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
     currentScanId,
     baselineFindings: baseline.result.totalFindings,
     currentFindings: current.totalFindings,
+    evidence: {
+      rulesetVersion: baseline.rulesetVersion,
+      baselineFingerprint: baseline.fingerprint,
+      currentFingerprint: after.fingerprint,
+      scopeBaseCommit: before.baseCommit || null,
+      interpretation: 'Removed means the scanner no longer detected the baseline pattern within the checked scope.',
+    },
     removed: delta.removed,
     remaining: delta.remaining,
     newFindings: delta.newFindings,
