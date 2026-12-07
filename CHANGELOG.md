@@ -266,3 +266,6 @@ Published and installed in clean Linux CI with the pinned archive digest. Correc
 
 ### Public installer qualification
 Added a deployed-installer MCP smoke check, cosmetic-edit regression, bounded non-progress feedback and onboarding diagnostics.
+
+### Foxy beta.10 candidate
+Reserve exact line matches before pairing moved duplicates. The preview workflow now qualifies three OS runners before publishing the digest-pinned package from its dispatch commit. The public channel stays on beta.9 pending published-asset verification.

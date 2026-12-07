@@ -533,9 +533,23 @@ export function compareFindings(previous, current) {
     if (!buckets.has(key)) buckets.set(key, []);
     buckets.get(key).push({ finding, index, used: false });
   });
+  // Reserve line-exact matches before trying to match shifted occurrences.
+  const exactLines = new Map();
+  for (const original of previous) {
+    const match = buckets.get(findingKey(original))?.find(item =>
+      !item.used && Number.isSafeInteger(original.line) && original.line === item.finding.line);
+    if (match) {
+      match.used = true;
+      exactLines.set(original, match);
+    }
+  }
   const removed = [];
   const remaining = [];
   for (const baseline of previous) {
+    if (exactLines.has(baseline)) {
+      remaining.push(baseline);
+      continue;
+    }
     const candidates = buckets.get(findingKey(baseline)) || [];
     const available = candidates.filter((item) => !item.used);
     const exact = available.find((item) => item.finding.line === baseline.line);

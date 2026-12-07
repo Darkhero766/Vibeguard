@@ -223,6 +223,11 @@ test('finding comparison distinguishes removed, remaining and newly introduced f
   );
   assert.equal(duplicates.removed.length, 1);
   assert.equal(duplicates.newFindings.length, 2);
+  const first = { ...make('dup.js', 'rule'), line: 2 };
+  const second = { ...first, line: 10 };
+  const exact = compareFindings([first, second], [second]);
+  assert.deepEqual(exact.remaining, [second]);
+  assert.deepEqual(exact.removed, [first]);
   const multiplicity = compareFindings(
     [make('dup.js', 'rule-x', 'same finding'), make('dup.js', 'rule-x', 'same finding')],
     [make('dup.js', 'rule-x', 'same finding')],
