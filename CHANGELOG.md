@@ -257,3 +257,6 @@ Final verification scan (Darkhero766/Vibeguard): 0 findings, 100 files scanned.
 
 Do not treat a green build alone as proof that SUE is correct. Changes must be validated at three levels: deterministic regression tests, real-world crawl/benchmark behavior, and production deployment/runtime behavior. Preserve the existing 50-check applicability contract unless a requirement is intentionally changed and covered by a new regression scenario.
 
+
+### Foxy 0.7.0-beta.9 preview preparation
+Recorded the exact release source, archive digest, package-content pin and owner-signing statement. The public installer promotion is pending publication and a clean installation test.

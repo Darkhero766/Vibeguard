@@ -1,0 +1,9 @@
+VibeSane owner release authorization
+Channel: owner-signed preview
+Repository: Darkhero766/Vibeguard
+Tag: foxy-v0.7.0-beta.9
+Commit: 33a1a89622412157f9356fec66a59d9b21deff32
+Asset: vibesane-foxy-0.7.0-beta.9.tgz
+SHA256: 631ff1cb74da4024c467b4b1b1e3ee1cf9a4d5fd2d66e0694588076c7f06dac7
+Package content SHA256: 7f4af17a6e068786ac5c78653bd622e3a1119bcd7df9db7c410dff5b854f2caa
+This preview includes agent remediation guidance and post-edit verification. Local qualification passed 34 MCP tests and a stdio smoke test. Independent scanner accuracy validation is pending. Signing authorizes publication of exactly this prerelease and archive.
