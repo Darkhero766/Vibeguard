@@ -597,6 +597,9 @@ test('MCP committed-diff scan, list and verification retain the same base-ref sc
     await exec('git', ['-C', root, 'commit', '-qm', 'second committed update']);
     const verified = await verifyRemediation(root, first.scanId, { baseRef: 'agentshield-base' });
     assert.equal(verified.status, 'rescan_clean');
+    assert.equal(verified.remediationEvidence, 'no_baseline_pattern_removal_observed');
+    assert.equal(verified.behaviorVerification, 'requires_project_tests');
+    assert.match(verified.note, /no detected finding to verify as fixed/i);
     assert.ok(verified.currentScanId);
     const currentBaseline = await listFindings(root, verified.currentScanId, { baseRef: 'agentshield-base' });
     assert.equal(currentBaseline.status, 'complete');

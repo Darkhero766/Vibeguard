@@ -1016,10 +1016,14 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
     remaining: delta.remaining,
     newFindings: delta.newFindings,
     verificationLevel: 'complete_static_rescan_only',
+    remediationEvidence: delta.removed.length ? 'baseline_patterns_no_longer_detected' : 'no_baseline_pattern_removal_observed',
+    behaviorVerification: 'requires_project_tests',
     runtimeTestsExecuted: false,
     securityGuarantee: false,
     note: status === 'rescan_clean'
-      ? 'No baseline findings remain in this complete static re-scan. Runtime behavior and application-wide security remain unverified.'
+      ? delta.removed.length
+        ? 'Baseline patterns were no longer detected in the checked scope. Run project tests to verify the intended behavior.'
+        : 'No static findings were reported before or after the edit. There is no detected finding to verify as fixed. Run project tests to verify the intended behavior.'
       : 'Review remaining and newly detected findings; static re-scan is not a security certification.',
   };
 }

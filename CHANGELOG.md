@@ -274,3 +274,6 @@ Reserve exact line matches before pairing moved duplicates. The preview workflow
 Fixed archive inspection on Windows Git Bash, shared the revision-local occurrence key between PR and repository scans, linked the three product surfaces, and replaced static dashboard coverage percentages with observed finding counts.
 
 Promoted the published beta.10 installer and linked the qualification replay from the Foxy hero.
+
+### Verification clarity
+Foxy distinguishes an empty static recheck from a detected pattern disappearing. Added a release audit command that hashes the downloaded preview archive against the checked-in pin.
