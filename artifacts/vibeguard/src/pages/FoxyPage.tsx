@@ -8,7 +8,6 @@ import {
   Clipboard,
   Code2,
   Eye,
-  Github,
   KeyRound,
   Lock,
   LockKeyhole,
@@ -98,7 +97,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.9</div>
+              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.10</div>
               <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
@@ -113,8 +112,8 @@ export default function FoxyPage() {
                 <a href="#install" className="foxy-home-button foxy-home-button-primary">
                   <Terminal size={16} /> Get Foxy for your agent <ArrowRight size={15} />
                 </a>
-                <a href="https://github.com/Darkhero766/Vibeguard" target="_blank" rel="noopener noreferrer" className="foxy-home-button foxy-home-button-secondary">
-                  <Github size={16} /> Explore source
+                <a href="#verification-replay" className="foxy-home-button foxy-home-button-secondary">
+                  <Eye size={16} /> See verification evidence
                 </a>
               </div>
               <div className="foxy-home-trust">
@@ -180,14 +179,15 @@ export default function FoxyPage() {
                 The interface at right is a static example, not a live scan or a claim
                 about measured detection accuracy.
               </p>
-            </div>
-
-            <details><summary>Replay a verified beta.9 MCP session</summary>
+            <details id="verification-replay" className="foxy-replay"><summary>Replay a verified beta.9 MCP session</summary>
               <ol><li>The installed MCP scanned a synthetic JavaScript file and reported <code>eval_usage</code>.</li>
               <li>A formatting-only edit retained the finding. Foxy returned <code>findings_remain</code>.</li>
               <li>After replacing the evaluation with string conversion and restarting MCP, Foxy recovered the baseline and returned <code>rescan_clean</code>. This verifies disappearance of the static pattern.</li></ol>
               <a href="https://github.com/Darkhero766/Vibeguard/blob/9a70ebac37a9d826b0706b9a6391584e448beb17/artifacts/api-server/scripts/test-agentshield-mcp-smoke.mjs">Reproduce this synthetic check</a>
             </details>
+            </div>
+
+
             <figure className="foxy-home-review-demo" aria-label="Illustrative Foxy security review interface">
               <figcaption>ILLUSTRATIVE PRODUCT PREVIEW · NO LIVE SCAN</figcaption>
               <div className="foxy-home-review-window">

@@ -1527,3 +1527,9 @@ main:has(#repo-url) section.vg-rise > div.flex.flex-wrap.items-center.gap-y-3.bo
 @media (prefers-reduced-motion: reduce) {
   .foxy-home-review-window { scroll-behavior: auto; }
 }
+
+.foxy-replay { margin-block: 1.5rem; padding: 1rem 1.25rem; border: 1px solid currentColor; scroll-margin-top: 6rem; }
+.foxy-replay summary { cursor: pointer; font-weight: 650; }
+.foxy-replay ol { list-style: decimal; padding-inline-start: 1.4rem; margin-block: 1rem; }
+.foxy-replay li { margin-block: .65rem; line-height: 1.55; }
+.foxy-replay a { text-decoration: underline; text-underline-offset: .2em; }
