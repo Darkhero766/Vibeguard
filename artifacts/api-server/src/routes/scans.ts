@@ -1,3 +1,4 @@
+import { findingOccurrenceKey } from "../lib/findingOccurrence";
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
 import { scanPublicRepository } from "../lib/scanner";
@@ -100,10 +101,10 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       severity: item.severity === "Low" ? "Medium" : item.severity,
     }));
 
-    const seen = new Set(report.findings.map((f) => `${f.filePath}:${f.line}:${f.check}:${f.title}`));
+    const seen = new Set(report.findings.map(f => findingOccurrenceKey(f)));
     const findings = [...report.findings];
     for (const item of normalizedExtended) {
-      const key = `${item.filePath}:${item.line}:${item.check}:${item.title}`;
+      const key = findingOccurrenceKey(item);
       if (!seen.has(key)) {
         seen.add(key);
         findings.push(item);

@@ -1,3 +1,4 @@
+import { ProductNavigation } from '@/components/ProductNavigation';
 import { Link } from 'wouter';
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
@@ -18,7 +19,7 @@ const PAGES: Record<string, SeoConfig> = {
     title: 'GitHub Security Scanner | VibeSane',
     description: 'Scan GitHub repositories for vulnerabilities, secrets, and risky code before they ship with VibeSane.',
     eyebrow: 'GITHUB SECURITY SCANNER',
-    heading: 'Find security problems before they become production problems.',
+    heading: 'Scan a GitHub repository for security findings.',
     intro: 'VibeSane scans GitHub code for high-signal security issues, exposed credentials, dangerous patterns, and vulnerabilities—so developers can ship with more confidence.',
     points: ['Detect exposed secrets and credentials', 'Surface high-signal security patterns', 'Review findings with file and line context', 'Scan changes before they reach production'],
   },
@@ -26,7 +27,7 @@ const PAGES: Record<string, SeoConfig> = {
     title: 'GitHub Protection for Every Code Change | VibeSane',
     description: 'Protect GitHub repositories by scanning code changes for newly introduced security issues with VibeSane.',
     eyebrow: 'GITHUB PROTECTION',
-    heading: 'A security layer between your code change and production.',
+    heading: 'Review the security impact of a pull request.',
     intro: 'VibeSane brings security checks directly into the GitHub workflow, helping teams catch newly introduced risks while a change is still easy to fix.',
     points: ['Focus on security issues introduced by changes', 'Keep risky code from quietly shipping', 'Give developers actionable findings', 'Fit security into the existing GitHub workflow'],
   },
@@ -122,6 +123,7 @@ export default function SEOPage({ path }: { path: string }) {
   return (
     <div className="min-h-screen bg-background text-foreground">
       <Nav />
+      <ProductNavigation current={path} />
       <main>
         <section className="mx-auto max-w-6xl px-5 pb-20 pt-16 sm:px-8 sm:pt-24">
           <div className="max-w-3xl">
@@ -131,7 +133,7 @@ export default function SEOPage({ path }: { path: string }) {
             <h1 className="mt-6 text-4xl font-bold tracking-[-0.045em] sm:text-6xl">{config.heading}</h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">{config.intro}</p>
             <Link href="/auth?mode=signup" className="vg-button mt-8 inline-flex items-center gap-2 border border-primary bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90">
-              Scan your repository <ArrowRight size={16} />
+              {path === '/github-protection' ? 'Connect GitHub for PR review' : 'Scan your repository'} <ArrowRight size={16} />
             </Link>
           </div>
         </section>

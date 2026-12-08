@@ -269,3 +269,6 @@ Added a deployed-installer MCP smoke check, cosmetic-edit regression, bounded no
 
 ### Foxy beta.10 candidate
 Reserve exact line matches before pairing moved duplicates. The preview workflow now qualifies three OS runners before publishing the digest-pinned package from its dispatch commit. The public channel stays on beta.9 pending published-asset verification.
+
+### Release qualification and product navigation
+Fixed archive inspection on Windows Git Bash, shared the revision-local occurrence key between PR and repository scans, linked the three product surfaces, and replaced static dashboard coverage percentages with observed finding counts.

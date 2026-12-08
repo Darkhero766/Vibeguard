@@ -1,3 +1,4 @@
+import { findingOccurrenceKey } from "./findingOccurrence";
 import { scanApiFiles } from "./apiScanner";
 import { readRepositoryFilesWithStats } from "./githubRepoReader";
 import { scanExtendedFilesV2 } from "./extendedScannerV2";
@@ -24,9 +25,7 @@ async function getChangedFiles(token: string, repo: string, baseSha: string, hea
   }
   return { mergeBaseSha, basePaths, headPaths, renamedPaths, count: data.files.length };
 }
-function findingKey(finding: { filePath: string; line: number; check: string; title: string }, path = finding.filePath) {
-  return JSON.stringify([path, finding.line, finding.check, finding.title]);
-}
+
 
 export async function scanDelta(repo: string, token: string, headSha: string, baseSha: string) {
   const repoUrl = `https://github.com/${repo}`;
@@ -38,9 +37,9 @@ export async function scanDelta(repo: string, token: string, headSha: string, ba
     return { findings: [...scanApiFiles(files), ...scanExtendedFilesV2(files)], filesScanned: files.length };
   }
   const [base, head] = await Promise.all([scanRevision(mergeBaseSha, basePaths), scanRevision(headSha, headPaths)]);
-  const seen = new Set(base.findings.map(finding => findingKey(finding, renamedPaths.get(finding.filePath))));
+  const seen = new Set(base.findings.map(finding => findingOccurrenceKey(finding, renamedPaths.get(finding.filePath))));
   const findings = head.findings.filter(item => {
-    const key = findingKey(item);
+    const key = findingOccurrenceKey(item);
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
