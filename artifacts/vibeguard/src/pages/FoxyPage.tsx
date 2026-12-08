@@ -1,3 +1,4 @@
+import { ProductNavigation } from '@/components/ProductNavigation';
 import { useState } from 'react';
 import {
   Activity,
@@ -92,6 +93,7 @@ export default function FoxyPage() {
   return (
     <div className="foxy-page foxy-home min-h-screen">
       <Nav />
+      <ProductNavigation current="/foxy" />
       <main>
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">

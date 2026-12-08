@@ -197,7 +197,10 @@ try {
     'Release validator must derive its expected version and verify package content-manifest evidence from the package builder.');
   assert(!releaseValidatorSource.includes('0.7.0-beta.4'),
     'Release validator must not retain a stale beta.4 version gate.');
-  const packagedReadme = await run('tar', ['-xOf', archive, 'package/README.md']);
+  // Git Bash tar treats a Windows drive prefix as a remote host.
+  const readArchiveMember = member => run('tar', ['-xOf', path.basename(archive), member],
+    { cwd: path.dirname(archive) });
+  const packagedReadme = await readArchiveMember('package/README.md');
   const requiredReadmeText = [
     'vibesane connect', '--completion-gate enforce', '--base-ref origin/main',
     'VIBESANE_ALLOWED_ROOTS_JSON', 'mcp-doctor', 'Codex Stop hooks',
@@ -220,12 +223,12 @@ try {
   assert(packagedReadme.stdout.includes('not published')
     && packagedReadme.stdout.includes('owner-approved registry publication'),
     'Packaged README must not imply public npx installation is available before release approval.');
-  const archivedManifest = JSON.parse((await run('tar', ['-xOf', archive, 'package/package.json'])).stdout);
+  const archivedManifest = JSON.parse((await readArchiveMember('package/package.json')).stdout);
   assert(archivedManifest.license === 'Apache-2.0'
     && archivedManifest.files?.includes('LICENSE') && archivedManifest.files?.includes('NOTICE'),
     'The npm archive manifest must declare Apache-2.0 and explicitly include LICENSE and NOTICE.');
-  const archivedLicense = await run('tar', ['-xOf', archive, 'package/LICENSE']);
-  const archivedNotice = await run('tar', ['-xOf', archive, 'package/NOTICE']);
+  const archivedLicense = await readArchiveMember('package/LICENSE');
+  const archivedNotice = await readArchiveMember('package/NOTICE');
   assert(archivedLicense.stdout.includes('Apache License')
     && archivedLicense.stdout.includes('Version 2.0, January 2004'),
     'The npm archive is missing the full Apache License 2.0 text.');
