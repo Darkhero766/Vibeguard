@@ -3,6 +3,7 @@ import { Link } from 'wouter';
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { EvidenceDemo, WorkflowScene } from '@/components/VisualWorkbench';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
@@ -162,6 +163,10 @@ export default function SEOPage({ path }: { path: string }) {
           </div>
         </section>
 
+        {(path === '/github-protection' || path === '/github-security-scanner') && <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-24 vs-split">
+          <div><p className="vs-eyebrow">Evidence, not assumptions</p><h2 className="text-4xl sm:text-5xl">Understand the review.</h2><p className="mt-4 text-muted-foreground">Explore how example findings change after edits. A decrease does not prove a fix.</p></div><EvidenceDemo/>
+        </section>}
+        {path === '/github-protection' && <section className="mx-auto max-w-6xl px-5 pb-16 sm:px-8"><h2 className="mb-8 text-3xl">From agent to review.</h2><WorkflowScene/></section>}
         <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-20">
           <div className="rounded-xl border border-border bg-card p-7 sm:p-10">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">READY TO CHECK YOUR CODE?</p>

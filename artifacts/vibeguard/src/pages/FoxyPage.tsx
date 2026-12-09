@@ -1,4 +1,5 @@
 import { ProductNavigation } from '@/components/ProductNavigation';
+import { WorkflowScene } from '@/components/VisualWorkbench';
 import { useState } from 'react';
 import {
   Activity,
@@ -365,6 +366,7 @@ export default function FoxyPage() {
           </p>
         </section>
 
+        <section className="foxy-home-wrap vs-section"><p className="vs-eyebrow">The development workflow</p><h2>Local review. Broader context.</h2><WorkflowScene/></section>
         <section className="foxy-home-final">
           <div className="foxy-home-wrap foxy-home-final-inner">
             <div>
