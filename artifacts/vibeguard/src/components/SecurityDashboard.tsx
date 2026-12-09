@@ -6,7 +6,7 @@ import { ProtectRepositoryPanel } from './ProtectRepositoryPanel';
 import { ProtectionActivity } from './ProtectionActivity';
 
 type Finding = { severity: 'Critical' | 'High' | 'Medium'; title: string; filePath: string; line: number };
-type Scan = { repo: string; repoUrl: string; findings: Finding[]; filesScanned: number; scannedAt: string };
+type Scan = { coverageStatus?: "complete" | "partial"; repo: string; repoUrl: string; findings: Finding[]; filesScanned: number; scannedAt: string };
 type ProtectedRepository = { repo: string; repoUrl: string; baselineSha: string; lastSha: string; status: string; lastScore: number; criticalCount: number; highCount: number; mediumCount: number; };
 type Props = { firstName: string; lastScan: Scan | null; usage: { scans_used: number; scans_limit: number; plan?: string | null } | null; isAtLimit: boolean; onViewLastScan: () => void; onProtect: () => void };
 const TOTAL_CHECKS = 50;
@@ -16,7 +16,7 @@ const PROTECTION_CACHE_TTL_MS = 2 * 60 * 1000;
 const PROTECTION_REFRESH_MS = 2 * 60 * 1000;
 
 function score(scan: Scan | null) {
-  if (!scan) return null;
+  if (!scan || scan.coverageStatus !== "complete" || scan.filesScanned <= 0) return null;
   const critical = scan.findings.filter((f) => f.severity === 'Critical').length;
   const high = scan.findings.filter((f) => f.severity === 'High').length;
   const medium = scan.findings.filter((f) => f.severity === 'Medium').length;
@@ -47,12 +47,12 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
   const protectedRepo = protectedRepos.find((repo) => repo.repo === selectedRepoName) ?? protectedRepos.find((repo) => repo.repo === lastScan?.repo) ?? protectedRepos[0] ?? null;
   const selectedRepo = selectedRepoName ?? protectedRepo?.repo ?? lastScan?.repo ?? null;
   const selectedScan = lastScan?.repo === selectedRepo ? lastScan : null;
-  const securityScore = score(selectedScan) ?? (protectedRepo?.lastScore ?? null);
+  const securityScore = selectedScan ? score(selectedScan) : (protectedRepo?.lastScore ?? null);
   const critical = selectedScan?.findings.filter((f) => f.severity === 'Critical').length ?? protectedRepo?.criticalCount ?? 0;
   const high = selectedScan?.findings.filter((f) => f.severity === 'High').length ?? protectedRepo?.highCount ?? 0;
   const medium = selectedScan?.findings.filter((f) => f.severity === 'Medium').length ?? protectedRepo?.mediumCount ?? 0;
   const totalFindings = selectedScan?.findings.length ?? (critical + high + medium);
-  const isClear = Boolean((selectedScan && totalFindings === 0) || (protectedRepo && !selectedScan && protectedRepo.lastScore >= 100 && totalFindings === 0));
+  const isClear = Boolean(selectedScan && selectedScan.coverageStatus === "complete" && selectedScan.filesScanned > 0 && totalFindings === 0);
   const remaining = usage ? Math.max(0, (isPro ? PRO_SCAN_LIMIT : usage.scans_limit) - usage.scans_used) : null;
   const hasProtection = protectedRepos.length > 0;
   const repoName = selectedRepo ?? 'repository';
@@ -124,7 +124,7 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
   if (showRepository && selectedScan) return <RepositorySecurityCenter repo={selectedScan.repo} repoUrl={selectedScan.repoUrl} score={securityScore ?? 0} findings={selectedScan.findings} filesScanned={selectedScan.filesScanned} scannedAt={selectedScan.scannedAt} protected onBack={() => setShowRepository(false)} />;
 
   return (
-    <section className="mt-12 sm:mt-16">
+    <section className="vs-dashboard mt-6 sm:mt-10">
       <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-3">
@@ -133,8 +133,8 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
               {isPro && <Crown size={11} />} {isPro ? 'Pro' : 'Free'}
             </span>
           </div>
-          <h1 className="mt-4 text-[42px] font-extrabold leading-[0.98] tracking-[-0.055em] sm:text-[58px]">Good to see you, {firstName}.</h1>
-          <p className="mt-4 max-w-[510px] text-[15px] leading-6 text-muted-foreground">Protect your code once, then let VibeGuard watch every push and pull request.</p>
+          <h1 className="mt-4 text-[42px] font-extrabold leading-[0.98] tracking-[-0.055em] sm:text-[58px]">Welcome back, {firstName}.</h1>
+          <p className="mt-4 max-w-[510px] text-[15px] leading-6 text-muted-foreground">Review repository protection, recent findings and scan activity.</p>
         </div>
         <button type="button" onClick={() => { onProtect(); setShowProtectPanel(true); }} disabled={isAtLimit} className="vg-button vg-focus inline-flex min-h-12 items-center justify-center gap-2 border-2 border-foreground bg-primary px-5 py-3 text-[13px] font-bold text-primary-foreground shadow-[4px_4px_0_hsl(var(--foreground))] transition-transform hover:-translate-y-0.5 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50">+ Protect repository <ArrowRight size={15} /></button>
       </div>
@@ -173,7 +173,7 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
           </div>
           <div className="relative mt-8 flex flex-wrap items-end justify-between gap-5 border-t border-background/15 pt-5">
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[10px] uppercase tracking-[0.1em] text-background/60"><span>{hasProtection ? `Protected · ${repoName}` : 'No repository protected yet'}</span><span>{selectedScan?.filesScanned ?? 0} files scanned</span><span>50 checks</span></div>
-            {totalFindings > 0 ? <button type="button" onClick={openSecurityCenter} className="vg-button vg-focus inline-flex items-center gap-2 border-2 border-background bg-primary px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-primary-foreground shadow-[4px_4px_0_hsl(var(--background))]"><Wrench size={14} />Review &amp; fix findings<ArrowRight size={13} /></button> : selectedScan ? <span className="inline-flex items-center gap-2 border border-[#aebe8c]/70 bg-[#eef1e4]/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#d8e2bd]"><ShieldCheck size={13} />All clear</span> : hasProtection ? <span className="inline-flex items-center gap-2 border border-[#aebe8c]/70 bg-[#eef1e4]/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#d8e2bd]"><ShieldCheck size={13} />Protection active</span> : <button type="button" onClick={() => { onProtect(); setShowProtectPanel(true); }} disabled={isAtLimit} className="inline-flex items-center gap-2 border-2 border-background bg-primary px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-primary-foreground shadow-[4px_4px_0_hsl(var(--background))] disabled:opacity-50">Connect GitHub &amp; protect <ArrowRight size={13} /></button>}
+            {totalFindings > 0 ? <button type="button" onClick={openSecurityCenter} className="vg-button vg-focus inline-flex items-center gap-2 border-2 border-background bg-primary px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-primary-foreground shadow-[4px_4px_0_hsl(var(--background))]"><Wrench size={14} />Review &amp; fix findings<ArrowRight size={13} /></button> : selectedScan ? <span className="inline-flex items-center gap-2 border border-background/30 px-3 py-2 text-xs">{isClear ? "No findings detected" : "Coverage unconfirmed"}</span> : hasProtection ? <span className="inline-flex items-center gap-2 border border-[#aebe8c]/70 bg-[#eef1e4]/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#d8e2bd]"><ShieldCheck size={13} />Protection active</span> : <button type="button" onClick={() => { onProtect(); setShowProtectPanel(true); }} disabled={isAtLimit} className="inline-flex items-center gap-2 border-2 border-background bg-primary px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-primary-foreground shadow-[4px_4px_0_hsl(var(--background))] disabled:opacity-50">Connect GitHub &amp; protect <ArrowRight size={13} /></button>}
           </div>
         </div>
 
@@ -202,11 +202,12 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
       <ProtectionActivity session={session} />
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <div className="border border-border bg-card p-5"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Repositories</p><p className="mt-3 text-[30px] font-black tracking-[-0.05em]">{protectedRepos.length}</p><p className="mt-1 text-[12px] text-muted-foreground">currently protected</p></div>
-        <div className={`border p-5 ${isClear ? 'border-[#b7ca83] bg-[#f1f4e9]' : 'border-border bg-card'}`}><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Findings</p><p className={`mt-3 text-[30px] font-black tracking-[-0.05em] ${isClear ? 'text-[#66763e]' : ''}`}>{totalFindings}</p><p className="mt-1 text-[12px] text-muted-foreground">{isClear ? 'all checks passed' : selectedScan ? 'from selected scan' : hasProtection ? 'waiting for scan data' : 'from latest scan'}</p></div>
+        <div className={`border p-5 ${isClear ? 'border-[#b7ca83] bg-[#f1f4e9]' : 'border-border bg-card'}`}><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Findings</p><p className={`mt-3 text-[30px] font-black tracking-[-0.05em] ${isClear ? 'text-[#66763e]' : ''}`}>{selectedScan || protectedRepo ? totalFindings : "—"}</p><p className="mt-1 text-[12px] text-muted-foreground">{isClear ? 'no findings in complete scan' : selectedScan ? 'from selected scan' : hasProtection ? 'reported repository counts' : 'no scan data'}</p></div>
         <div className="border border-border bg-card p-5"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Scans remaining</p><p className="mt-3 text-[30px] font-black tracking-[-0.05em]">{remaining ?? '—'}</p><p className="mt-1 text-[12px] text-muted-foreground">this month · {isPro ? 'Pro' : 'Free'}</p></div>
       </div>
 
-      <div className="mt-10 border-t border-border pt-8"><div className="flex items-center justify-between gap-4"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">Security coverage</p><h2 className="mt-2 text-[22px] font-bold tracking-[-0.03em]">50 checks, one clear signal.</h2></div><GitPullRequest size={20} className="hidden text-muted-foreground sm:block" /></div><div className="mt-6 grid gap-3 sm:grid-cols-2">{['Secrets & credentials', 'Database & RLS', 'Authentication', 'Injection & browser APIs'].map((label, index) => <div key={label} className="flex items-center gap-4 border border-border bg-card px-4 py-4"><span className="flex h-7 w-7 shrink-0 items-center justify-center border border-primary/30 bg-primary/[0.06] text-primary"><Check size={13} /></span><div className="min-w-0 flex-1"><p className="text-[12px] font-semibold">{label}</p><div className="mt-2 h-1.5 bg-muted"><div className="h-full bg-primary" style={{ width: `${[100, 96, 92, 88][index]}%` }} /></div></div><span className="font-mono text-[10px] text-muted-foreground">{[100, 96, 92, 88][index]}%</span></div>)}</div></div>
+      <div className="vs-coverage"><p className="vs-eyebrow">Observed evidence</p><h2>Findings by severity.</h2><p className="text-sm text-muted-foreground">{selectedScan ? "Scan coverage: " + (selectedScan.coverageStatus ?? "unconfirmed") : protectedRepo ? "Reported counts from repository protection. Coverage is not confirmed here." : "Run a scan to see findings. No coverage percentage is available."}</p>
+      {(selectedScan || protectedRepo) && <div className="vs-severity-grid">{[["Critical",critical],["High",high],["Medium",medium]].map(([label,count])=><div key={label}><span>{label}</span><strong>{count}</strong></div>)}</div>}</div>
     </section>
   );
 }
