@@ -35,6 +35,14 @@ if (import.meta.env.VITE_SENTRY_DSN) {
   })).catch(() => {});
 }
 
+const themePreference = window.matchMedia('(prefers-color-scheme: dark)');
+function applyInitialTheme() {
+  let preference = 'system';
+  try { preference = localStorage.getItem('vibesane-theme') ?? 'system'; } catch { /* optional storage */ }
+  document.documentElement.classList.toggle('dark', preference === 'dark' || (preference === 'system' && themePreference.matches));
+}
+applyInitialTheme();
+themePreference.addEventListener('change', applyInitialTheme);
 const path = window.location.pathname.replace(/\/$/, '') || '/';
 const root = createRoot(document.getElementById('root')!);
 

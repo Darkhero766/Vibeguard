@@ -58,7 +58,7 @@ export function Nav({ onReset }: { onReset?: () => void } = {}) {
           </div> : <><Link href="/auth?mode=signin" className="vg-button vg-focus border border-white/15 bg-white/10 px-3.5 py-2 text-[12px] font-semibold text-white hover:border-[#f4c842] hover:text-[#f4c842]">Sign in</Link><Link href="/auth?mode=signup" className="vg-button vg-focus border border-[#f4c842] bg-[#f4c842] px-3.5 py-2 text-[12px] font-semibold text-[#101111] hover:bg-[#ffe27b]">Sign up</Link></>}
         </div>
         <button type="button" className="vs-theme-toggle vg-focus" onClick={toggleTheme} aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>{dark ? "Light" : "Dark"}</button>
-        <button className="vg-focus flex h-8 w-8 items-center justify-center text-[#d8dad3] md:hidden" onClick={() => setMenuOpen((o) => !o)} aria-label={menuOpen ? 'Close menu' : 'Open menu'}>{menuOpen ? <X size={18} /> : <Menu size={18} />}</button>
+        <button className="vg-focus flex h-8 w-8 items-center justify-center text-[#d8dad3] md:hidden" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'}>{menuOpen ? <X size={18} /> : <Menu size={18} />}</button>
       </div>
       <div className="mx-auto mt-2 flex w-full max-w-[1040px] items-center gap-1.5 pl-1">
         <Link href="/" className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/' ? 'border-[#f4c842] bg-[#f4c842] text-[#101111]' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#f4c842] hover:text-[#f4c842]'}`}>

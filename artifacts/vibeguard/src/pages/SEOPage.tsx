@@ -2,6 +2,7 @@ import { ProductNavigation } from '@/components/ProductNavigation';
 import { Link } from 'wouter';
 import { ArrowRight, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useEffect } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
@@ -79,6 +80,7 @@ function setProperty(property: string, content: string) {
 
 export default function SEOPage({ path }: { path: string }) {
   const config = PAGES[path] ?? PAGES['/github-security-scanner'];
+  const { user } = useAuth();
 
   useEffect(() => {
     const canonicalUrl = `https://vibesane.app${path}`;
@@ -132,7 +134,7 @@ export default function SEOPage({ path }: { path: string }) {
             </div>
             <h1 className="mt-6 text-4xl font-bold tracking-[-0.045em] sm:text-6xl">{config.heading}</h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">{config.intro}</p>
-            <Link href={path === '/github-protection' ? '/' : '/auth?mode=signup'} className="vg-button mt-8 inline-flex items-center gap-2 border border-primary bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90">
+            <Link href={user ? (path === '/github-protection' ? '/' : '/scan-public') : '/auth?mode=signup'} className="vs-press mt-8">
               {path === '/github-protection' ? 'Connect GitHub for PR review' : 'Scan your repository'} <ArrowRight size={16} />
             </Link>
           </div>
@@ -161,11 +163,11 @@ export default function SEOPage({ path }: { path: string }) {
         </section>
 
         <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-20">
-          <div className="border border-border bg-card p-7 sm:p-10">
+          <div className="rounded-xl border border-border bg-card p-7 sm:p-10">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">READY TO CHECK YOUR CODE?</p>
             <h2 className="mt-3 text-2xl font-bold tracking-[-0.035em]">Catch the problem while it is still easy to fix.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Connect GitHub and let VibeSane add a security checkpoint to your development workflow.</p>
-            <Link href="/auth?mode=signup" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">
+            <Link href={user ? (path === "/github-protection" ? "/" : "/scan-public") : "/auth?mode=signup"} className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">
               Get started with VibeSane <ArrowRight size={15} />
             </Link>
           </div>

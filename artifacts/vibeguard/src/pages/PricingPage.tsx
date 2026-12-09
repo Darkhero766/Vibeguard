@@ -35,7 +35,7 @@ export default function PricingPage() {
   const isPro = user?.email?.trim().toLowerCase() === ADMIN_EMAIL || usage?.plan === 'pro';
 
   return (
-    <div className="flex min-h-[100dvh] flex-col bg-background">
+    <div className="vs-pricing flex min-h-[100dvh] flex-col bg-background">
       <Nav />
       <main className="flex-1">
         <section className="mx-auto w-full max-w-[1040px] px-5 py-16 sm:px-8 sm:py-24">
@@ -46,7 +46,7 @@ export default function PricingPage() {
           </div>
 
           <div className="mt-14 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            <div className="vg-rise border border-border bg-card p-7" style={{ animationDelay: '60ms' }}>
+            <div className="vg-rise rounded-xl border border-border bg-card p-7" style={{ animationDelay: '60ms' }}>
               <div className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Free</div>
               <div className="mt-3 flex items-end gap-1"><span className="text-[40px] font-extrabold tracking-[-0.05em]">$0</span><span className="mb-2 text-[14px] text-muted-foreground">/ forever</span></div>
               <p className="mt-2 text-[13px] text-muted-foreground">For developers trying VibeSane.</p>
@@ -55,13 +55,13 @@ export default function PricingPage() {
             </div>
 
             {usageLoading ? (
-              <div className="vg-rise relative overflow-hidden border-2 border-primary bg-card p-7 shadow-[6px_6px_0_hsl(var(--foreground))]" style={{ animationDelay: '120ms' }}>
+              <div className="vg-rise relative overflow-hidden rounded-xl border-2 border-primary bg-card p-7 shadow-[6px_6px_0_hsl(var(--foreground))]" style={{ animationDelay: '120ms' }}>
                 <div className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Pro</div>
                 <div className="mt-8 h-10 w-32 animate-pulse bg-muted" />
                 <div className="mt-4 h-4 w-56 animate-pulse bg-muted" />
               </div>
             ) : isPro ? (
-              <div className="vg-rise relative overflow-hidden border-2 border-primary bg-gradient-to-br from-primary/[0.14] via-card to-accent p-7 shadow-[6px_6px_0_hsl(var(--foreground))]" style={{ animationDelay: '120ms' }}>
+              <div className="vg-rise relative overflow-hidden rounded-xl border-2 border-primary bg-card p-7 shadow-[6px_6px_0_hsl(var(--foreground))]" style={{ animationDelay: '120ms' }}>
                 <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
                 <div className="absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/10 blur-2xl" />
                 <div className="relative">
@@ -76,7 +76,7 @@ export default function PricingPage() {
                 </div>
               </div>
             ) : (
-              <div className="vg-rise relative overflow-hidden border-2 border-primary bg-gradient-to-br from-primary/[0.10] via-card to-accent p-7 shadow-[6px_6px_0_hsl(var(--foreground))]" style={{ animationDelay: '120ms' }}>
+              <div className="vg-rise relative overflow-hidden rounded-xl border-2 border-primary bg-card p-7 shadow-[6px_6px_0_hsl(var(--foreground))]" style={{ animationDelay: '120ms' }}>
                 <div className="absolute inset-x-0 top-0 h-1 bg-primary" />
                 <div className="absolute -right-10 -top-10 h-28 w-28 rounded-full bg-primary/10 blur-2xl" />
                 <div className="absolute right-4 top-4 flex items-center gap-1.5 border border-primary/50 bg-primary/10 px-2.5 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.14em] text-primary"><Sparkles size={11} /> Recommended</div>
@@ -89,7 +89,7 @@ export default function PricingPage() {
                 </div>
               </div>
             )}
-            <div className="vg-rise border border-border bg-card p-7">
+            <div className="vg-rise rounded-xl border border-border bg-card p-7">
               <h2 className="font-mono text-[10px] font-bold uppercase tracking-[0.14em] text-primary">Foxy Pro · Planned</h2>
               <p className="mt-3 text-[40px] font-extrabold tracking-tight">$24<span className="ml-1 text-sm font-normal text-muted-foreground">/ month</span></p>
               <p className="mt-3 text-sm leading-6 text-muted-foreground">For teams that want more Foxy reviews and shared remediation history. Pilot enrollment opens later.</p>

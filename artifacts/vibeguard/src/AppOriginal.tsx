@@ -897,7 +897,7 @@ function Home() {
       <Nav onReset={handleReset} />
       <main className="flex-1">
         <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />
-        <div className="relative mx-auto w-full max-w-[1040px] px-5 sm:px-8">
+        <div className="relative mx-auto w-full max-w-[1160px] px-5 sm:px-8">
 
           {/* ── Landing ── */}
           {showLanding && (
@@ -935,7 +935,7 @@ function Home() {
                 )}
               </div>
 
-              {user && <section className="vs-section"><p className="vs-eyebrow">Your tools</p><h2>Continue your workflow.</h2><ProductLinks /></section>}
+              {user && <section className="vs-section"><div className="vs-workspace-action"><div><h2>Scan a public repository.</h2><p>Run a one-time scan without adding repository protection.</p></div><a className="vs-press" href="/scan-public">Open scanner <ArrowRight size={16}/></a></div><p className="vs-eyebrow">Your tools</p><h2>Continue your workflow.</h2><ProductLinks /></section>}
             </section>
           )}
 
