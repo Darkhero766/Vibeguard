@@ -7,17 +7,19 @@ const series = [
   { key: 'medium', label: 'Medium', front: '#81936b', top: '#b5c798', side: '#596747' },
 ] as const;
 
-export function EvidenceChart({ counts, title = 'Findings by severity', illustrative = false }: {counts: Counts; title?: string; illustrative?: boolean}) {
+export function EvidenceChart({ counts, title = 'Findings by severity', illustrative = false, scaleFloor = 0 }: {counts: Counts; title?: string; illustrative?: boolean; scaleFloor?: number}) {
   const safe = series.map(s => ({...s, value: Number.isFinite(counts[s.key]) ? Math.max(0,counts[s.key]) : 0}));
-  const max = Math.max(1,...safe.map(s=>s.value));
+  const tick = Math.max(1, Math.ceil(Math.max(scaleFloor,...safe.map(s=>s.value))/4));
+  const max = tick*4;
   return <figure className="vs-evidence-chart">
     <figcaption><span>{title}</span><small>{illustrative ? 'ILLUSTRATIVE DATA' : 'REPORTED COUNTS'}</small></figcaption>
     <svg viewBox="0 0 520 258" role="img" aria-label={safe.map(s=>s.label+': '+s.value).join(', ')}>
       <g fill="none" stroke="currentColor" strokeOpacity=".12" strokeWidth="1">
-        {[0,1,2,3,4].map(n=><path key={n} d={'M64 '+(184-n*34)+'L442 '+(184-n*34)+'L468 '+(169-n*34)}/>)}
+        {[0,1,2,3,4].map(n=><path key={n} d={'M64 '+(184-n*32.5)+'L442 '+(184-n*32.5)+'L468 '+(169-n*32.5)}/>)}
         <path d="M64 184L442 184L468 169L90 169Z"/>
         <path d="M64 48V184M442 48V184"/>
       </g>
+      {[0,1,2,3,4].map(n=><text key={n} x="52" y={188-n*32.5} textAnchor="end" className="vs-chart-label">{n*tick}</text>)}
       {safe.map((s,i)=>{const x=115+i*122;const y=184;const h=s.value/max*130;return <g key={s.key}>
         <g transform={'translate('+x+' '+(y-h)+')'} className="vs-chart-position">
           <g className="vs-chart-prism">
@@ -43,7 +45,7 @@ export function EvidenceDemo() {
   const example=examples[index]!;
   return <div className="vs-evidence-demo">
     <div className="vs-example-tabs" role="group" aria-label="Example review stages">{examples.map((e,i)=><button type="button" key={e.name} aria-pressed={index===i} onClick={()=>setIndex(i)}>{e.name}</button>)}</div>
-    <EvidenceChart counts={example.counts} title="Example finding distribution" illustrative/>
+    <EvidenceChart counts={example.counts} title="Example finding distribution" illustrative scaleFloor={8}/>
     <p className="vs-example-detail" aria-live="polite">{example.detail} These are fictional counts, not a benchmark.</p>
   </div>;
 }
