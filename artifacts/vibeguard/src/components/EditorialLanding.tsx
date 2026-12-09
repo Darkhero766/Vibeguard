@@ -23,7 +23,7 @@ export function EditorialLanding() {
   const current = steps[step]!;
   return <div className="vs-editorial">
     <section className="vs-hero vs-hero-expanded">
-      <div><p className="vs-eyebrow">Security for AI development</p><h1>Build with AI.<br/>Ship with <span>evidence.</span></h1><p className="vs-intro">Inspect code. Review changes. Verify before release.</p><div className="vs-actions"><a className="vs-press" href="/auth?mode=signup">Get started free <ArrowRight size={18}/></a><a className="vs-press vs-secondary" href="#how-it-works">See the workflow</a></div></div>
+      <div><p className="vs-eyebrow">Security for AI development</p><h1>Build with AI.<br/> Ship with <span>evidence.</span></h1><p className="vs-intro">Inspect code. Review changes. Verify before release.</p><div className="vs-actions"><a className="vs-press" href="/auth?mode=signup">Get started free <ArrowRight size={18}/></a><a className="vs-press vs-secondary" href="#how-it-works">See the workflow</a></div></div>
       <WorkflowScene/>
     </section>
     <section className="vs-section" id="how-it-works"><p className="vs-eyebrow">Interactive example</p><h2>Find it. Recheck it.</h2><div className="vs-demo"><div className="vs-demo-controls" role="group" aria-label="Illustrative verification steps">{steps.map((s,i)=><button type="button" key={s.title} aria-pressed={step===i} onClick={()=>setStep(i)}><span>0{i+1}</span>{s.title}</button>)}</div><div className="vs-demo-body"><div aria-live="polite"><p className="vs-eyebrow">Illustrative · not a live scan</p><h3>{current.title}</h3><p>{current.text}</p><p className="vs-result"><ShieldCheck size={18}/>{current.result}</p></div><pre><code>{current.code}</code></pre></div></div></section>
