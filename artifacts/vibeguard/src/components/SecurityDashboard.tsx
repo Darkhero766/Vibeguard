@@ -207,7 +207,7 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
       </div>
 
       <div className="vs-coverage"><p className="vs-eyebrow">Observed evidence</p><h2>Findings by severity.</h2><p className="text-sm text-muted-foreground">{selectedScan ? "Scan coverage: " + (selectedScan.coverageStatus ?? "unconfirmed") : protectedRepo ? "Reported counts from repository protection. Coverage is not confirmed here." : "Run a scan to see findings. No coverage percentage is available."}</p>
-      {(selectedScan || protectedRepo) && <div className="vs-severity-grid">{[["Critical",critical],["High",high],["Medium",medium]].map(([label,count])=><div key={label}><span>{label}</span><strong>{count}</strong></div>)}</div>}</div>
+      {(selectedScan || protectedRepo) && <div className="vs-severity-grid">{([{label:"Critical",count:critical},{label:"High",count:high},{label:"Medium",count:medium}]).map(({label,count})=><div key={label}><span>{label}</span><strong>{count}</strong><div className="vs-metric-track" aria-hidden="true"><div className={"vs-metric-bar vs-metric-"+label.toLowerCase()} style={{width: totalFindings > 0 ? Math.min(100, Math.max(0,count / totalFindings * 100))+"%" : "0%"}}/></div></div>)}</div>}</div>
     </section>
   );
 }
