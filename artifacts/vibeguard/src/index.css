@@ -1533,3 +1533,55 @@ main:has(#repo-url) section.vg-rise > div.flex.flex-wrap.items-center.gap-y-3.bo
 .foxy-replay ol { list-style: decimal; padding-inline-start: 1.4rem; margin-block: 1rem; }
 .foxy-replay li { margin-block: .65rem; line-height: 1.55; }
 .foxy-replay a { text-decoration: underline; text-underline-offset: .2em; }
+
+
+/* Editorial UI: shared brand, restrained surfaces, and accessible code previews. */
+:root { --background: 42 33% 97%; --card: 40 30% 99%; --foreground: 24 12% 12%; --muted-foreground: 25 9% 36%; --border: 32 15% 84%; --primary: 7 66% 44%; --primary-foreground: 0 0% 100%; --app-font-display: 'Manrope', ui-sans-serif, system-ui, sans-serif; --radius: .65rem; }
+.dark { color-scheme: dark; --background: 30 8% 11%; --card: 30 7% 15%; --foreground: 42 20% 94%; --muted-foreground: 35 10% 73%; --border: 30 8% 29%; --primary: 13 83% 73%; --primary-foreground: 20 20% 10%; --accent: 44 90% 65%; --accent-foreground: 20 20% 10%; }
+h1,h2,h3,.vg-display { font-family:var(--app-font-sans); font-weight:750; letter-spacing:-.045em; line-height:1.15; }
+.vg-button { border-radius:7px; }
+.vg-button:focus-visible,.vs-press:focus-visible,.vs-product-link:focus-visible,.vs-demo button:focus-visible,.vs-theme-toggle:focus-visible { outline:2px solid hsl(var(--ring)); outline-offset:4px; }
+.vs-header>div:first-child { max-width:1160px; border-radius:10px; box-shadow:3px 3px 0 #e34a3b; }
+.vs-header>div:nth-child(2) { max-width:1160px; flex-wrap:wrap; gap:8px; padding:5px 0 0; }
+.vs-header>div:nth-child(2)>a { font-family:var(--app-font-sans); font-size:12px; letter-spacing:0; text-transform:none; padding:8px 12px; border-radius:5px; min-height:36px; }
+.vs-nav-product { color:hsl(var(--foreground)); border:1px solid hsl(var(--border)); }
+.vs-nav-product[aria-current=page] { border-color:hsl(var(--primary)); color:hsl(var(--primary)); }
+.vs-theme-toggle { font-size:12px; color:#f4f1ea; border:1px solid #777; border-radius:6px; padding:7px 10px; }
+.vs-editorial { width:100%; }
+.vs-hero { display:grid; grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr); align-items:center; gap:clamp(24px,6vw,80px); padding:clamp(70px,12vw,150px) 0 clamp(65px,9vw,112px); }
+.vs-eyebrow { font:500 11px/1.5 var(--app-font-mono); letter-spacing:.09em; text-transform:uppercase; color:hsl(var(--primary)); }
+.vs-hero h1 { margin:24px 0; font-size:clamp(42px,6.4vw,84px); line-height:1.05; letter-spacing:-.065em; font-weight:800; }
+.vs-hero h1 span { color:hsl(var(--primary)); }
+.vs-intro { max-width:580px; font-size:clamp(16px,1.7vw,19px); line-height:1.75; color:hsl(var(--muted-foreground)); }
+.vs-actions { display:flex; align-items:center; flex-wrap:wrap; gap:14px; margin-top:30px; }
+.vs-press { display:inline-flex; align-items:center; justify-content:center; gap:10px; min-height:48px; padding:12px 20px; font-size:14px; font-weight:750; border:1px solid hsl(var(--foreground)); border-radius:8px; background:hsl(var(--foreground)); color:hsl(var(--background)); box-shadow:3px 4px 0 hsl(var(--primary)); transition:transform .15s,box-shadow .15s; }
+.vs-press:hover { transform:translateY(-2px); box-shadow:3px 6px 0 hsl(var(--primary)); }
+.vs-press:active { transform:translate(2px,3px); box-shadow:1px 1px 0 hsl(var(--primary)); }
+.vs-secondary { background:hsl(var(--card)); color:hsl(var(--foreground)); box-shadow:3px 4px 0 hsl(var(--border)); border-color:hsl(var(--border)); }
+.vs-sculpture { display:grid; gap:25px; padding:28px 18px 40px; transform:rotate(-16deg); perspective:900px; }
+.vs-slab { display:flex; align-items:center; justify-content:flex-end; height:48px; padding:0 18px; font:500 10px var(--app-font-mono); letter-spacing:.12em; border-radius:4px; color:#251a13; border:1px solid #0002; box-shadow:0 9px 0 #0004,0 20px 26px #0002; }
+.vs-slab-one { background:#f2947f; }.vs-slab-two { background:#f4c842; transform:translateX(12px); }.vs-slab-three { background:#262523; color:#fff; transform:translateX(24px); }
+.vs-section { padding:clamp(52px,8vw,100px) 0; border-top:1px solid hsl(var(--border)); }
+.vs-section h2 { font-size:clamp(30px,4vw,49px); margin:14px 0 18px; }
+.vs-product-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; margin-top:30px; }
+.vs-product-link { display:grid; grid-template-columns:1fr auto; gap:12px; padding:26px; border:1px solid hsl(var(--border)); border-radius:12px; background:hsl(var(--card)); transition:border-color .15s,transform .15s; }
+.vs-product-link:hover { border-color:hsl(var(--primary)); transform:translateY(-2px); }.vs-product-link>svg:first-child { color:hsl(var(--primary)); grid-column:1/-1; }.vs-product-link h3 { grid-column:1/-1; font-size:23px; }.vs-product-link p { color:hsl(var(--muted-foreground)); font-size:14px; line-height:1.65; }
+.vs-demo,.vs-code-preview { border:1px solid hsl(var(--border)); border-radius:14px; background:hsl(var(--card)); overflow:hidden; margin-top:32px; box-shadow:0 12px 36px #00000008; }
+.vs-demo-controls { display:flex; flex-wrap:wrap; gap:6px; padding:12px; border-bottom:1px solid hsl(var(--border)); }
+.vs-demo-controls button { flex:1; min-width:135px; padding:12px; border-radius:6px; text-align:left; font-size:13px; color:hsl(var(--muted-foreground)); }
+.vs-demo-controls button span { font-family:var(--app-font-mono); margin-right:8px; }
+.vs-demo-controls button[aria-pressed=true] { background:hsl(var(--muted)); color:hsl(var(--foreground)); font-weight:700; }
+.vs-demo-body { display:grid; grid-template-columns:1fr 1fr; gap:26px; padding:clamp(18px,4vw,40px); align-items:center; }
+.vs-demo-body h3 { font-size:26px; margin:10px 0; }.vs-demo-body p:not(.vs-eyebrow) { font-size:14px; line-height:1.7; color:hsl(var(--muted-foreground)); }
+.vs-demo-body .vs-result { display:flex; gap:8px; align-items:center; margin-top:20px; }
+.vs-demo pre,.vs-code-preview pre { background:#181a1b; color:#d9e4ed; border-radius:9px; padding:24px; font:13px/1.9 var(--app-font-mono); overflow:auto; min-width:0; }
+.vs-split { display:grid; grid-template-columns:1fr 1fr; gap:32px; align-items:center; }.vs-principles p { display:flex; align-items:center; gap:12px; padding:12px 0; color:hsl(var(--muted-foreground)); }.vs-principles svg { flex-shrink:0; color:hsl(var(--primary)); }
+.vs-final { text-align:center; }.vs-final .vs-actions { justify-content:center; }
+.vs-workspace .vs-section { padding-block:48px; }
+.vs-product-hero { max-width:760px; }.vs-code-header { display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:16px 22px; font:12px var(--app-font-mono); color:hsl(var(--muted-foreground)); }.vs-code-preview pre { margin:0 16px; }.vs-code-comment { color:#a5a9a7; }.vs-code-keyword { color:#d9a6e8; }.vs-code-risk { color:#ffae9c; }.vs-code-finding { padding:20px 24px; }.vs-code-finding p { margin-top:7px; font-size:14px; color:hsl(var(--muted-foreground)); }
+.foxy-home-title,.foxy-home-heading,.foxy-home-feature-title { font-family:var(--app-font-sans)!important; font-weight:800!important; letter-spacing:-.05em!important; line-height:1.12; }
+.foxy-home-title { font-size:clamp(40px,5.4vw,70px); }.foxy-home-heading,.foxy-home-feature-title { font-size:clamp(30px,4vw,48px); }
+.foxy-home-hero::before { opacity:.2; }.foxy-home-hero { padding-top:clamp(48px,7vw,90px); }
+.foxy-home-button { border-radius:7px; box-shadow:3px 4px 0 hsl(var(--primary)); }.foxy-home-terminal,.foxy-home-review-window { border-radius:12px; }.foxy-home-code-line { font-size:11px; }.foxy-home-code-line code { overflow:auto; }.foxy-home-review-finding>p { font-size:12px; }.foxy-home-terminal-row { font-size:10px; }.foxy-home-feature-card { border-radius:10px; }.foxy-home-feature-card p { font-size:13px; }
+@media(max-width:720px) { .vs-hero,.vs-demo-body,.vs-split { grid-template-columns:1fr; }.vs-hero { padding-top:56px; }.vs-sculpture { max-width:310px; width:85%; margin:0 auto; }.vs-product-grid { grid-template-columns:1fr; }.vs-actions>a { flex:1; }.vs-header>div:first-child { gap:8px; }.vs-hero h1 { font-size:clamp(39px,10vw,57px); }.vs-section { padding-block:52px; } }
+@media(prefers-reduced-motion:reduce) { .vs-press,.vs-product-link { transition:none; }.vs-press:hover,.vs-product-link:hover { transform:none; } }

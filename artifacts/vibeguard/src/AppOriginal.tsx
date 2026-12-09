@@ -16,6 +16,7 @@ import { ScanProgress } from '@/components/ScanProgress';
 import { RepoPicker } from '@/components/RepoPicker';
 import { ReportEnhancements } from '@/components/ReportEnhancements';
 import { SecurityDashboard } from '@/components/SecurityDashboard';
+import { EditorialLanding, ProductLinks } from '@/components/EditorialLanding';
 
 // Point the generated API client at the correct API server.
 // On Replit dev the Vite proxy handles /api → localhost:8080 so this is empty.
@@ -439,7 +440,7 @@ function LastScanCard({ scan, onView }: { scan: ScanReport; onView: () => void }
 
 // ─── Trust bar ───────────────────────────────────────────────────────────────
 
-function TrustBar() {
+export function TrustBar() {
   const items = [
     { icon: <Lock size={12} strokeWidth={2} />, label: 'Read-only clone' },
     { icon: <ShieldCheck size={12} strokeWidth={2} />, label: 'No code stored' },
@@ -465,7 +466,7 @@ function TrustBar() {
 
 // ─── Checks grid ─────────────────────────────────────────────────────────────
 
-function ChecksGrid() {
+export function ChecksGrid() {
   const checks = [
     {
       icon: <Database size={18} strokeWidth={1.6} />,
@@ -546,7 +547,7 @@ function ChecksGrid() {
 
 // ─── Bottom CTA ──────────────────────────────────────────────────────────────
 
-function BottomCTA() {
+export function BottomCTA() {
   return (
     <section className="relative mt-6 mb-20 overflow-hidden border-2 border-foreground bg-accent p-8 shadow-[6px_6px_0_hsl(var(--foreground))] sm:p-14">
       <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
@@ -584,7 +585,7 @@ function BottomCTA() {
 
 // ─── How it works section ────────────────────────────────────────────────────
 
-function HowItWorks() {
+export function HowItWorks() {
   const steps = [
     {
       icon: <Github size={22} strokeWidth={1.6} />,
@@ -739,7 +740,7 @@ function ScanForm({
 // ─── Home page ───────────────────────────────────────────────────────────────
 
 function Home() {
-  const { user, session, usage, usageLoading, refreshUsage, hasGithubToken } = useAuth();
+  const { user, session, usage, usageLoading, refreshUsage, hasGithubToken, authLoading } = useAuth();
   const [, setLocation] = useLocation();
   const [repoUrl, setRepoUrl] = useState('');
   const [validationError, setValidationError] = useState('');
@@ -900,74 +901,11 @@ function Home() {
 
           {/* ── Landing ── */}
           {showLanding && (
-            <section className="vg-rise pb-4 pt-20 sm:pt-28">
-              <div className="relative max-w-[820px]">
+            <section className={user ? "vs-workspace vg-rise pb-12 pt-5 sm:pt-8" : "vs-public pb-12"}>
+              <div className="relative w-full">
 
-                {/* ── LOGGED-OUT: full marketing hero (unchanged) ── */}
-                {!user && (
-                  <>
-                    <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
-                      <span className="inline-block h-1.5 w-1.5 bg-primary" />
-                      GitHub · source security
-                    </div>
-                    <div className="pointer-events-none absolute -right-28 -top-24 hidden h-[270px] w-[480px] -rotate-[17deg] sm:block" aria-hidden="true">
-                      <div className="absolute right-0 top-8 h-5 w-[430px] bg-primary" />
-                      <div className="absolute right-[-18px] top-24 h-5 w-[430px] bg-accent" />
-                      <div className="absolute right-[-36px] top-40 h-5 w-[430px] bg-foreground" />
-                    </div>
-                    <h1 className="vg-display relative mt-6 max-w-[790px] text-[58px] leading-[.84] tracking-[0.005em] sm:text-[104px]">
-                      Catch the security bugs<br className="hidden sm:block" /> vibecoding tools miss —<br className="hidden sm:block" />
-                      <span className="text-primary">before you ship.</span>
-                    </h1>
-                    <p className="mt-6 max-w-[560px] text-[16px] leading-7 text-muted-foreground sm:text-[17px]">
-                      Six high-signal checks: missing RLS policies, unauthenticated database writes, client-side service keys, unprotected SECURITY DEFINER functions, committed secrets, and exposed credentials in <code className="font-mono text-[15px] text-foreground">.env.example</code> files — all in seconds.
-                    </p>
-                    <form 
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        const val = new FormData(e.currentTarget).get('demo-url')?.toString();
-                        if (val) setLocation(`/auth?mode=signup&url=${encodeURIComponent(val)}`);
-                        else setLocation(`/auth?mode=signup`);
-                      }}
-                      className="mt-10 max-w-[640px]"
-                    >
-                      <div className="vg-block-input flex h-14 w-full items-center bg-card pl-4">
-                        <Github size={20} className="text-foreground/60" />
-                        <input
-                          name="demo-url"
-                          type="url"
-                          placeholder="https://github.com/owner/repository"
-                          className="h-full flex-1 bg-transparent px-3 text-[15px] text-foreground placeholder:text-foreground/40 focus:outline-none"
-                        />
-                        <button
-                          type="submit"
-                          className="vg-button h-full border-l-2 border-foreground bg-primary px-8 text-[15px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
-                        >
-                          Scan
-                        </button>
-                      </div>
-                      <p className="mt-2 text-[12px] text-muted-foreground">
-                        Free for logged-out preview · sign up for full results
-                      </p>
-                    </form>
-                    <div className="mt-8 flex flex-wrap items-center gap-3">
-                      <Link
-                        href="/auth?mode=signup"
-                        className="vg-button vg-focus inline-flex items-center gap-3 border border-primary bg-primary px-5 py-3.5 text-[13px] font-bold text-primary-foreground hover:bg-primary/90"
-                      >
-                        <KeyRound size={16} strokeWidth={2} />
-                        Sign up to scan — it's free
-                        <ArrowRight size={15} />
-                      </Link>
-                      <Link
-                        href="/auth?mode=signin"
-                        className="vg-button vg-focus border border-border bg-card px-5 py-3.5 text-[13px] font-semibold text-foreground hover:border-primary/50"
-                      >
-                        Sign in
-                      </Link>
-                    </div>
-                  </>
-                )}
+                {!user && !authLoading && <EditorialLanding />}
+                {authLoading && <p role="status" className="py-12 text-muted-foreground">Loading workspace…</p>}
 
                 {/* ── LOGGED-IN: security command center ── */}
                 {user && (
@@ -997,11 +935,7 @@ function Home() {
                 )}
               </div>
 
-              <TrustBar />
-              <ChecksGrid />
-              <HowItWorks />
-              {/* BottomCTA only for logged-out visitors */}
-              {!user && <BottomCTA />}
+              {user && <section className="vs-section"><p className="vs-eyebrow">Your tools</p><h2>Continue your workflow.</h2><ProductLinks /></section>}
             </section>
           )}
 

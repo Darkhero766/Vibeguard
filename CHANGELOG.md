@@ -1,3 +1,7 @@
+## 2026-12-09
+
+- Introduce a spacious editorial public landing, interactive labelled verification example, shared product navigation, compact workspace product links, and refined Manrope typography and 3D controls. Apply theme preferences across routes. Add illustrative PR/scanner code previews. Existing installer and API logic remain unchanged. Pending exact-head build and visual acceptance.
+
 ## Unreleased — scanner coverage
 
 - Foxy returns repair guidance once per distinct finding rule and ready-to-use verification arguments for complete synchronous scans with findings.

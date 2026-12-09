@@ -84,7 +84,7 @@ export default function App() {
   // This prevents the one-frame low-contrast/glitched dashboard seen after
   // Settings → VibeSane navigation on mobile.
   useLayoutEffect(() => {
-    if (path === '/foxy') {
+    if (path !== '/settings') {
       const preference = window.matchMedia('(prefers-color-scheme: dark)');
       const apply = () => {
         let theme = 'system';
@@ -94,9 +94,6 @@ export default function App() {
       apply();
       preference.addEventListener('change', apply);
       return () => preference.removeEventListener('change', apply);
-    }
-    if (path !== '/settings') {
-      document.documentElement.classList.remove('dark');
     }
     return undefined;
   }, [path]);

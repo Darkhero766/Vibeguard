@@ -126,16 +126,21 @@ export default function SEOPage({ path }: { path: string }) {
       <ProductNavigation current={path} />
       <main>
         <section className="mx-auto max-w-6xl px-5 pb-20 pt-16 sm:px-8 sm:pt-24">
-          <div className="max-w-3xl">
+          <div className="vs-product-hero">
             <div className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
               <ShieldCheck size={14} /> {config.eyebrow}
             </div>
             <h1 className="mt-6 text-4xl font-bold tracking-[-0.045em] sm:text-6xl">{config.heading}</h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">{config.intro}</p>
-            <Link href="/auth?mode=signup" className="vg-button mt-8 inline-flex items-center gap-2 border border-primary bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90">
+            <Link href={path === '/github-protection' ? '/' : '/auth?mode=signup'} className="vg-button mt-8 inline-flex items-center gap-2 border border-primary bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90">
               {path === '/github-protection' ? 'Connect GitHub for PR review' : 'Scan your repository'} <ArrowRight size={16} />
             </Link>
           </div>
+          {(path === '/github-protection' || path === '/github-security-scanner') && <div className="vs-code-preview">
+            <div className="vs-code-header"><span>{path === '/github-protection' ? 'PR review / src/api/notes.ts' : 'Repository scan / src/api/notes.ts'}</span><span>Illustrative example</span></div>
+            <pre><code><span className="vs-code-comment">// Review ownership before returning a record</span>{'\n'}<span className="vs-code-keyword">const</span>{' note = await db.notes.findById(id);\n'}<span className="vs-code-risk">{'return note; // ownership check missing'}</span></code></pre>
+            <div className="vs-code-finding"><strong>Authorization needs review</strong><p>Check that the authenticated caller is entitled to access the record. No live scan or merge approval is represented here.</p></div>
+          </div>}
         </section>
 
         <section className="border-y border-border bg-card">
