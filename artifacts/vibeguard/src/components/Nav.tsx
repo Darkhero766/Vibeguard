@@ -38,7 +38,7 @@ export function Nav({ onReset }: { onReset?: () => void } = {}) {
   };
 
   return (
-    <header className="vs-header relative z-50 px-3 pt-3 sm:px-5">
+    <header className={`vs-header relative z-50 px-3 pt-3 sm:px-5${user ? "" : " vs-header-public"}`}>
       <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-4 border-2 border-[#101111] bg-[#101111] px-4 py-3 text-[#f4f1ea] shadow-[5px_5px_0_#e34a3b] sm:px-6">
         <a href="/" onClick={(event) => { event.preventDefault(); handleLogoClick(); }} className="flex items-center gap-2.5 shrink-0"><span className="relative flex h-6 w-6 items-center justify-center border border-[#f4c842] text-[#f4c842]"><span className="absolute h-2.5 w-2.5 border border-[#f4c842]" /><span className="h-1 w-1 bg-[#f4c842]" /></span><span className="text-[15px] font-extrabold tracking-[-0.04em]">VibeSane</span></a>
         <nav className="hidden items-center gap-1 md:flex"><a href="/#how-it-works" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">How it works</a><Link href="/foxy" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">Foxy</Link><Link href="/pricing" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">Pricing</Link>{user && <Link href="/settings" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">Settings</Link>}</nav>
@@ -61,13 +61,13 @@ export function Nav({ onReset }: { onReset?: () => void } = {}) {
         <button className="vg-focus flex h-8 w-8 items-center justify-center text-[#d8dad3] md:hidden" onClick={() => setMenuOpen((o) => !o)} aria-expanded={menuOpen} aria-label={menuOpen ? 'Close menu' : 'Open menu'}>{menuOpen ? <X size={18} /> : <Menu size={18} />}</button>
       </div>
       <div className="mx-auto mt-2 flex w-full max-w-[1040px] items-center gap-1.5 pl-1">
-        <Link href="/" className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/' ? 'border-[#f4c842] bg-[#f4c842] text-[#101111]' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#f4c842] hover:text-[#f4c842]'}`}>
+        <Link href="/" aria-current={currentPath === "/" ? "page" : undefined} className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/' ? 'border-[#f4c842] bg-[#f4c842] text-[#101111]' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#f4c842] hover:text-[#f4c842]'}`}>
           <ShieldCheck size={11} /> Security
         </Link>
-        <Link href="/audit" className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/audit' ? 'border-[#e83a2f] bg-[#e83a2f] text-white' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#e83a2f] hover:text-[#f04a3f]'}`}>
+        <Link href="/audit" aria-current={currentPath === "/audit" ? "page" : undefined} className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/audit' ? 'border-[#e83a2f] bg-[#e83a2f] text-white' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#e83a2f] hover:text-[#f04a3f]'}`}>
           <Scale size={11} /> SUE
         </Link>
-        <Link href="/foxy" className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/foxy' ? 'border-[#f4c842] bg-[#f4c842] text-[#101111]' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#f4c842] hover:text-[#f4c842]'}`}>
+        <Link href="/foxy" aria-current={currentPath === "/foxy" ? "page" : undefined} className={`group flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[8px] font-bold uppercase tracking-[0.13em] shadow-[2px_2px_0_#101111] transition-all ${currentPath === '/foxy' ? 'border-[#f4c842] bg-[#f4c842] text-[#101111]' : 'border-[#343735] bg-[#171918] text-[#9fa39a] hover:border-[#f4c842] hover:text-[#f4c842]'}`}>
           Foxy
         </Link>
         <Link href="/github-protection" className="vs-nav-product" aria-current={currentPath === "/github-protection" ? "page" : undefined}>PR Review</Link><Link href="/github-security-scanner" className="vs-nav-product" aria-current={currentPath === "/github-security-scanner" ? "page" : undefined}>Scanner</Link>
