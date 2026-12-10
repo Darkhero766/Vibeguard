@@ -7,7 +7,7 @@ import { promisify } from 'node:util';
 import { chmod, mkdtemp, mkdir, readFile, realpath, rm, stat, utimes, writeFile } from 'node:fs/promises';
 import { assertSafeGitConfiguration, findGitWorktreeRoot, gitStatusArgs, gitStatusEnv, resolveTrustedGitExecutable, safeGitEnv, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import { connectAgentShield } from './agentshield-connect.mjs';
-import { resolveGitRoot } from './agentshield-universal-install.mjs';
+import { resolveGitRoot, prepareInstallPlan } from './agentshield-universal-install.mjs';
 
 const exec = promisify(execFile);
 
@@ -365,4 +365,57 @@ test('checks common Git configuration reached through a linked worktree .git fil
   assert.match(dotGit, /^gitdir:/);
   await exec('git', ['-C', root, 'config', '--local', 'filter.foxy-test.clean', 'node -e "process.exit(0)"']);
   await assert.rejects(assertSafeGitConfiguration(worktree), /filter\.foxy-test\.clean/);
+});
+
+test('Codespaces metadata permits consent-first Codex planning without modifying Git config', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-codespaces-metadata-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await initRepo(root);
+  await exec('git', ['-C', root, 'config', '--local', 'branch.main.vscode-merge-base', 'origin/main']);
+  await exec('git', ['-C', root, 'config', '--local', 'branch.feature/editor.vscode-merge-base', 'origin/main']);
+  await exec('git', ['-C', root, 'config', '--local', 'lfs.repositoryformatversion', '0']);
+  const config = path.join(root, '.git', 'config');
+  const before = await readFile(config);
+  assert.equal(await assertSafeGitConfiguration(root), true);
+  assert.equal(await resolveGitRoot(root), await realpath(root));
+  const plan = await prepareInstallPlan({ agent: 'codex', cwd: root }, { detect: async () => ['codex'] });
+  assert.equal(plan.status, 'planned');
+  assert.deepEqual(plan.hosts, ['codex']);
+  assert.equal(plan.root, await realpath(root));
+  assert.deepEqual(await readFile(config), before);
+  await assert.rejects(readFile(path.join(root, '.codex', 'config.toml')), { code: 'ENOENT' });
+});
+
+test('Codespaces metadata does not authorize LFS filters, custom transfers or neighboring config keys', async (t) => {
+  const parent = await mkdtemp(path.join(os.tmpdir(), 'foxy-codespaces-denial-'));
+  const root = path.join(parent, 'repo');
+  t.after(() => rm(parent, { recursive: true, force: true }));
+  await initRepo(root);
+  await exec('git', ['-C', root, 'config', '--local', 'branch.main.vscode-merge-base', 'origin/main']);
+  await exec('git', ['-C', root, 'config', '--local', 'lfs.repositoryformatversion', '0']);
+  await writeFile(path.join(root, '.gitattributes'), '*.txt filter=lfs\n');
+  const marker = path.join(parent, 'filter-ran');
+  const script = path.join(parent, 'filter.cjs');
+  await writeFile(script, "require('node:fs').writeFileSync(process.argv[2], 'ran'); process.stdin.pipe(process.stdout);");
+  const payload = JSON.stringify(process.execPath) + ' ' + JSON.stringify(script) + ' ' + JSON.stringify(marker);
+  for (const [key, value] of [
+    ['filter.lfs.clean', payload],
+    ['filter.lfs.smudge', payload],
+    ['filter.lfs.process', payload],
+    ['filter.lfs.required', 'true'],
+    ['lfs.customtransfer.example.path', script],
+    ['lfs.url', 'https://example.invalid/'],
+    ['branch.main.vscode-merge-base-extra', 'origin/main'],
+  ]) {
+    await exec('git', ['-C', root, 'config', '--local', key, value]);
+    const before = await readFile(path.join(root, '.git', 'config'));
+    await assert.rejects(resolveGitRoot(root), error => error?.code === 'FOXY_UNSAFE_GIT_CONFIG' && error.message.includes(key));
+    await assert.rejects(connectAgentShield(['--agent', 'codex', '--cwd', root]), error => error?.code === 'FOXY_UNSAFE_GIT_CONFIG' && error.message.includes(key));
+    assert.deepEqual(await readFile(path.join(root, '.git', 'config')), before);
+    await assert.rejects(readFile(marker), { code: 'ENOENT' });
+    await assert.rejects(readFile(path.join(root, '.codex', 'config.toml')), { code: 'ENOENT' });
+    await exec('git', ['-C', root, 'config', '--local', '--unset-all', key]);
+  }
+  assert.equal(await assertSafeGitConfiguration(root), true);
 });

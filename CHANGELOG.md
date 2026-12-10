@@ -1,5 +1,7 @@
 ## Unreleased — scanner coverage
 
+- Accept the exact VS Code merge-base and Git LFS repository-format metadata in Foxy's fail-closed Git preflight. Preserve repository configuration; reject LFS filters/custom transfers and all previously blocked command-capable settings. Add Codespaces-shaped source and installed-package regression tests. New candidate package hashes must be measured before publication.
+
 - Foxy returns repair guidance once per distinct finding rule and ready-to-use verification arguments for complete synchronous scans with findings.
 - PR review recognizes findings that follow a Git rename and still reports findings in newly copied files.
 - Public reports show the check count when available and withhold the clean verdict on partial or empty scans.

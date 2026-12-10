@@ -328,7 +328,12 @@ function approvedGitConfigKey(key) {
     || ['extensions.objectformat', 'extensions.refstorage', 'extensions.worktreeconfig'].includes(normalized)
     || ['user.name', 'user.email'].includes(normalized)
     || /^remote\.[^.]+\.(?:url|fetch|tagopt|prune|prunetags)$/.test(normalized)
-    || /^branch\..+\.(?:remote|merge|pushremote|rebase|mergeoptions|description)$/.test(normalized)
+    // VS Code records a branch's merge-base ref here; Git status does not
+    // interpret it as a command. LFS's repository format marker is metadata,
+    // not an authorization to invoke git-lfs. Never allow the filter.* family
+    // or the rest of lfs.* (custom transfers and endpoints remain unapproved).
+    || normalized === 'lfs.repositoryformatversion'
+    || /^branch\..+\.(?:remote|merge|pushremote|rebase|mergeoptions|description|vscode-merge-base)$/.test(normalized)
     || /^submodule\..+\.(?:url|active|branch|ignore)$/.test(normalized);
 }
 

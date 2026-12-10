@@ -398,6 +398,12 @@ try {
   const installFixture = path.join(temp, 'universal-install-fixture');
   await mkdir(installFixture, { recursive: true });
   await run('git', ['init', '-q', installFixture]);
+  // Reproduce the two observed Codespaces onboarding blockers in the actual
+  // installed package, not a mock installer or a preflight-only unit test.
+  await run('git', ['-C', installFixture, 'config', '--local', 'branch.main.vscode-merge-base', 'origin/main']);
+  await run('git', ['-C', installFixture, 'config', '--local', 'lfs.repositoryformatversion', '0']);
+  const codespacesGitConfig = path.join(installFixture, '.git', 'config');
+  const codespacesConfigBefore = await readFile(codespacesGitConfig);
   let noConsentDenied = false;
   try {
     await runCli(['install', '--agent', 'codex', '--cwd', installFixture, '--json'], { cwd: temp });
@@ -440,6 +446,17 @@ try {
   const configAfterDisconnect = await readFile(codexConfig, 'utf8');
   assert(!configAfterDisconnect.includes('[mcp_servers.vibesane_agentshield]'),
     'Universal installer disconnect left the managed Codex block behind.');
+  assert(codespacesConfigBefore.equals(await readFile(codespacesGitConfig)),
+    'Foxy install/repeat/disconnect must preserve Codespaces Git metadata byte-for-byte.');
+  await run('git', ['-C', installFixture, 'config', '--local', 'filter.lfs.process', 'git-lfs filter-process']);
+  let unsafeLfsDenied = false;
+  try {
+    await runCli(['install', '--dry-run', '--agent', 'codex', '--cwd', installFixture, '--json'], { cwd: temp });
+  } catch (error) {
+    unsafeLfsDenied = String(error.stderr || '').includes('filter.lfs.process');
+  }
+  assert(unsafeLfsDenied, 'Installed package must still refuse executable-capable LFS configuration.');
+  await run('git', ['-C', installFixture, 'config', '--local', '--unset-all', 'filter.lfs.process']);
 
   await mkdir(path.join(fixture, 'src'), { recursive: true });
   await writeFile(path.join(fixture, 'src', 'index.js'), 'export const baseline = true;\n');
