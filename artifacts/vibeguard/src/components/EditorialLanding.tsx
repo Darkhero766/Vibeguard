@@ -18,7 +18,7 @@ function ProductArt({kind}: {kind: typeof products[number]['kind']}) {
   if (kind === 'foxy') return <div className="vs-art-terminal" aria-hidden="true"><div><i/><i/><i/><span>Foxy / local</span></div><p><span>›</span> scan changed files</p><p><span>✓</span> scope authorized</p><p><span>!</span> review required</p></div>;
   if (kind === 'review') return <div className="vs-art-diff" aria-hidden="true"><div><GitPullRequest size={14}/> notes.ts <span>PR</span></div><p>− readNote(id)</p><p>+ readOwnedNote(id, user)</p><small><CircleAlert size={12}/> Verify access control</small></div>;
   if (kind === 'scanner') return <div className="vs-art-scan" aria-hidden="true"><div><FileCode size={15}/> Findings</div>{['Access control','Secrets','Input validation'].map((label,i)=><p key={label}><i className={'vs-art-status-'+i}/>{label}<span>Review</span></p>)}</div>;
-  return <div className="vs-art-audit" aria-hidden="true"><div><Globe size={15}/> Launch checks</div>{['Privacy','Security','Accessibility'].map((label,i)=><p key={label}><span>{i===0?<Check size={12}/>:<CircleAlert size={12}/>}</span>{label}<small>{i===0?'Found':'Review'}</small></p>)}</div>;
+  return <div className="vs-art-audit-panel" aria-hidden="true"><div><Globe size={15}/> Launch checks</div>{['Privacy','Security','Accessibility'].map((label,i)=><p key={label}><span>{i===0?<Check size={12}/>:<CircleAlert size={12}/>}</span>{label}<small>{i===0?'Found':'Review'}</small></p>)}</div>;
 }
 
 export function ProductLinks() {
