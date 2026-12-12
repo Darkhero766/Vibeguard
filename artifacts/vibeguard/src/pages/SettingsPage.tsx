@@ -1,3 +1,4 @@
+import { apiUrl } from '@/lib/api';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
@@ -13,6 +14,50 @@ const ADMIN_EMAIL = 'nightowlclub72@gmail.com';
 type Theme = 'system' | 'light' | 'dark';
 
 type ToggleProps = { checked: boolean; onChange: (value: boolean) => void; label: string };
+function FoxyAccount({ accessToken }: { accessToken: string }) {
+  const [key, setKey] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  async function changeKey(method: 'POST' | 'DELETE') {
+    if (!window.confirm(method === 'POST' ? 'Create a new 30-day key and invalidate any previous key?' : 'Revoke your Foxy key on all devices?')) return;
+    setBusy(true);
+    setMessage('');
+    setKey('');
+    try {
+      const response = await fetch(apiUrl('/api/foxy/key'), {
+        method, redirect: 'error', cache: 'no-store', headers: { Authorization: 'Bearer ' + accessToken },
+      });
+      if (!response.ok) throw new Error();
+      if (method === 'POST') {
+        const data = await response.json();
+        if (!/^fx_[a-f0-9]{64}$/.test(data.token)) throw new Error();
+        setKey(data.token);
+        setMessage('Save this key now in your MCP host secret store as FOXY_ACCESS_TOKEN. Keep it out of project files.');
+      } else setMessage('Key revoked.');
+    } catch {
+      setMessage('Could not confirm the change. Check your connection and sign in again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div id="foxy-account" className="space-y-3 py-4 text-sm">
+      <h3 className="font-bold">Foxy MCP account</h3>
+      <p>Connected scans send a usage request to VibeSane. Source code stays local. Use the status tool to check your monthly allowance.</p>
+      <div className="flex flex-wrap gap-4">
+        <button type="button" disabled={busy} className="underline" onClick={() => changeKey('POST')}>Create or rotate key</button>
+        <button type="button" disabled={busy} className="underline" onClick={() => changeKey('DELETE')}>Revoke key</button>
+      </div>
+      <p role="status">{message}</p>
+      {key && <div className="flex gap-3">
+        <input aria-label="Foxy access key" type="password" autoComplete="off" readOnly value={key} onFocus={event => event.target.select()} />
+        <button type="button" onClick={() => navigator.clipboard.writeText(key).then(() => { setKey(''); setMessage('Key copied.'); }, () => setMessage('Select the key and copy it manually.'))}>Copy</button>
+        <button type="button" onClick={() => { setKey(''); setMessage(''); }}>Dismiss</button>
+      </div>}
+    </div>
+  );
+}
+
 function Toggle({ checked, onChange, label }: ToggleProps) {
   return (
     <button
@@ -66,7 +111,7 @@ function StatusChip({ children, good = false }: { children: ReactNode; good?: bo
 }
 
 export default function SettingsPage() {
-  const { user, usage, signOut, hasGithubToken } = useAuth();
+  const { user, session, usage, signOut, hasGithubToken } = useAuth();
   const [theme, setTheme] = useState<Theme>('system');
   const [securityAlerts, setSecurityAlerts] = useState(true);
   const [scanAlerts, setScanAlerts] = useState(true);
@@ -140,7 +185,9 @@ export default function SettingsPage() {
         <div className="relative z-10 grid gap-7 lg:grid-cols-2">
           <Section icon={CircleUserRound} eyebrow="Identity" title="Account">
             <Row label="Profile" description="Your display name and account email."><div className="text-right"><div className="text-[13px] font-extrabold text-[#171916]">{displayName}</div><div className="mt-1 max-w-[240px] truncate font-mono text-[10px] text-[#62655e]">{user.email}</div></div></Row>
-            <Row label="Password & sign-in" description="Manage authentication and active sign-in sessions."><StatusChip>Authentication</StatusChip></Row>
+            {import.meta.env.VITE_FOXY_ACCOUNT_ENABLED === 'true' && session?.access_token &&
+              <FoxyAccount key={session.user.id} accessToken={session.access_token} />}
+            <Row label="Password & sign-in"  description="Manage authentication and active sign-in sessions."><StatusChip>Authentication</StatusChip></Row>
             <Row label="Connected GitHub" description={hasGithubToken ? 'GitHub access is connected for repository workflows.' : 'No GitHub connection is currently active.'}><StatusChip good={Boolean(hasGithubToken)}><Github size={13} />{hasGithubToken ? 'Connected' : 'Not connected'}</StatusChip></Row>
             <Row label="Log out" description="End the current VibeSane session on this device."><button disabled={signedOut} onClick={handleSignOut} className="flex items-center gap-2 border-2 border-[#242522] bg-[#242522] px-4 py-2 text-[11px] font-bold text-white shadow-[3px_3px_0_#e83a2f]"><LogOut size={13} />{signedOut ? 'Signing out…' : 'Log out'}</button></Row>
           </Section>
