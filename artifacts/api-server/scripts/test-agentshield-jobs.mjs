@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -1746,5 +1746,22 @@ test('SQLite payload/index disagreement cannot be surfaced as a completed or cle
       verify.close();
       await rm(storeDir, { recursive: true, force: true });
     }
+  }
+});
+
+test('read-only state base identifies the queue override and refuses work', {
+  skip: process.platform === 'win32' || process.getuid?.() === 0,
+}, async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'foxy-read-only-'));
+  const queue = new ScanJobQueue({ storeDir: path.join(base, 'queue'), runner: async () => complete() });
+  try {
+    await chmod(base, 0o500);
+    await assert.rejects(queue.init(), /VIBESANE_JOB_STORE_DIR/);
+    assert.equal(queue.initialized, false);
+    assert.equal(queue.storageFault, true);
+  } finally {
+    await chmod(base, 0o700);
+    await queue.close();
+    await rm(base, { recursive: true, force: true });
   }
 });
