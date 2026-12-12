@@ -175,11 +175,71 @@ printf 'Foxy %s installed for this user. SHA-256 verified: %s\n' "$VERSION" "$AC
 if [[ ":$PATH:" != *":$FOXY_BIN:"* ]]; then
   printf 'Add to PATH: export PATH="%s:$PATH"\n' "$FOXY_BIN"
 fi
+# Optional user registration. Never infer consent from project --yes or a pipe.
+register_codex() {
+  "$NODE_BIN" - "$FOXY_HOME" "$DEST" "$1" <<'JS'
+const fs = require('node:fs'), path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const [home, dest, root] = process.argv.slice(2);
+const name = 'vibesane_agentshield';
+const queue = path.join(home, 'codex-jobs');
+const entry = path.join(dest, 'scripts/agentshield-mcp-stdio.mjs');
+const roots = JSON.stringify([root]);
+const cli = process.env.FOXY_CODEX_EXE;
+const run = (...args) => execFileSync(cli, ['mcp', ...args], {
+  cwd: home, encoding: 'utf8', timeout: 15000, stdio: ['ignore','pipe','pipe']
+});
+function matches(server) {
+  const t = server?.transport;
+  return server?.enabled && t?.type === 'stdio' && t.command === process.execPath
+    && t.args?.length === 1 && t.args[0] === entry
+    && t.env?.VIBESANE_ALLOWED_ROOTS_JSON === roots && t.env?.VIBESANE_JOB_STORE_DIR === queue;
+}
+try {
+  const servers = JSON.parse(run('list', '--json'));
+  if (!Array.isArray(servers)) throw Error();
+  const existing = servers.find(s => s.name === name);
+  if (existing && !matches(existing)) {
+    console.error('Existing Codex registration differs. Preserved it without expanding access.');
+    process.exit(1);
+  }
+  try { fs.mkdirSync(queue, {mode: 0o700}); } catch(e) { if(e.code !== 'EEXIST') throw e; }
+  const st = fs.lstatSync(queue);
+  if (!st.isDirectory() || st.uid !== process.getuid() || (st.mode & 0o077)) throw Error();
+  fs.accessSync(queue, fs.constants.W_OK | fs.constants.X_OK);
+  if (!existing) run('add', name, '--env', 'VIBESANE_ALLOWED_ROOTS_JSON='+roots,
+    '--env', 'VIBESANE_JOB_STORE_DIR='+queue, '--', process.execPath, entry);
+  if (!matches(JSON.parse(run('get', name, '--json')))) throw Error();
+  console.log('Codex user registration verified. Start a new Codex session in this repository.');
+  console.log('Disconnect with: codex mcp remove vibesane_agentshield');
+} catch {
+  console.error('Foxy installed, but Codex registration could not be verified. Check writable Codex home and queue storage.');
+  process.exit(1);
+}
+JS
+}
+
 # Reopen the controlling terminal rather than probing /dev/tty with -r/-w:
 # those tests can report true in CI even when opening the device fails.
 # A non-interactive bootstrap still installs the verified CLI, but it must
 # never launch a consent prompt without a real terminal.
 if { exec 9<>/dev/tty; } 2>/dev/null; then
+  if [[ $# == 0 ]] && codex_exe="$(type -P codex)" && [[ "$codex_exe" = /* ]]; then
+    if ! root="$(git rev-parse --show-toplevel 2>/dev/null)" || [[ -z "$root" || "$root" == / || "$root" == "$HOME" ]]; then
+      printf 'No eligible Git repository here. Open a project and rerun the installer to connect Codex.\n'
+      exit 0
+    fi
+    if [[ ! -e "$root/.codex/config.toml" && ! -L "$root/.codex/config.toml" ]]; then
+      printf 'Register Foxy for your Codex user? All Codex sessions can request scans of only %q. No hooks or trust changes.\n' "$root"
+      printf 'Choose [c] Codex user, [p] project setup, or [Enter] skip: '
+      IFS= read -r choice <&9 || exit 0
+      case "$choice" in
+        c|C) FOXY_CODEX_EXE="$codex_exe" register_codex "$root"; exit 0 ;;
+        p|P) ;;
+        *) printf 'Skipped agent registration.\n'; exit 0 ;;
+      esac
+    fi
+  fi
   printf 'Starting project-scoped setup. Review and approve the exact configuration plan when prompted.\n'
   "$FOXY_COMMAND" install "$@" <&9
   exec 9>&-
