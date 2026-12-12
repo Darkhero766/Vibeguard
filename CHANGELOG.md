@@ -1,3 +1,7 @@
+## 2026-12-09
+
+- Introduce a spacious editorial public landing, interactive labelled verification example, shared product navigation, compact workspace product links, and refined Manrope typography and 3D controls. Apply theme preferences across routes. Add illustrative PR/scanner code previews. Existing installer and API logic remain unchanged. Pending exact-head build and visual acceptance.
+
 ## Unreleased — scanner coverage
 
 - Promote Foxy 0.7.0-beta.11 to the public installer after verifying the published archive.

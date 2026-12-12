@@ -82,7 +82,7 @@ export default function AuditPage() {
 
   if (!user) {
     return (
-      <div className="min-h-[100dvh] bg-[#f3efe4] text-[#171916]">
+      <div className="vs-audit min-h-[100dvh] bg-background text-foreground">
         <Nav />
         <main className="mx-auto max-w-[1040px] px-5 py-20 sm:px-8">
           <div className="border-2 border-[#242522] bg-[#f8f5ed] p-8 text-center text-[#171916] shadow-[8px_8px_0_#e83a2f]">
@@ -99,7 +99,7 @@ export default function AuditPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#f3efe4] text-[#171916]">
+    <div className="vs-audit min-h-[100dvh] bg-background text-foreground">
       <Nav />
       <main className="relative mx-auto w-full max-w-[1160px] px-5 pb-24 pt-10 sm:px-8 sm:pt-14 font-sans">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-[620px] opacity-40" style={{ backgroundImage: "linear-gradient(rgba(102,118,62,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(102,118,62,.08) 1px, transparent 1px)", backgroundSize: "36px 36px" }} />
@@ -110,7 +110,7 @@ export default function AuditPage() {
           </div>
           <div className="mt-5 grid gap-8 lg:grid-cols-[1fr_300px] lg:items-end">
             <div>
-              <h1 className="text-[clamp(40px,10vw,48px)] font-extrabold leading-[.94] tracking-[-0.05em] sm:text-[72px] sm:leading-[.88]">Is your product<br /><span className="text-[#66763e]">ready to ship?</span></h1>
+              <h1 className="text-[clamp(40px,10vw,48px)] font-extrabold leading-[1.08] tracking-[-0.05em] sm:text-[72px] sm:leading-[1.08]">Is your product<br /><span className="text-[#66763e]">ready to ship?</span></h1>
               <p className="mt-6 max-w-2xl text-[14px] leading-6 text-[#555850]">Scan a deployed website or app landing page for legal, privacy, consent, AI, payment and trust signals that are easy to miss before launch.</p>
             </div>
             <div className="border-2 border-[#0a0b0a] bg-[#101211] p-5 shadow-[6px_6px_0_#e83a2f]">

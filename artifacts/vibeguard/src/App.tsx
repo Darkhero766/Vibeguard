@@ -78,13 +78,9 @@ export default function App() {
   const rawPath = location.replace(/\/$/, '') || '/';
   const path = rawPath === '/dashboard' ? '/' : rawPath;
 
-  // Settings has its own appearance controls and may temporarily add the
-  // global `dark` class. The main VibeSane dashboard uses its fixed visual
-  // system, so restore the dashboard appearance before the browser paints it.
-  // This prevents the one-frame low-contrast/glitched dashboard seen after
-  // Settings → VibeSane navigation on mobile.
+  // Keep the selected appearance across the application shell.
   useLayoutEffect(() => {
-    if (path === '/foxy') {
+    if (path !== '/settings') {
       const preference = window.matchMedia('(prefers-color-scheme: dark)');
       const apply = () => {
         let theme = 'system';
@@ -94,9 +90,6 @@ export default function App() {
       apply();
       preference.addEventListener('change', apply);
       return () => preference.removeEventListener('change', apply);
-    }
-    if (path !== '/settings') {
-      document.documentElement.classList.remove('dark');
     }
     return undefined;
   }, [path]);
