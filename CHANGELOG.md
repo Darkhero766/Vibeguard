@@ -1,5 +1,6 @@
 ## Unreleased — scanner coverage
 
+- Report unresolved_findings on partial or ambiguous rechecks. Reserve disappearance evidence for a clean static rescan after a detected baseline.
 - Accept the exact VS Code merge-base and Git LFS repository-format metadata in Foxy's fail-closed Git preflight. Preserve repository configuration; reject LFS filters/custom transfers and all previously blocked command-capable settings. Add Codespaces-shaped source and installed-package regression tests. New candidate package hashes must be measured before publication.
 
 - Foxy returns repair guidance once per distinct finding rule and ready-to-use verification arguments for complete synchronous scans with findings.

@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 import { build } from 'esbuild';
 import {
   TOOL_DEFS,
-  compareFindings,
+  compareFindings, classifyRemediationEvidence,
   createLineDecoder,
   explainFinding,
   handleMessage,
@@ -223,6 +223,11 @@ test('finding comparison distinguishes removed, remaining and newly introduced f
   );
   assert.equal(duplicates.removed.length, 1);
   assert.equal(duplicates.newFindings.length, 2);
+  assert.equal(classifyRemediationEvidence(duplicates), 'unresolved_findings');
+  assert.equal(classifyRemediationEvidence(result), 'unresolved_findings');
+  assert.equal(classifyRemediationEvidence(compareFindings(baseline, baseline.slice(1))), 'unresolved_findings');
+  assert.equal(classifyRemediationEvidence(compareFindings(baseline, [])), 'baseline_patterns_no_longer_detected');
+  assert.equal(classifyRemediationEvidence(compareFindings([], [])), 'no_baseline_pattern_removal_observed');
   const first = { ...make('dup.js', 'rule'), line: 2 };
   const second = { ...first, line: 10 };
   const exact = compareFindings([first, second], [second]);

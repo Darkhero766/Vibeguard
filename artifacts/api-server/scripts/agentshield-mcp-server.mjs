@@ -526,6 +526,11 @@ function findingKey(finding) {
   // exact lines first preserves distinct duplicate occurrences when possible.
   return [finding.filePath, finding.ruleId, finding.title].join('\0');
 }
+export function classifyRemediationEvidence(delta) {
+  // Ambiguous duplicates can appear in both removed and newFindings.
+  if (delta.remaining.length || delta.newFindings.length) return 'unresolved_findings';
+  return delta.removed.length ? 'baseline_patterns_no_longer_detected' : 'no_baseline_pattern_removal_observed';
+}
 export function compareFindings(previous, current) {
   const buckets = new Map();
   current.forEach((finding, index) => {
@@ -1016,7 +1021,7 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
     remaining: delta.remaining,
     newFindings: delta.newFindings,
     verificationLevel: 'complete_static_rescan_only',
-    remediationEvidence: delta.removed.length ? 'baseline_patterns_no_longer_detected' : 'no_baseline_pattern_removal_observed',
+    remediationEvidence: classifyRemediationEvidence(delta),
     behaviorVerification: 'requires_project_tests',
     runtimeTestsExecuted: false,
     securityGuarantee: false,
