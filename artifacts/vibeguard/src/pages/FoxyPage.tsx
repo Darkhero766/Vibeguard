@@ -23,7 +23,7 @@ const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true
 
 const INSTALL_TARGETS = [
   { value: 'auto', label: 'Auto-detect', detail: 'Detect supported coding agents in this workspace.' },
-  { value: 'codex', label: 'Codex CLI', detail: 'Project MCP connection for Codex CLI.' },
+  { value: 'codex', label: 'Codex CLI', detail: 'Local STDIO for Codex CLI. Managed Codex Cloud is experimental.' },
   { value: 'claude', label: 'Claude Code', detail: 'Project MCP connection for Claude Code.' },
   { value: 'cursor', label: 'Cursor', detail: 'Project MCP connection for Cursor.' },
 ] as const;
@@ -97,7 +97,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.11</div>
+              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.12</div>
               <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
