@@ -14,6 +14,7 @@ import {
   TOOL_DEFS,
   compareFindings, classifyRemediationEvidence,
   createLineDecoder,
+  decodeScannerReport,
   explainFinding,
   handleMessage,
   negotiateProtocol,
@@ -805,4 +806,20 @@ test('core fallback check count is derived from the shared security catalog', as
   );
   assert.equal(catalog.TOTAL_SECURITY_CHECKS, catalog.SECURITY_CHECK_CATALOG.length);
   assert.equal(catalog.CORE_SECURITY_CHECKS, 11);
+});
+
+test('scanner transport preserves exit semantics and rejects damaged or missing reports without leaking output', () => {
+  const report = { schemaVersion: 1, tool: 'VibeSane AgentShield', status: 'complete', findings: [] };
+  const decode = (value, code) => decodeScannerReport({
+    stdout: Buffer.from(value), stderr: Buffer.from('sensitive'),
+  }, code);
+  const clean = JSON.stringify(report);
+  assert.deepEqual(decode(clean, 0), report);
+  assert.throws(() => decode('', 1), /no report .*exit=1, stdout=0B, stderr=9B/);
+  for (const code of [1, 2]) assert.throws(() => decode(clean, code), /disagrees/);
+  for (const bad of [clean.slice(0, -1), 'banner' + clean, clean + clean, Buffer.from([255])]) {
+    assert.throws(() => decode(bad, 0), error => /malformed JSON/.test(error.message) && !error.message.includes('sensitive'));
+  }
+  assert.equal(decode(JSON.stringify({ ...report, findings: [{ severity: 'Critical' }] }), 1).findings.length, 1);
+  assert.equal(decode(JSON.stringify({ ...report, status: 'partial_coverage' }), 2).status, 'partial_coverage');
 });

@@ -206,3 +206,13 @@ Run 48587758199 failed in the installed Windows package discovery probe. The sam
 Both Supabase projects reported 9 of 9 public tables with RLS enabled on December 12. This is a catalog observation only. Render web and API reported live revision 46ed3ddd. Preserve the public beta.10 channel until published beta.11 bytes pass the archive audit. Reproduce with node artifacts/vibeguard/scripts/check-preview-archive.mjs after publication.
 
 See [beta.11 qualification](FOXY_BETA11_QUALIFICATION.md) for paired measurements, security gaps and the updated mixed-finding evidence rule. Use the current manifest for release bytes.
+
+## Beta.12 Cloud investigation — 2026-12-12
+
+Public beta.11 is live via #92. Hold beta.12 pending managed-host acceptance. The candidate manifest describes unpublished bytes. The public script and published version remain separate.
+
+The beta.11 parser accepted process exits 1 and 2 as report-bearing even with empty stdout. An injected early exit 1 with 0 stdout bytes and 19 stderr bytes reproduced the exact malformed JSON message. The original Cloud trigger is unknown. A deleted launch directory produced a structured error on Node 24.24.0. Use a stable scanner directory for child startup and pass the authorized repository explicitly. Keep the restricted environment, 1,500,000 byte limit, strict decoding, report checks and provenance checks. Never print child stderr or repository contents.
+
+Run node scripts/build-agentshield.mjs then node scripts/test-agentshield-mcp-smoke.mjs from artifacts/api-server. Set FOXY_SMOKE_LAUNCHER to the absolute installed vibesane-mcp path to exercise packaged code. The temporary fixture uses a non-repository launch directory, explicit private queue, changed-file baseline and queued restart. Exercise both paths on the affected host. Record exit and byte counts if it fails.
+
+A detached bootstrap installs binaries only. Register from the disposable Git root after consent. Set VIBESANE_JOB_STORE_DIR to an absolute private writable state base outside the checkout. On Windows keep it under the user profile. Codex app-server state permissions are separate. Require a direct managed agent tool call and successful recheck before promotion.

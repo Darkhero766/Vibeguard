@@ -155,7 +155,14 @@ export async function serveFoxyStdio({ env = process.env } = {}) {
       ? scanFull({ workspace: input.workspace }, { ...options, authorizedRoots })
       : scanChanged(input, { ...options, authorizedRoots }),
   });
-  await queue.init();
+  try {
+    await queue.init();
+  } catch (error) {
+    if (['EACCES', 'EPERM', 'EROFS'].includes(error.code) || [8, 14].includes(error.errcode)) {
+      throw new Error('Foxy cannot open its queue. Set VIBESANE_JOB_STORE_DIR to an absolute, private writable directory outside the repository.', { cause: error });
+    }
+    throw error;
+  }
   for (const baseline of queue.getRestorableBaselines()) {
     try { await restoreBaseline(baseline); } catch { /* invalid, stale or expired baseline is not restored */ }
   }

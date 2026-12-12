@@ -1,5 +1,6 @@
 ## Unreleased — scanner coverage
 
+- Beta.12 candidate distinguishes empty scanner output, invalid reports, process failures and queue access errors. The public installer remains pinned to beta.11.
 - Promote Foxy 0.7.0-beta.11 to the public installer after verifying the published archive.
 
 - Report unresolved_findings on partial or ambiguous rechecks. Reserve disappearance evidence for a clean static rescan after a detected baseline.

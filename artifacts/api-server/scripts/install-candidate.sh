@@ -3,8 +3,8 @@ set -Eeuo pipefail
 umask 077
 
 # Pinned, self-contained GitHub Release bootstrap. No npm registry is used.
-readonly VERSION='0.7.0-beta.11'
-readonly EXPECTED_PACKAGE_CONTENT_SHA256='53937bca3225f5d7edbc4900adc4073e3fc68f0f85c5cbe3b07b575dcb3316a7'
+readonly VERSION='0.7.0-beta.12'
+readonly EXPECTED_PACKAGE_CONTENT_SHA256='8cbaa2f6d0f63b08815e7369db7a100a7d0f271d25efb446da0c2c10a3c7ff7f'
 readonly TAG="foxy-v$VERSION"
 readonly REPO='Darkhero766/Vibeguard'
 readonly ARCHIVE="vibesane-foxy-$VERSION.tgz"

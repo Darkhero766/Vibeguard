@@ -501,23 +501,62 @@ export function normalizeReport(report, expectedPaths, { maxFindings = MAX_FINDI
   };
 }
 
+// Keep scanner data separate from MCP framing. Never echo child diagnostics,
+// which can contain repository paths, source text or inherited credentials.
+export function decodeScannerReport({ stdout, stderr }, exitCode) {
+  const fail = (reason) => {
+    throw new Error(`Scanner ${reason} (exit=${exitCode}, stdout=${stdout.length}B, stderr=${stderr.length}B). Status UNKNOWN.`);
+  };
+  if (!stdout.length) {
+    const diagnostic = stderr.subarray(0, 4096).toString('utf8');
+    const cause = /EACCES|EPERM|Permission denied/.test(diagnostic) ? 'permission denied'
+      : /MODULE_NOT_FOUND|error while loading shared libraries/.test(diagnostic) ? 'runtime dependency missing'
+      : /ENOMEM|heap out of memory/.test(diagnostic) ? 'memory exhausted' : 'no report';
+    fail('produced no report' + (cause === 'no report' ? '' : ' - ' + cause));
+  }
+  let report;
+  try {
+    const json = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(stdout);
+    report = JSON.parse(json);
+  } catch {
+    fail('returned invalid UTF-8 or malformed JSON');
+  }
+  if (report?.schemaVersion !== 1 || report.tool !== 'VibeSane AgentShield' || !Array.isArray(report.findings)) {
+    fail('returned an invalid report envelope');
+  }
+  if (report.status === 'error' || report.status === 'scan_incomplete') fail('could not complete coverage');
+  const severe = report.findings.some(item => ['High', 'Critical'].includes(item?.severity));
+  const expected = report.status === 'partial_coverage' ? 2 : severe ? 1 : 0;
+  if (exitCode !== expected) fail('exit code disagrees with report');
+  return report;
+}
+
+async function executeScanner(root, selection, timeout, signal) {
+  let output;
+  let exitCode = 0;
+  try {
+    output = await exec(process.execPath, [SCANNER, 'scan', ...selection, '--cwd', root, '--format', 'json'], {
+      cwd: path.dirname(SCANNER), timeout, maxBuffer: MAX_OUTPUT, encoding: 'buffer', windowsHide: true, env: FIXED_ENV, signal,
+    });
+  } catch (error) {
+    throwIfAborted(signal);
+    if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new Error('Scanner exceeded its output budget. Status UNKNOWN.');
+    if (error.killed || error.signal) throw new Error('Scanner timed out or was terminated. Status UNKNOWN.');
+    if (![1, 2].includes(error.code) || !Buffer.isBuffer(error.stdout) || !Buffer.isBuffer(error.stderr)) {
+      throw new Error('Scanner subprocess could not complete. Status UNKNOWN.');
+    }
+    exitCode = error.code;
+    output = error;
+  }
+  return decodeScannerReport(output, exitCode);
+}
+
 async function runScanner(root, expectedPaths, signal, baseCommit = null) {
   throwIfAborted(signal);
   if (!expectedPaths.length) return { status: 'no_supported_changes', filesScanned: 0, scannedPaths: [], findings: [], totalFindings: 0, securityGuarantee: false, note: 'No supported changed source files were available; no security assessment was performed.' };
   const ready = await statusTool();
   if (!ready.scannerBuilt) throw new Error('AgentShield scanner is not built.');
-  let output;
-  try {
-    output = await exec(process.execPath, [SCANNER, 'scan', '--changed', ...(baseCommit ? ['--base-ref', baseCommit] : []), '--cwd', root, '--format', 'json'], {
-      timeout: 15000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
-    });
-  } catch (error) {
-    if ((error?.code === 1 || error?.code === 2) && typeof error.stdout === 'string') output = { stdout: error.stdout };
-    else throw new Error('Scanner failed, timed out or exceeded its output budget.');
-  }
-  let report;
-  try { report = JSON.parse(output.stdout); }
-  catch { throw new Error('Scanner returned malformed JSON.'); }
+  const report = await executeScanner(root, ['--changed', ...(baseCommit ? ['--base-ref', baseCommit] : [])], 15_000, signal);
   const normalized = normalizeReport(report, expectedPaths);
   return baseCommit ? { ...normalized, baseRef: baseCommit } : normalized;
 }
@@ -826,21 +865,11 @@ export async function scanFull({ workspace } = {}, { signal, progress = () => {}
   if (!ready.scannerBuilt) throw new Error('AgentShield scanner is not built.');
   progress(20);
   const provenanceBefore = await getBaselineProvenance();
-  let output;
-  try {
-    output = await exec(process.execPath, [SCANNER, 'scan', '--all', '--cwd', before.root, '--format', 'json'], {
-      timeout: 45_000, maxBuffer: MAX_OUTPUT, windowsHide: true, env: FIXED_ENV, signal,
-    });
-  } catch (error) {
-    if ((error?.code === 1 || error?.code === 2) && typeof error.stdout === 'string') output = { stdout: error.stdout };
-    else throw new Error('Full scanner failed, timed out or exceeded its output budget.');
-  }
+  const report = await executeScanner(before.root, ['--all'], 45_000, signal);
   const provenanceAfter = await getBaselineProvenance();
   if (!sameProvenance(provenanceBefore, provenanceAfter)) {
     throw new Error('AgentShield scanner artifact changed during the full scan; results are UNKNOWN.');
   }
-  let report;
-  try { report = JSON.parse(output.stdout); } catch { throw new Error('Full scanner returned malformed JSON.'); }
   progress(90);
   const normalized = normalizeReport(report, before.expectedPaths, { maxFindings: MAX_JOB_FINDINGS });
   const after = await fullWorkspaceSnapshot(before.root, signal, authorizedRoots);
