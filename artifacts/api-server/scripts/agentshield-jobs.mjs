@@ -154,7 +154,12 @@ export class ScanJobQueue extends EventEmitter {
       // count a failed starter until its lease expires.
       try { this.store?.unregisterWorker(); } catch {}
       try { this.store?.close(); } catch {}
-      throw new Error('Foxy SQLite queue initialization failed; no scans were accepted. Repair the local queue database and restart the MCP server.', { cause: error });
+      const storageDenied = ['EACCES', 'EPERM', 'EROFS'].includes(error.code)
+        || [8, 14].includes(error.errcode);
+      const action = storageDenied
+        ? 'Set VIBESANE_JOB_STORE_DIR to an absolute private writable directory outside the repository.'
+        : 'Repair the local queue database and restart the MCP server.';
+      throw new Error('Foxy SQLite queue initialization failed; no scans were accepted. ' + action, { cause: error });
     }
   }
 

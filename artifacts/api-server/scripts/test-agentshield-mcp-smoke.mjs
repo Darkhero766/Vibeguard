@@ -34,7 +34,7 @@ async function connectFoxy() {
   transport = new StdioClientTransport({
     command: process.env.FOXY_SMOKE_LAUNCHER || process.execPath,
     args: process.env.FOXY_SMOKE_LAUNCHER ? [] : [path.join(scripts, 'agentshield-mcp-stdio.mjs')],
-    cwd: api,
+    cwd: root,
     env,
     stderr: 'pipe',
   });
@@ -147,7 +147,38 @@ try {
 
   // Exercise the changed-file job path and carry its baseline into remediation verification.
   const changedPath = path.join(repo, 'src', 'fixture-1.js');
-  await writeFile(changedPath, 'export function render(value) { return eval(value); }');
+  const cloudSource = [
+    'const JWT_SECRET = "' + 'Z'.repeat(35) + '";',
+    'const password = "' + 'Q'.repeat(14) + '";',
+    'db.query(`SELECT * FROM users WHERE id = ${userId}`);',
+  ].join('\n');
+  await writeFile(changedPath, cloudSource);
+  const direct = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo } });
+  assert.ok(!direct.isError, direct.content[0].text);
+  const baseline = JSON.parse(direct.content[0].text);
+  const compactResponse = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo, compact: true } });
+  const compact = JSON.parse(compactResponse.content[0].text);
+  assert.equal(compact.status, baseline.status);
+  assert.equal(compact.totalFindings, baseline.totalFindings);
+  assert.equal(compact.verifyAfterEdit.baseline_id, compact.scanId);
+  assert.deepEqual(compact.findings, baseline.findings.map(({ ruleId, severity, line, filePath, confidence }) =>
+    ({ ruleId, severity, line, filePath, confidence })));
+  const fullBytes = Buffer.byteLength(direct.content[0].text);
+  const compactBytes = Buffer.byteLength(compactResponse.content[0].text);
+  assert.ok(compactBytes < fullBytes);
+  assert.ok(baseline.scanId);
+  for (const ruleId of ['hardcoded_jwt_secret', 'hardcoded_password', 'unsafe_sql_template']) {
+    assert.ok(baseline.findings.some(f => f.ruleId === ruleId), ruleId);
+  }
+  await writeFile(changedPath, 'db.query("SELECT * FROM users WHERE id = ?", [userId]);');
+  const recheck = await client.callTool({ name: 'verify_remediation', arguments: {
+    workspace: repo, baseline_id: baseline.scanId,
+  } });
+  const verified = JSON.parse(recheck.content[0].text);
+  assert.equal(verified.status, 'rescan_clean');
+  assert.equal(verified.runtimeTestsExecuted, false);
+  assert.equal(verified.review.summary, '3 removed · 0 remaining · 0 new');
+  await writeFile(changedPath, cloudSource + '\nexport function render(value) { return eval(value); }');
   const changedStart = await client.callTool({ name: 'scan_start', arguments: {
     workspace: repo, scope: 'changed', idempotency_key: 'smoke-changed-1',
   } });
@@ -164,6 +195,7 @@ try {
     job_id: changedJob.job_id, offset: 0, limit: 10,
   } });
   const changedResults = JSON.parse(changedPage.content[0].text);
+  assert.ok(changedResults.findings.some(f => f.ruleId === 'hardcoded_jwt_secret'));
   assert.ok(changedResults.scan_id, 'changed scan must return its remediation baseline ID');
   assert.ok(changedResults.baseline_expires_in_ms > 0);
   assert.ok(changedResults.findings.some((finding) => finding.ruleId === 'eval_usage'));
@@ -176,6 +208,7 @@ try {
   } });
   const partialResult = JSON.parse(partial.content[0].text);
   assert.equal(partialResult.status, 'findings_remain');
+  assert.equal(partialResult.review.heading, 'Review required');
   assert.ok(partialResult.remaining.some(finding => finding.ruleId === 'eval_usage'));
   await writeFile(changedPath, 'export function render(value) { return String(value); }');
 
@@ -201,6 +234,7 @@ try {
   const version = client.getNegotiatedProtocolVersion?.() || 'SDK negotiated';
   assert.equal(version, '2026-07-28');
   process.stdout.write(JSON.stringify({ status: 'passed', protocol: version, tools: names.length,
+    fullBytes, compactBytes, syncFindings: baseline.findings.length, syncRecheck: verified.status, queuedRecheck: verification.status,
     jobStatus: status.status, filesScanned: results.summary.filesScanned,
     findings: results.summary.totalFindings, cancelledJob: cancelJob.job_id }) + '\n');
 } catch (error) {

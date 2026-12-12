@@ -60,3 +60,12 @@ test('does not emit source snippets or credential values in finding objects', ()
   assert.equal(JSON.stringify(findings).includes(secret), false);
   assert.equal(findings.every((f) => typeof f.filePath === 'string' && f.line > 0), true);
 });
+
+test('HTTPX sync and async client TLS policy stays scoped to the constructor', () => {
+  for (const name of ['Client', 'AsyncClient']) {
+    const matches = input => scan(input).filter(f => f.check === 'python_tls_verification_disabled');
+    assert.equal(matches('httpx.' + name + '(timeout=10, verify=False)').length, 1);
+    assert.equal(matches('httpx.' + name + '(verify=True)\nother(verify=False)').length, 0);
+    assert.equal(matches('# httpx.' + name + '(verify=False)').length, 0);
+  }
+});

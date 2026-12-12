@@ -101,7 +101,7 @@ try {
   process.stderr.write('FOXY_PACKAGE_CONTENT_SHA256=' + packaged.contentSha256 + '\\n');
   assert(packaged.status === 'packaged_local_only' && packaged.published === false,
     'Packaging must remain local-only.');
-  assert(packaged.version === '0.7.0-beta.11', 'Unexpected Foxy beta package version.');
+  assert(packaged.version === '0.7.0-beta.12', 'Unexpected Foxy beta package version.');
   assert(typeof packaged.archive === 'string' && typeof packaged.sha256 === 'string',
     'Packaging did not return an archive path and SHA-256.');
   archive = packaged.archive;
@@ -134,11 +134,11 @@ try {
       "  const archive=process.env.FOXY_TEST_ARCHIVE;",
       "  const digest=require('node:crypto').createHash('sha256').update(fs.readFileSync(archive)).digest('hex');",
       '  process.stdout.write(JSON.stringify({',
-      "    tag_name:'foxy-v0.7.0-beta.11',draft:false,prerelease:true,",
+      "    tag_name:'foxy-v0.7.0-beta.12',draft:false,prerelease:true,",
       '    assets:[{',
-      "      name:'vibesane-foxy-0.7.0-beta.11.tgz',state:'uploaded',",
+      "      name:'vibesane-foxy-0.7.0-beta.12.tgz',state:'uploaded',",
       '      size:fs.statSync(archive).size,',
-      "      browser_download_url:'https://github.com/Darkhero766/Vibeguard/releases/download/foxy-v0.7.0-beta.11/vibesane-foxy-0.7.0-beta.11.tgz',",
+      "      browser_download_url:'https://github.com/Darkhero766/Vibeguard/releases/download/foxy-v0.7.0-beta.12/vibesane-foxy-0.7.0-beta.12.tgz',",
       "      digest:'sha256:'+digest,",
       '    }],',
       '  }));',
@@ -218,7 +218,7 @@ try {
     'init-codex', 'connect --agent cursor', 'connect --agent copilot', 'uninstall-mcp --host claude',
     '(^24.22.3 || ^26.13.1)', 'node:sqlite', 'transactional multi-process job claims', 'jobs.json snapshot is migrated',
     'vibesane install', 'vibesane update', '--dry-run', '--agent auto', 'curl -fsSL https://vibesane.app/install.sh | bash', 'Windows 10/11 via Git Bash', 'Windows PowerShell and Command Prompt are not supported', 'global executable path', 'vibesane uninstall',
-    'VibeSane Foxy 0.7.0-beta.11', 'Windows, macOS, and Ubuntu/Linux', 'Actual live-host acceptance',
+    'VibeSane Foxy 0.7.0-beta.12', 'Windows, macOS, and Ubuntu/Linux', 'Actual live-host acceptance',
     'cooperative local verification gate', 'not a tamper-proof security boundary',
     'licensed under the Apache License, Version 2.0 (Apache-2.0)',
     'Copyright 2026 Md Faizal', 'See LICENSE, NOTICE and THIRD_PARTY_NOTICES.txt',
@@ -284,7 +284,7 @@ try {
   const versionSource = await readFile(path.join(packageRoot, 'scripts', 'agentshield-version.mjs'), 'utf8');
   const mcpServerSource = await readFile(path.join(packageRoot, 'scripts', 'agentshield-mcp-server.mjs'), 'utf8');
   const mcpSdkSource = await readFile(path.join(packageRoot, 'scripts', 'agentshield-mcp-sdk.mjs'), 'utf8');
-  assert(versionSource.includes("AGENTSHIELD_VERSION = '0.7.0-beta.11'")
+  assert(versionSource.includes("AGENTSHIELD_VERSION = '0.7.0-beta.12'")
     && mcpServerSource.includes("version: AGENTSHIELD_VERSION")
     && mcpSdkSource.includes("version: AGENTSHIELD_VERSION"),
     'Installed CLI package and both MCP entrypoints must share one immutable version source.');

@@ -398,7 +398,7 @@ async function atStop(event, root, config, { allowRepairRequest = true } = {}) {
       pending.lastStopSignature = pending.signature;
       appendStateEvent(pending, 'repair_requested');
       message = contextLines(pending, config) +
-        '\nOne bounded continuation is requested before finishing. If approval is required, ask; do not override user permissions.';
+        '\nUse one bounded continuation before finishing. Recheck the edit with verify_remediation if a baseline exists, or run vibesane verify --changed. Report unresolved or incomplete checks. Respect approval requirements.';
     }
     const alreadyRequested = entries.some(f => f.active?.length && f.lastStopSignature === f.signature);
     next.updatedAt = Date.now();

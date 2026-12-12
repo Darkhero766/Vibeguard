@@ -1,5 +1,8 @@
 ## Unreleased — scanner coverage
 
+- Show Foxy on the signed-in home dashboard and include a final static review summary in remediation responses.
+- Beta.12 candidate adds compact pre-finish MCP feedback, Python HTTPX client checks, and opt-in account keys and monthly scan admission.
+- Beta.12 candidate distinguishes empty scanner output, invalid reports, process failures and queue access errors. The public installer remains pinned to beta.11.
 - Promote Foxy 0.7.0-beta.11 to the public installer after verifying the published archive.
 
 - Report unresolved_findings on partial or ambiguous rechecks. Reserve disappearance evidence for a clean static rescan after a detected baseline.

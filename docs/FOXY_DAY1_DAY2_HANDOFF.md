@@ -206,3 +206,25 @@ Run 48587758199 failed in the installed Windows package discovery probe. The sam
 Both Supabase projects reported 9 of 9 public tables with RLS enabled on December 12. This is a catalog observation only. Render web and API reported live revision 46ed3ddd. Preserve the public beta.10 channel until published beta.11 bytes pass the archive audit. Reproduce with node artifacts/vibeguard/scripts/check-preview-archive.mjs after publication.
 
 See [beta.11 qualification](FOXY_BETA11_QUALIFICATION.md) for paired measurements, security gaps and the updated mixed-finding evidence rule. Use the current manifest for release bytes.
+
+## Beta.12 Cloud investigation — 2026-12-12
+
+Public beta.11 is live via #92. Hold beta.12 pending managed-host acceptance. The candidate manifest describes unpublished bytes. The public script and published version remain separate.
+
+The beta.11 parser accepted process exits 1 and 2 as report-bearing even with empty stdout. An injected early exit 1 with 0 stdout bytes and 19 stderr bytes reproduced the exact malformed JSON message. The original Cloud trigger is unknown. A deleted launch directory produced a structured error on Node 24.24.0. Use a stable scanner directory for child startup and pass the authorized repository explicitly. Keep the restricted environment, 1,500,000 byte limit, strict decoding, report checks and provenance checks. Never print child stderr or repository contents.
+
+Run node scripts/build-agentshield.mjs then node scripts/test-agentshield-mcp-smoke.mjs from artifacts/api-server. Set FOXY_SMOKE_LAUNCHER to the absolute installed vibesane-mcp path to exercise packaged code. The temporary fixture uses a non-repository launch directory, explicit private queue, changed-file baseline and queued restart. Exercise both paths on the affected host. Record exit and byte counts if it fails.
+
+A detached bootstrap installs binaries only. Register from the disposable Git root after consent. Set VIBESANE_JOB_STORE_DIR to an absolute private writable state base outside the checkout. On Windows keep it under the user profile. Codex app-server state permissions are separate. Require a direct managed agent tool call and successful recheck before promotion.
+
+## Beta.12 account and completion work
+
+The account feature defaults off. Before hosted activation, approve the database migration, test API role privileges and concurrent quota consumption on staging, confirm plan allocations, and verify Supabase session sign-in. Apply supabase/migrations/202612120001_foxy_access.sql only under the database approval. The API needs FOXY_ACCOUNT_ENABLED=true and positive integer FOXY_FREE_MONTHLY_LIMIT and FOXY_PRO_MONTHLY_LIMIT. Enable VITE_FOXY_ACCOUNT_ENABLED=true for the Settings page only after that. One 30-day key per account, rotation retains usage. Keys are stored hashed and revocation clears the hash. Use a host secret store for FOXY_ACCESS_TOKEN and set FOXY_ACCOUNT_REQUIRED=1 to refuse missing credentials. Never put the key in repository config or chat.
+
+In connected mode, status checks the account. Each authorized scan_changed or scan_start admission consumes one request, including repeated submissions, coalesced jobs and subsequent scanner failures. Verification, result retrieval and cancellation stay available. Each request sends only the credential to the fixed VibeSane API endpoint. UTC calendar months, one shared account counter. Local offline mode stays available. This meters connected service requests only. A user controls their local runtime. Avoid selling an enforceable offline scan cap.
+
+Before finishing, use scan_changed with compact=true. Use explain_finding for precautions and list_findings for full records. After editing, pass verifyAfterEdit to verify_remediation. Host Stop hooks require explicit setup. Existing retry limits and partial coverage rules apply.
+
+On Linux Node 24.24.0, the packaged smoke fixture produced 2862 vs 1468 JSON bytes, 630 vs 360 tokens in one o200k_base measurement using js-tiktoken 1.0.21 on content[0].text. IDs vary per run. This measures the response body only. Reproduce with node scripts/test-agentshield-mcp-smoke.mjs from artifacts/api-server and encode direct and compactResponse using the same tokenizer. HTTP tests used disposable PGlite, mocked session identity and rate middleware. Managed Codex Cloud tool loading and restricted child execution still require acceptance on the affected host.
+
+Dashboard integration uses GET /api/foxy/account with the current session and an owner-scoped usage query. The card shows setup instructions when account mode is disabled. Key active means a valid key exists. The server has no indication of whether the agent is online. The final static review summary reports occurrence counts. Confirm behavior separately with project tests.

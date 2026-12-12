@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
+import { access, chmod, mkdir, mkdtemp, open, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 
 const jobWorkspacePath = (name) => path.join(os.tmpdir(), 'foxy-job-workspaces', name);
+import { ScanJobStore } from './agentshield-jobs-store.mjs';
 import { ScanJobQueue } from './agentshield-jobs.mjs';
 
 const complete = (findings = []) => ({ status: 'complete', filesScanned: 1, findings,
@@ -1746,5 +1747,28 @@ test('SQLite payload/index disagreement cannot be surfaced as a completed or cle
       verify.close();
       await rm(storeDir, { recursive: true, force: true });
     }
+  }
+});
+
+test('read-only state base identifies the queue override and refuses work', async (t) => {
+  const usePosixPermissions = process.platform !== 'win32' && process.getuid() !== 0;
+  const base = await mkdtemp(path.join(os.tmpdir(), 'foxy-read-only-'));
+  const queue = new ScanJobQueue({ storeDir: path.join(base, 'queue'), runner: async () => complete() });
+  try {
+    if (usePosixPermissions) {
+      await chmod(base, 0o500);
+    } else {
+      // Windows ACLs and privileged accounts cannot reproduce a chmod denial.
+      t.mock.method(ScanJobStore.prototype, 'initialize', async () => {
+        throw Object.assign(new Error('read-only state'), { code: 'EROFS' });
+      });
+    }
+    await assert.rejects(queue.init(), /VIBESANE_JOB_STORE_DIR/);
+    assert.equal(queue.initialized, false);
+    assert.equal(queue.storageFault, true);
+  } finally {
+    if (usePosixPermissions) await chmod(base, 0o700);
+    await queue.close();
+    await rm(base, { recursive: true, force: true });
   }
 });
