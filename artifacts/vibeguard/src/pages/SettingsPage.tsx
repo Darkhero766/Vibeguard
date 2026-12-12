@@ -41,7 +41,7 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
     }
   }
   return (
-    <div id="foxy-account" className="space-y-3 py-4 text-sm">
+    <div id="foxy-account" className="scroll-mt-28 space-y-3 border-b border-[#242522]/10 px-5 py-5 text-sm text-[#171916] sm:px-7">
       <h3 className="font-bold">Foxy MCP account</h3>
       <p>Connected scans send a usage request to VibeSane. Source code stays local. Use the status tool to check your monthly allowance.</p>
       <div className="flex flex-wrap gap-4">
@@ -50,7 +50,7 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
       </div>
       <p role="status">{message}</p>
       {key && <div className="flex gap-3">
-        <input aria-label="Foxy access key" type="password" autoComplete="off" readOnly value={key} onFocus={event => event.target.select()} />
+        <input aria-label="Foxy access key" type="password" className="min-w-0 border border-[#242522] bg-white px-2 text-[#171916]" autoComplete="off" readOnly value={key} onFocus={event => event.target.select()} />
         <button type="button" onClick={() => navigator.clipboard.writeText(key).then(() => { setKey(''); setMessage('Key copied.'); }, () => setMessage('Select the key and copy it manually.'))}>Copy</button>
         <button type="button" onClick={() => { setKey(''); setMessage(''); }}>Dismiss</button>
       </div>}
