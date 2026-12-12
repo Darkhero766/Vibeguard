@@ -17,6 +17,20 @@ router.use("/foxy", (req, res, next) => {
   return next();
 }, rateLimit({ name: "foxy", windowMs: 60000, max: 60 }));
 
+// Dashboard authentication uses the existing user session, never the MCP key.
+router.get("/foxy/account", requireAuth, async (req: AuthedRequest, res) => {
+  const { rows } = await pool.query(`
+    SELECT a.token_hash IS NOT NULL AND a.expires_at > now() AS active,
+           CASE WHEN a.period = date_trunc('month', now() AT TIME ZONE 'UTC')::date
+                THEN a.used ELSE 0 END AS used,
+           u.plan = 'pro' AND (u.pro_expires_at IS NULL OR u.pro_expires_at > now()) AS pro
+    FROM (SELECT $1::uuid AS id) AS me
+    LEFT JOIN public.foxy_access a ON a.owner = me.id
+    LEFT JOIN public.usage u ON u.owner = me.id`, [req.userId]);
+  const row = rows[0];
+  res.json({ active: row.active === true, used: row.used, limit: row.pro ? pro : free });
+});
+
 // One revocable credential per owner. Rotation preserves consumption.
 router.post("/foxy/key", requireAuth, async (req: AuthedRequest, res) => {
   const token = "fx_" + randomBytes(32).toString("hex");

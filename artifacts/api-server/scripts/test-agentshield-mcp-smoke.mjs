@@ -177,6 +177,7 @@ try {
   const verified = JSON.parse(recheck.content[0].text);
   assert.equal(verified.status, 'rescan_clean');
   assert.equal(verified.runtimeTestsExecuted, false);
+  assert.equal(verified.review.summary, '3 removed · 0 remaining · 0 new');
   await writeFile(changedPath, cloudSource + '\nexport function render(value) { return eval(value); }');
   const changedStart = await client.callTool({ name: 'scan_start', arguments: {
     workspace: repo, scope: 'changed', idempotency_key: 'smoke-changed-1',
@@ -207,6 +208,7 @@ try {
   } });
   const partialResult = JSON.parse(partial.content[0].text);
   assert.equal(partialResult.status, 'findings_remain');
+  assert.equal(partialResult.review.heading, 'Review required');
   assert.ok(partialResult.remaining.some(finding => finding.ruleId === 'eval_usage'));
   await writeFile(changedPath, 'export function render(value) { return String(value); }');
 

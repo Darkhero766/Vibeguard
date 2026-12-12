@@ -985,6 +985,7 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
   if (before.unsupportedChangedPaths.length || before.ignoredChangedPaths.length || baseline.result.status !== 'complete' || current.status !== 'complete') {
     return {
       status: 'verification_incomplete',
+      review: { heading: 'Coverage incomplete', summary: 'Resolve missing coverage before final review.' },
       baselineFindings: baseline.result.totalFindings,
       currentFindings: current.totalFindings,
       unsupportedChangedFiles: before.unsupportedChangedPaths.slice(0, 30).map((file) => bounded(file, 300)),
@@ -1000,6 +1001,7 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
   if (baseline.result.findingsTruncated || current.findingsTruncated) {
     return {
       status: 'verification_incomplete',
+      review: { heading: 'Coverage incomplete', summary: 'Resolve missing coverage before final review.' },
       baselineFindings: baseline.result.totalFindings,
       currentFindings: current.totalFindings,
       truncated: true,
@@ -1031,6 +1033,12 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
     status,
     baselineId,
     currentScanId,
+    review: {
+      heading: status === 'rescan_clean' ? 'Static recheck complete' : 'Review required',
+      summary: [delta.removed.length + ' removed', delta.remaining.length + ' remaining',
+        delta.newFindings.length + ' new'].join(' · '),
+      tests: 'Project tests required',
+    },
     baselineFindings: baseline.result.totalFindings,
     currentFindings: current.totalFindings,
     evidence: {

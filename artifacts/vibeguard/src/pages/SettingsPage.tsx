@@ -41,7 +41,7 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
     }
   }
   return (
-    <div className="space-y-3 py-4 text-sm">
+    <div id="foxy-account" className="space-y-3 py-4 text-sm">
       <h3 className="font-bold">Foxy MCP account</h3>
       <p>Connected scans send a usage request to VibeSane. Source code stays local. Use the status tool to check your monthly allowance.</p>
       <div className="flex flex-wrap gap-4">
