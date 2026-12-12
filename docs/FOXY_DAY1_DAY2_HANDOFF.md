@@ -1,5 +1,13 @@
 # Foxy beta.6 — Day 1 / Day 2 engineering handoff
 
+## 12 December — beta.13 candidate, public installer still beta.12
+
+Run foxy login in a private terminal, paste the key from https://vibesane.app/settings#foxy-account and restart MCP. The key is stored unencrypted under ~/.foxy/access-token (0600) inside a private directory. All new Foxy MCP processes under this OS user can use the key. Run foxy logout and restart MCP to remove local access. Revoke in Settings to invalidate the key remotely. Windows and unattended hosts use FOXY_ACCESS_TOKEN.
+
+The user reported 3/5 synthetic cases detected in Codespaces. The untracked Python fixture was unavailable. A reconstructed two-file smoke check found two issues with three alerts before and two after, with TLS attribution corrected from line 2 to 3. The verified TLS control produced zero alerts in both. One cold CLI run each took 144 and 155 ms. No general accuracy or speed claim. Login used a mock status service in a pseudo-terminal. Live keyed usage, browser login, SQL coverage, broader severity calibration and unprompted invocation remain open. Agent instructions request checks before completion. No continuous monitor.
+
+Run node scripts/build-agentshield.mjs, node --test scripts/test-agentshield-{python,mcp,jobs}.mjs, node scripts/test-agentshield-package.mjs and node scripts/test-agentshield-mcp-smoke.mjs from artifacts/api-server.
+
 ## 12 December 2026 — Codex user registration
 
 Beta.12 publication 48968089721 and installer promotion #94 passed. This follow-up changes the Bash bootstrap only. Keep the package content pin and published archive unchanged.

@@ -69,3 +69,11 @@ test('HTTPX sync and async client TLS policy stays scoped to the constructor', (
     assert.equal(matches('# httpx.' + name + '(verify=False)').length, 0);
   }
 });
+
+test('comment masking preserves source positions in LF and CRLF files', () => {
+  for (const newline of ['\n', '\r\n']) {
+    const content = ['# synthetic fixture with unicode 🦊', '', 'requests.get(url, verify=False)'].join(newline);
+    const result = scan(content).filter(f => f.check === 'python_tls_verification_disabled');
+    assert.deepEqual(result.map(f => f.line), [3]);
+  }
+});

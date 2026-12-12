@@ -1,3 +1,8 @@
+## Foxy beta.13 candidate
+
+- Add interactive key login and local logout for macOS/Linux. Host secrets take precedence.
+- Preserve Python offsets across comment masking. Combine matching password and generic secret alerts for single literal assignments, keeping the related rule ID.
+
 ## Unreleased — Codex user registration
 
 - Offer one-time Codex CLI registration during interactive Bash installation inside a Git project. Preserve project setup, explicit arguments and noninteractive behavior. No release archive changes.

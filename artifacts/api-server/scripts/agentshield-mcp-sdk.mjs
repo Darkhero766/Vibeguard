@@ -1,4 +1,4 @@
-import { accountClient } from './agentshield-account.mjs';
+import { connectedAccount } from './agentshield-account.mjs';
 import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
@@ -159,7 +159,7 @@ export async function serveFoxyStdio({ env = process.env } = {}) {
     throw new Error('VIBESANE_LEGACY_JOB_STORE_DIR must be an absolute local path.');
   }
   const baselineProvenance = await getBaselineProvenance();
-  const account = accountClient(env);
+  const account = await connectedAccount(env);
   const queue = new ScanJobQueue({
     storeDir,
     legacyStoreDir,

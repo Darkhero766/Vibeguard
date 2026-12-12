@@ -330,6 +330,24 @@ function analyze(files) {
     }
     unique.set(key, normalized);
   }
+  const byLocation = new Map();
+  const sources = new Map(files.map(file => [file.path, file.content]));
+  for (const item of unique.values()) {
+    if (item.ruleId === 'hardcoded_password') {
+      byLocation.set(JSON.stringify([item.filePath, item.line]), item);
+    }
+  }
+  const lines = new Map();
+  for (const [key, item] of unique) {
+    if (item.ruleId !== 'hardcoded_secret') continue;
+    const password = byLocation.get(JSON.stringify([item.filePath, item.line]));
+    if (!password || password.severity !== item.severity) continue;
+    if (!lines.has(item.filePath)) lines.set(item.filePath, sources.get(item.filePath)?.split('\n'));
+    const source = lines.get(item.filePath)?.[item.line - 1] || '';
+    if (!/^\s*(?:(?:const|let|var)\s+)?(?:password|passwd|pwd)\s*[:=]\s*(?:"[^"]+"|'[^']+')\s*;?\s*$/i.test(source)) continue;
+    password.relatedRuleIds = ['hardcoded_secret'];
+    unique.delete(key);
+  }
   return [...unique.values()].sort((a, b) =>
     (severities[b.severity] || 0) - (severities[a.severity] || 0) ||
     a.filePath.localeCompare(b.filePath) || a.line - b.line);

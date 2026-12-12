@@ -25,7 +25,7 @@ function codeOnly(line) {
   // Avoid common false positives in comments/docstrings. This deliberately masks
   // only full-line comments and quoted lines, not a complete Python lexer.
   const trimmed = line.trimStart();
-  if (trimmed.startsWith('#')) return '';
+  if (trimmed.startsWith('#')) return ' '.repeat(line.length);
   return line;
 }
 function inspectCall(source, pattern, callback) {
