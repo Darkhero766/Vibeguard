@@ -120,7 +120,7 @@ test('MCP server rejects a configured root replaced after an authorized workspac
     env: { ...process.env, VIBESANE_ALLOWED_ROOTS_JSON: JSON.stringify([allowed]),
       VIBESANE_JOB_STORE_DIR: path.join(parent, 'job-state') }, stderr: 'pipe' });
   const client = new Client({ name: 'authorization-test', version: '1' }, {
-    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 3000 } },
+    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 15_000, maxRetries: 0 } },
   });
   let serverStderr = '';
   transport.stderr?.setEncoding?.('utf8');

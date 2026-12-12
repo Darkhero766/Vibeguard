@@ -68,10 +68,20 @@ function runHook(script, cwd, payload, env) {
 async function withPackagedMcp(executable, env, run) {
   const transport = new StdioClientTransport({ command: process.execPath, args: [executable], env, stderr: 'pipe' });
   const client = new Client({ name: 'agentshield-package-smoke', version: '1.0.0' }, {
-    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 3000 } },
+    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 15_000, maxRetries: 0 } },
   });
   try {
-    await client.connect(transport, { timeout: 15_000 });
+    // The SDK starts discovery while the child is still initializing SQLite.
+    const started = performance.now();
+    let stderrBytes = 0;
+    transport.stderr?.on('data', chunk => { stderrBytes += chunk.length; });
+    try {
+      await client.connect(transport, { timeout: 15_000 });
+    } finally {
+      process.stderr.write(JSON.stringify({ event: 'foxy_package_discovery',
+        elapsedMs: Math.round(performance.now() - started), stderrBytes,
+        protocol: client.getNegotiatedProtocolVersion?.() ?? null }) + '\n');
+    }
     return await run(client);
   } finally {
     await client.close().catch(() => {});

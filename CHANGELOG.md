@@ -279,3 +279,6 @@ Promoted the published beta.10 installer and linked the qualification replay fro
 
 ### Verification clarity
 Foxy distinguishes an empty static recheck from a detected pattern disappearing. Added a release audit command that hashes the downloaded preview archive against the checked-in pin.
+
+### Beta.11 qualification diagnostics
+Use the full connection budget for one pinned MCP discovery probe. Record package startup time and stderr byte count without recording its contents.
