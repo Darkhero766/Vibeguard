@@ -1,3 +1,4 @@
+import { FoxyCard } from './FoxyCard';
 import { useEffect, useMemo, useState } from 'react';
 import { getHeuristicScanScore } from "@/lib/scanScore";
 import { ArrowRight, Check, Crown, GitPullRequest, LoaderCircle, ShieldCheck, Wrench } from 'lucide-react';
@@ -195,6 +196,7 @@ export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onVie
         </div>
       </div>}
 
+      {session && <FoxyCard key={session.user.id} token={session.access_token} />}
       <ProtectionActivity session={session} />
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <div className="border border-border bg-card p-5"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Repositories</p><p className="mt-3 text-[30px] font-black tracking-[-0.05em]">{protectedRepos.length}</p><p className="mt-1 text-[12px] text-muted-foreground">currently protected</p></div>
