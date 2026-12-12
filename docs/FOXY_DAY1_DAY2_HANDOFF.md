@@ -1,5 +1,13 @@
 # Foxy beta.6 — Day 1 / Day 2 engineering handoff
 
+## 12 December 2026 — Codex user registration
+
+Beta.12 publication 48968089721 and installer promotion #94 passed. This follow-up changes the Bash bootstrap only. Keep the package content pin and published archive unchanged.
+
+Run the normal curl command in an eligible Git checkout and choose c. Codex CLI records the absolute Node executable and versioned entry in the user configuration. Only that checkout is authorized. Any local session with access to the user registration may request scans of that checkout. No account, source upload, hook or automatic trust change. Restart Codex to load it. Existing project config retains the project installer. For a different registration, review the old entry and explicitly remove it with `codex mcp remove vibesane_agentshield` before re-registering. Reverting the installer does not delete user settings.
+
+Linux acceptance with Codex CLI and network access: `bash artifacts/api-server/scripts/test-codex-user-install.sh`. CLI discovery and separate app-server discovery are distinct from managed session acceptance. A read-only host state directory, blocked sandbox subprocesses or a managed tool list require host support. Do not widen permissions or claim managed Cloud support.
+
 
 ## Latest resumed checkpoint — 28 November 2026
 
