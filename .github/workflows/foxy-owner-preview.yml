@@ -75,6 +75,8 @@ jobs:
             exit 0
           fi
           gh release create "$tag" "artifacts/api-server/dist/$archive" --target "$(git rev-parse HEAD)" --prerelease --latest=false --title "Foxy MCP $version owner preview" --notes 'Owner-authorized preview with post-edit MCP verification. Independent scanner accuracy validation is pending.'
+      - name: Verify public archive bytes against the committed release manifest
+        run: node artifacts/vibeguard/scripts/check-preview-archive.mjs
       - name: Test published bootstrap from clean home
         run: |
           export HOME="$(mktemp -d)"

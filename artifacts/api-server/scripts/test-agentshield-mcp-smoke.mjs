@@ -40,7 +40,7 @@ async function connectFoxy() {
   });
   transport.stderr?.on('data', (chunk) => { stderr += String(chunk); });
   client = new Client({ name: 'foxy-qualification-client', version: '1.0.0' }, {
-    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 3000 } },
+    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 15_000, maxRetries: 0 } },
   });
   await client.connect(transport, { timeout: 15_000 });
 }

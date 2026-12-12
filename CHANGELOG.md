@@ -1,5 +1,8 @@
 ## Unreleased — scanner coverage
 
+- Report unresolved_findings on partial or ambiguous rechecks. Reserve disappearance evidence for a clean static rescan after a detected baseline.
+- Accept the exact VS Code merge-base and Git LFS repository-format metadata in Foxy's fail-closed Git preflight. Preserve repository configuration; reject LFS filters/custom transfers and all previously blocked command-capable settings. Add Codespaces-shaped source and installed-package regression tests. New candidate package hashes must be measured before publication.
+
 - Foxy returns repair guidance once per distinct finding rule and ready-to-use verification arguments for complete synchronous scans with findings.
 - PR review recognizes findings that follow a Git rename and still reports findings in newly copied files.
 - Public reports show the check count when available and withhold the clean verdict on partial or empty scans.
@@ -274,3 +277,9 @@ Reserve exact line matches before pairing moved duplicates. The preview workflow
 Fixed archive inspection on Windows Git Bash, shared the revision-local occurrence key between PR and repository scans, linked the three product surfaces, and replaced static dashboard coverage percentages with observed finding counts.
 
 Promoted the published beta.10 installer and linked the qualification replay from the Foxy hero.
+
+### Verification clarity
+Foxy distinguishes an empty static recheck from a detected pattern disappearing. Added a release audit command that hashes the downloaded preview archive against the checked-in pin.
+
+### Beta.11 qualification diagnostics
+Use the full connection budget for one pinned MCP discovery probe. Record package startup time and stderr byte count without recording its contents.

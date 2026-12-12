@@ -68,10 +68,20 @@ function runHook(script, cwd, payload, env) {
 async function withPackagedMcp(executable, env, run) {
   const transport = new StdioClientTransport({ command: process.execPath, args: [executable], env, stderr: 'pipe' });
   const client = new Client({ name: 'agentshield-package-smoke', version: '1.0.0' }, {
-    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 3000 } },
+    versionNegotiation: { mode: { pin: '2026-07-28' }, probe: { timeoutMs: 15_000, maxRetries: 0 } },
   });
   try {
-    await client.connect(transport, { timeout: 15_000 });
+    // The SDK starts discovery while the child is still initializing SQLite.
+    const started = performance.now();
+    let stderrBytes = 0;
+    transport.stderr?.on('data', chunk => { stderrBytes += chunk.length; });
+    try {
+      await client.connect(transport, { timeout: 15_000 });
+    } finally {
+      process.stderr.write(JSON.stringify({ event: 'foxy_package_discovery',
+        elapsedMs: Math.round(performance.now() - started), stderrBytes,
+        protocol: client.getNegotiatedProtocolVersion?.() ?? null }) + '\n');
+    }
     return await run(client);
   } finally {
     await client.close().catch(() => {});
@@ -91,7 +101,7 @@ try {
   process.stderr.write('FOXY_PACKAGE_CONTENT_SHA256=' + packaged.contentSha256 + '\\n');
   assert(packaged.status === 'packaged_local_only' && packaged.published === false,
     'Packaging must remain local-only.');
-  assert(packaged.version === '0.7.0-beta.10', 'Unexpected Foxy beta package version.');
+  assert(packaged.version === '0.7.0-beta.11', 'Unexpected Foxy beta package version.');
   assert(typeof packaged.archive === 'string' && typeof packaged.sha256 === 'string',
     'Packaging did not return an archive path and SHA-256.');
   archive = packaged.archive;
@@ -124,11 +134,11 @@ try {
       "  const archive=process.env.FOXY_TEST_ARCHIVE;",
       "  const digest=require('node:crypto').createHash('sha256').update(fs.readFileSync(archive)).digest('hex');",
       '  process.stdout.write(JSON.stringify({',
-      "    tag_name:'foxy-v0.7.0-beta.10',draft:false,prerelease:true,",
+      "    tag_name:'foxy-v0.7.0-beta.11',draft:false,prerelease:true,",
       '    assets:[{',
-      "      name:'vibesane-foxy-0.7.0-beta.10.tgz',state:'uploaded',",
+      "      name:'vibesane-foxy-0.7.0-beta.11.tgz',state:'uploaded',",
       '      size:fs.statSync(archive).size,',
-      "      browser_download_url:'https://github.com/Darkhero766/Vibeguard/releases/download/foxy-v0.7.0-beta.10/vibesane-foxy-0.7.0-beta.10.tgz',",
+      "      browser_download_url:'https://github.com/Darkhero766/Vibeguard/releases/download/foxy-v0.7.0-beta.11/vibesane-foxy-0.7.0-beta.11.tgz',",
       "      digest:'sha256:'+digest,",
       '    }],',
       '  }));',
@@ -208,7 +218,7 @@ try {
     'init-codex', 'connect --agent cursor', 'connect --agent copilot', 'uninstall-mcp --host claude',
     '(^24.22.3 || ^26.13.1)', 'node:sqlite', 'transactional multi-process job claims', 'jobs.json snapshot is migrated',
     'vibesane install', 'vibesane update', '--dry-run', '--agent auto', 'curl -fsSL https://vibesane.app/install.sh | bash', 'Windows 10/11 via Git Bash', 'Windows PowerShell and Command Prompt are not supported', 'global executable path', 'vibesane uninstall',
-    'VibeSane Foxy 0.7.0-beta.10', 'Windows, macOS, and Ubuntu/Linux', 'Actual live-host acceptance',
+    'VibeSane Foxy 0.7.0-beta.11', 'Windows, macOS, and Ubuntu/Linux', 'Actual live-host acceptance',
     'cooperative local verification gate', 'not a tamper-proof security boundary',
     'licensed under the Apache License, Version 2.0 (Apache-2.0)',
     'Copyright 2026 Md Faizal', 'See LICENSE, NOTICE and THIRD_PARTY_NOTICES.txt',
@@ -274,7 +284,7 @@ try {
   const versionSource = await readFile(path.join(packageRoot, 'scripts', 'agentshield-version.mjs'), 'utf8');
   const mcpServerSource = await readFile(path.join(packageRoot, 'scripts', 'agentshield-mcp-server.mjs'), 'utf8');
   const mcpSdkSource = await readFile(path.join(packageRoot, 'scripts', 'agentshield-mcp-sdk.mjs'), 'utf8');
-  assert(versionSource.includes("AGENTSHIELD_VERSION = '0.7.0-beta.10'")
+  assert(versionSource.includes("AGENTSHIELD_VERSION = '0.7.0-beta.11'")
     && mcpServerSource.includes("version: AGENTSHIELD_VERSION")
     && mcpSdkSource.includes("version: AGENTSHIELD_VERSION"),
     'Installed CLI package and both MCP entrypoints must share one immutable version source.');
@@ -398,6 +408,12 @@ try {
   const installFixture = path.join(temp, 'universal-install-fixture');
   await mkdir(installFixture, { recursive: true });
   await run('git', ['init', '-q', installFixture]);
+  // Reproduce the two observed Codespaces onboarding blockers in the actual
+  // installed package, not a mock installer or a preflight-only unit test.
+  await run('git', ['-C', installFixture, 'config', '--local', 'branch.main.vscode-merge-base', 'origin/main']);
+  await run('git', ['-C', installFixture, 'config', '--local', 'lfs.repositoryformatversion', '0']);
+  const codespacesGitConfig = path.join(installFixture, '.git', 'config');
+  const codespacesConfigBefore = await readFile(codespacesGitConfig);
   let noConsentDenied = false;
   try {
     await runCli(['install', '--agent', 'codex', '--cwd', installFixture, '--json'], { cwd: temp });
@@ -440,6 +456,17 @@ try {
   const configAfterDisconnect = await readFile(codexConfig, 'utf8');
   assert(!configAfterDisconnect.includes('[mcp_servers.vibesane_agentshield]'),
     'Universal installer disconnect left the managed Codex block behind.');
+  assert(codespacesConfigBefore.equals(await readFile(codespacesGitConfig)),
+    'Foxy install/repeat/disconnect must preserve Codespaces Git metadata byte-for-byte.');
+  await run('git', ['-C', installFixture, 'config', '--local', 'filter.lfs.process', 'git-lfs filter-process']);
+  let unsafeLfsDenied = false;
+  try {
+    await runCli(['install', '--dry-run', '--agent', 'codex', '--cwd', installFixture, '--json'], { cwd: temp });
+  } catch (error) {
+    unsafeLfsDenied = String(error.stderr || '').includes('filter.lfs.process');
+  }
+  assert(unsafeLfsDenied, 'Installed package must still refuse executable-capable LFS configuration.');
+  await run('git', ['-C', installFixture, 'config', '--local', '--unset-all', 'filter.lfs.process']);
 
   await mkdir(path.join(fixture, 'src'), { recursive: true });
   await writeFile(path.join(fixture, 'src', 'index.js'), 'export const baseline = true;\n');
