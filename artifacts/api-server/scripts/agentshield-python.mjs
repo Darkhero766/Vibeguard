@@ -119,6 +119,14 @@ export function scanPythonFiles(files = []) {
       });
 
     // Disabling TLS verification defeats certificate validation.
+    // Only match a direct keyword on the constructor. Stop at the call boundary.
+    inspectCall(source,
+      /\bhttpx\.(?:AsyncClient|Client)\s*\(\s*(?:[a-zA-Z_]\w*\s*=\s*(?:[\w.]+|"[^"\n]*"|'[^'\n]*')\s*,\s*){0,16}verify\s*=\s*False\s*(?=[,)])/g,
+      (match) => findings.push(finding(file, 'python_tls_verification_disabled', 'High', 'high',
+        'HTTPX client disables TLS verification',
+        'Requests through this client can accept an untrusted certificate.',
+        'Use the default verification policy or a trusted SSL context.', match.index || 0)));
+
     inspectCall(source,
       /\b(?:requests\.(?:get|post|put|patch|delete|request)|httpx\.(?:get|post|put|patch|delete|request)|session\.(?:get|post|put|patch|delete|request))\s*\(([\s\S]{0,500}?)\bverify\s*=\s*False\b/g,
       (match) => findings.push(finding(file, 'python_tls_verification_disabled', 'High', 'high',

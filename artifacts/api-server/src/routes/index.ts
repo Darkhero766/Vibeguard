@@ -1,3 +1,4 @@
+import foxyRouter from "./foxy";
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
 import scansRouter from "./scans";
@@ -13,6 +14,7 @@ import auditRouter from "./audit";
 const router: IRouter = Router();
 
 router.use(healthRouter);
+router.use(foxyRouter);
 router.use(scansRouter);
 router.use(githubRouter);
 router.use(githubAppRouter);

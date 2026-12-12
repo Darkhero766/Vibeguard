@@ -823,3 +823,23 @@ test('scanner transport preserves exit semantics and rejects damaged or missing 
   assert.equal(decode(JSON.stringify({ ...report, findings: [{ severity: 'Critical' }] }), 1).findings.length, 1);
   assert.equal(decode(JSON.stringify({ ...report, status: 'partial_coverage' }), 2).status, 'partial_coverage');
 });
+
+test('connected accounts use scoped metadata, reject unavailable credentials and enforce denial', async () => {
+  const { accountClient } = await import('./agentshield-account.mjs');
+  assert.equal(accountClient({}), null);
+  assert.throws(() => accountClient({ FOXY_ACCOUNT_REQUIRED: '1' }), /FOXY_ACCESS_TOKEN/);
+  const env = { FOXY_ACCESS_TOKEN: 'fx_' + 'a'.repeat(64) };
+  const account = accountClient(env, async (url, opts) => {
+    assert.equal(url, 'https://vibeguard-api-zs2y.onrender.com/api/foxy/status');
+    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.headers.authorization, 'Bearer ' + env.FOXY_ACCESS_TOKEN);
+    assert.equal(opts.body, undefined);
+    return Response.json({ plan: 'free', used: 1, limit: 3, private: 'discard' });
+  });
+  assert.deepEqual(await account('status'), { plan: 'free', used: 1, limit: 3, remaining: 2 });
+  for (const status of [401, 429, 503]) {
+    const denied = accountClient(env, async () => new Response(null, { status }));
+    await assert.rejects(denied('consume'), /expired|limit|unavailable/);
+  }
+  await assert.rejects(accountClient(env, async () => Response.json({}))('consume'), /Invalid/);
+});

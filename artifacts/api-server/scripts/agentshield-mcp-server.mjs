@@ -93,7 +93,7 @@ export const TOOL_DEFS = [
     name: 'scan_changed',
     title: 'Scan changed files',
     description: 'Run a synchronous application-source-read-only scan of supported changed files and create a local in-memory remediation baseline for immediate feedback. Its baseline is held in this process; use scan_start with scope changed when the baseline must survive an MCP server restart. Pass the same base_ref to list_findings and verify_remediation. Incomplete coverage or truncated findings is UNKNOWN, never a pass.',
-    inputSchema: { type: 'object', properties: { workspace: { type: 'string', minLength: 1, maxLength: 4096 }, base_ref: { type: 'string', minLength: 1, maxLength: 200 } }, required: ['workspace'], additionalProperties: false },
+    inputSchema: { type: 'object', properties: { compact: { type: 'boolean', description: 'Group repeated guidance by rule. Use list_findings for full details.' }, workspace: { type: 'string', minLength: 1, maxLength: 4096 }, base_ref: { type: 'string', minLength: 1, maxLength: 200 } }, required: ['workspace'], additionalProperties: false },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   },
   {
@@ -1096,7 +1096,8 @@ export function validateToolArguments(name, args) {
   const keys = Object.keys(args);
   if (name === 'status') return keys.length === 0;
   if (name === 'scan_changed') {
-    return (keys.length === 1 || keys.length === 2) && keys.every(key => ['workspace', 'base_ref'].includes(key))
+    return keys.every(key => ['workspace', 'base_ref', 'compact'].includes(key))
+      && (args.compact === undefined || typeof args.compact === 'boolean')
       && typeof args.workspace === 'string' && args.workspace.length > 0
       && args.workspace.length <= 4096 && path.isAbsolute(args.workspace)
       && (args.base_ref === undefined || validBaseRef(args.base_ref));
@@ -1230,6 +1231,16 @@ export async function handleMessage(message, { signal, authorizedRoots } = {}) {
       else throw new Error('Unknown tool.');
       const publicResult = result && typeof result === 'object'
         ? Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'baselineContext')) : result;
+      if (params.name === 'scan_changed' && args.compact && publicResult.scanId && publicResult.status === 'complete') {
+        publicResult.findings = publicResult.findings.map(({ ruleId, severity, filePath, line, confidence }) =>
+          ({ ruleId, severity, filePath, line, confidence }));
+        if (publicResult.remediationGuidance) {
+          publicResult.remediationGuidance = publicResult.remediationGuidance.map(({ ruleId, mitigation }) =>
+            ({ ruleId, mitigation }));
+          publicResult.nextAction = 'Use explain_finding for rule precautions and review steps. After edits call verify_remediation with verifyAfterEdit. Run project tests before finishing.';
+        }
+        delete publicResult.scannedPaths;
+      }
       const toolResult = toolText(publicResult);
       if (isModern) return {
         jsonrpc: '2.0',

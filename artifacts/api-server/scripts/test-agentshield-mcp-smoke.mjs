@@ -156,6 +156,16 @@ try {
   const direct = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo } });
   assert.ok(!direct.isError, direct.content[0].text);
   const baseline = JSON.parse(direct.content[0].text);
+  const compactResponse = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo, compact: true } });
+  const compact = JSON.parse(compactResponse.content[0].text);
+  assert.equal(compact.status, baseline.status);
+  assert.equal(compact.totalFindings, baseline.totalFindings);
+  assert.equal(compact.verifyAfterEdit.baseline_id, compact.scanId);
+  assert.deepEqual(compact.findings, baseline.findings.map(({ ruleId, severity, line, filePath, confidence }) =>
+    ({ ruleId, severity, line, filePath, confidence })));
+  const fullBytes = Buffer.byteLength(direct.content[0].text);
+  const compactBytes = Buffer.byteLength(compactResponse.content[0].text);
+  assert.ok(compactBytes < fullBytes);
   assert.ok(baseline.scanId);
   for (const ruleId of ['hardcoded_jwt_secret', 'hardcoded_password', 'unsafe_sql_template']) {
     assert.ok(baseline.findings.some(f => f.ruleId === ruleId), ruleId);
@@ -222,7 +232,7 @@ try {
   const version = client.getNegotiatedProtocolVersion?.() || 'SDK negotiated';
   assert.equal(version, '2026-07-28');
   process.stdout.write(JSON.stringify({ status: 'passed', protocol: version, tools: names.length,
-    syncFindings: baseline.findings.length, syncRecheck: verified.status, queuedRecheck: verification.status,
+    fullBytes, compactBytes, syncFindings: baseline.findings.length, syncRecheck: verified.status, queuedRecheck: verification.status,
     jobStatus: status.status, filesScanned: results.summary.filesScanned,
     findings: results.summary.totalFindings, cancelledJob: cancelJob.job_id }) + '\n');
 } catch (error) {
