@@ -14,7 +14,7 @@ export default function PrivacyPage() {
             </div>
             <h1 className="mt-5 text-[32px] font-extrabold tracking-[-0.045em]">Privacy Policy</h1>
             <p className="mt-3 font-mono text-[11px] uppercase tracking-[0.1em] text-muted-foreground">
-              Last updated: October 12, 2026
+              Last updated: December 10, 2026
             </p>
 
             <div className="mt-10 space-y-8 text-[14px] leading-7 text-foreground">
@@ -47,6 +47,9 @@ export default function PrivacyPage() {
                 <h2 className="mb-3 text-[18px] font-bold tracking-[-0.03em]">Authentication</h2>
                 <p className="text-muted-foreground">
                   Authentication is handled by Supabase Auth. Passwords are hashed and never stored in plain text. If you sign in with a third-party provider, we receive only the email address from that provider.
+                </p>
+                <p className="mt-3 text-muted-foreground">
+                  When enabled, Cloudflare Turnstile helps protect email sign-in and registration from automated abuse. Cloudflare processes browser and network signals to distinguish humans from bots. See the <a href="https://www.cloudflare.com/turnstile-privacy-policy/" className="text-primary underline underline-offset-4" target="_blank" rel="noopener noreferrer">Cloudflare Turnstile Privacy Addendum</a> for details.
                 </p>
               </section>
 
