@@ -720,12 +720,18 @@ test('two processes coalesce the same idempotency key and reject key reuse for a
   const queueModule = path.join(path.dirname(fileURLToPath(import.meta.url)), 'agentshield-jobs.mjs');
   const source = `
     import { ScanJobQueue } from ${JSON.stringify(pathToFileURL(queueModule).href)};
-    import { writeSync } from 'node:fs';
+    import { writeSync, existsSync, writeFileSync } from 'node:fs';
     const [storeDir, label] = process.argv.slice(1);
+    const peer = storeDir + '/' + (label === 'alpha' ? 'beta' : 'alpha') + '.submitted';
     const queue = new ScanJobQueue({
       storeDir, concurrency: 2, maxQueued: 8,
       runner: async () => {
-        await new Promise((resolve) => setTimeout(resolve, 180));
+        // Keep the job active until both submit calls have returned.
+        const deadline = Date.now() + 4500;
+        while (!existsSync(peer)) {
+          if (Date.now() >= deadline) throw new Error('Peer did not submit');
+          await new Promise((resolve) => setTimeout(resolve, 10));
+        }
         return { status: 'complete', filesScanned: 1, findings: [], totalFindings: 0,
           coverage: 'idempotency fixture', findingsTruncated: false };
       },
@@ -735,6 +741,7 @@ test('two processes coalesce the same idempotency key and reject key reuse for a
       workspace: '/tmp/foxy-shared-idempotency-workspace',
       idempotency_key: 'shared-across-processes',
     });
+    writeFileSync(storeDir + '/' + label + '.submitted', '');
     writeSync(1, 'FIRST ' + label + ' ' + first.job_id + ' ' + String(first.deduplicated) + '\\n');
     let state;
     for (let attempt = 0; attempt < 500; attempt++) {
