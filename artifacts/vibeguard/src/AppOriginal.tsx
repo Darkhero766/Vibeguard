@@ -894,7 +894,7 @@ function Home() {
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background">
       <Nav onReset={handleReset} />
-      <main className="flex-1">
+      <main className="flex-1 overflow-x-clip">
         <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />
         <div className="relative mx-auto w-full max-w-[1040px] px-5 sm:px-8">
 
