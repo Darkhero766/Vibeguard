@@ -19,13 +19,14 @@ function finding(file, check, severity, confidence, title, description, recommen
     recommendation,
     filePath: file.path,
     line: lineAt(file.content, index),
+    column: index - file.content.lastIndexOf('\n', index - 1),
   };
 }
 function codeOnly(line) {
   // Avoid common false positives in comments/docstrings. This deliberately masks
   // only full-line comments and quoted lines, not a complete Python lexer.
   const trimmed = line.trimStart();
-  if (trimmed.startsWith('#')) return '';
+  if (trimmed.startsWith('#')) return ' '.repeat(line.length);
   return line;
 }
 function inspectCall(source, pattern, callback) {
@@ -44,6 +45,20 @@ export function scanPythonFiles(files = []) {
       continue;
     }
     const source = lines.map(codeOnly).join('\n');
+    // Static statement literals with separately bound values are in scope.
+    // Computed statements need review, including SQL assembled by other functions.
+    for (const call of source.matchAll(/\b(?:cursor|cur|connection|conn|db|session)\s*\.\s*(?:execute|executemany|executescript)\s*\(\s*/g)) {
+      const start = call.index + call[0].length;
+      const arg = source.slice(start, start + 4096);
+      if (/^(?:"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*')\s*[,)]/.test(arg)) continue;
+      const item = finding(file, 'python_query_review', 'Low', 'low',
+        'Database statement requires manual verification',
+        'Foxy could not establish a fixed statement at this call. SQL safety remains unknown.',
+        'Check the statement source and verify separate parameter binding.', call.index);
+      item.column = call.index - source.lastIndexOf('\n', call.index - 1);
+      findings.push(item);
+      break;
+    }
     const taintedVariables = new Set();
     for (const line of lines.map(codeOnly)) {
       const assignment = /^\s*([A-Za-z_]\w*)\s*=\s*(.+)$/.exec(line);
@@ -133,7 +148,7 @@ export function scanPythonFiles(files = []) {
         'TLS certificate verification is disabled',
         'An HTTP client call explicitly disables TLS certificate verification, enabling interception by an attacker able to influence the network path.',
         'Remove verify=False. Configure a trusted CA bundle if a private certificate authority is required.',
-        match.index || 0)));
+        match.index + match[0].lastIndexOf('verify'))));
 
     inspectCall(source,
       /\bssl\._create_unverified_context\s*\(/g,

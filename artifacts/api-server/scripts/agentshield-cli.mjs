@@ -317,7 +317,8 @@ function analyze(files) {
       confidence: ['high', 'medium', 'low'].includes(f.confidence) ? f.confidence : 'unrated',
       engine: redact(f.engine || 'core_heuristics', 80),
       title: redact(f.title, 240), description: redact(f.description, 900),
-      recommendation: fixes[f.check] || 'Review the finding and follow the mitigation in its description.',
+      recommendation: fixes[f.check] || f.recommendation || 'Review the finding and follow the mitigation in its description.',
+      ...(f.column ? { column: f.column } : {}),
       filePath: redact(f.filePath, 500), line: Number(f.line) || 1,
     };
     const existing = unique.get(key);
@@ -329,6 +330,24 @@ function analyze(files) {
       continue;
     }
     unique.set(key, normalized);
+  }
+  const byLocation = new Map();
+  const sources = new Map(files.map(file => [file.path, file.content]));
+  for (const item of unique.values()) {
+    if (item.ruleId === 'hardcoded_password') {
+      byLocation.set(JSON.stringify([item.filePath, item.line]), item);
+    }
+  }
+  const lines = new Map();
+  for (const [key, item] of unique) {
+    if (item.ruleId !== 'hardcoded_secret') continue;
+    const password = byLocation.get(JSON.stringify([item.filePath, item.line]));
+    if (!password || password.severity !== item.severity) continue;
+    if (!lines.has(item.filePath)) lines.set(item.filePath, sources.get(item.filePath)?.split('\n'));
+    const source = lines.get(item.filePath)?.[item.line - 1] || '';
+    if (!/^\s*(?:(?:const|let|var)\s+)?(?:password|passwd|pwd)\s*[:=]\s*(?:"[^"]+"|'[^']+')\s*;?\s*$/i.test(source)) continue;
+    password.relatedRuleIds = ['hardcoded_secret'];
+    unique.delete(key);
   }
   return [...unique.values()].sort((a, b) =>
     (severities[b.severity] || 0) - (severities[a.severity] || 0) ||
@@ -370,7 +389,7 @@ export async function main(argv = process.argv.slice(2)) {
     format = opts.format;
     const { files, mode, selected, ignoredChangedPaths, unsupportedChangedPaths, missingChangedPaths, unsafeChangedPaths, baseRef } = await loadFiles(opts);
     const findings = analyze(files);
-    const partial = unsupportedChangedPaths.length > 0 || ignoredChangedPaths.length > 0;
+    const partial = findings.some(f => f.ruleId === 'python_query_review') || unsupportedChangedPaths.length > 0 || ignoredChangedPaths.length > 0;
     const analysisLimited = findings.some((finding) => finding.ruleId === 'python_scan_limit');
     const incomplete = missingChangedPaths.length > 0 || unsafeChangedPaths.length > 0 || analysisLimited;
     const report = {

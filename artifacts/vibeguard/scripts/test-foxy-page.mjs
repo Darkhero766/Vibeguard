@@ -33,9 +33,9 @@ assert.match(page, /read-only/i, 'The page must explain the read-only MCP bounda
 assert.ok(page.includes('cooperative'), 'The page must disclose the cooperative completion-gate limitation.');
 assert.ok(page.includes('foxy-home-title') && page.includes('foxy-home-feature-section'), 'Foxy must match the current VibeSane homepage section system.');
 assert.ok(page.includes('cooperative') && page.includes('No precision, recall, or vulnerability-free claim is published'), 'Foxy must preserve completion-gate and scanner-accuracy caveats.');
-assert.ok(page.includes('foxy-home-visual') && page.includes('foxy-home-stack') && page.includes('foxy-home-bar-red') && page.includes('foxy-home-bar-yellow') && page.includes('foxy-home-bar-black'), 'The hero must use the homepage-inspired three-layer 3D bar mark.');
+assert.ok(page.includes('foxy-proof-card') && !page.includes('HomeThreeDMark'), 'Hero uses the flat example card.');
 assert.ok(styles.includes('Bebas+Neue') && styles.includes("var(--app-font-display)") && styles.includes(".foxy-home"), 'Foxy typography must use the VibeSane homepage display and mono font tokens.');
-assert.ok(styles.includes('foxy-home-stack') && styles.includes('preserve-3d') && styles.includes('perspective: 1100px'), 'The stacked homepage bars must use CSS 3D transforms without a WebGL runtime.');
+assert.ok(styles.includes('.foxy-proof-card') && !styles.includes('foxy-home-stack-float'), 'Card uses static depth.');
 assert.ok(styles.includes('@media (prefers-reduced-motion: reduce)'), 'The Foxy 3D motion must respect reduced-motion preferences.');
 assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.includes('Cursor'), 'The target host integrations must be visible.');
 assert.ok(page.includes('Get Foxy for your agent') && page.includes('id="install"'), 'The hero install CTA must navigate to the installer panel.');

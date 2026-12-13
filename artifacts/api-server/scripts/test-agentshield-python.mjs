@@ -69,3 +69,23 @@ test('HTTPX sync and async client TLS policy stays scoped to the constructor', (
     assert.equal(matches('# httpx.' + name + '(verify=False)').length, 0);
   }
 });
+
+test('comment masking preserves source positions in LF and CRLF files', () => {
+  for (const newline of ['\n', '\r\n']) {
+    const content = ['# synthetic fixture with unicode 🦊', '', 'requests.get(url, verify=False)'].join(newline);
+    const result = scan(content).filter(f => f.check === 'python_tls_verification_disabled');
+    assert.deepEqual(result.map(f => f.line), [3]);
+  }
+});
+
+test('database coverage distinguishes a bound literal from unresolved helper output', () => {
+  const review = source => scan(source).filter(f => f.check === 'python_query_review');
+  assert.equal(review('cursor.execute("SELECT ?", (value,))').length, 0);
+  assert.equal(review('# cursor.execute(statement)').length, 0);
+  for (const expression of ['statement', 'build_statement(value)']) {
+    const [item] = review('def example():\n    cursor.execute(' + expression + ')');
+    assert.equal(item.line, 2);
+    assert.equal(item.column, 5);
+    assert.equal(item.confidence, 'low');
+  }
+});
