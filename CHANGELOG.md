@@ -1,7 +1,7 @@
 ## Foxy beta.13 candidate
 
-- Add interactive key login and local logout for macOS/Linux. Host secrets take precedence.
-- Preserve Python offsets across comment masking. Combine matching password and generic secret alerts for single literal assignments, keeping the related rule ID.
+- Add browser pairing with a five-minute code, manual key login and local logout for macOS/Linux. Host secrets take precedence.
+- Mark unresolved Python database statements at supported receivers as partial coverage. Preserve Python offsets across comment masking. Combine matching password and generic secret alerts for single literal assignments, keeping the related rule ID.
 
 ## Unreleased — Codex user registration
 

@@ -24,6 +24,27 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [code, setCode] = useState('');
+  async function approve() {
+    if (!window.confirm('Connect only a terminal you started yourself. This replaces your previous Foxy key. Continue?')) return;
+    setBusy(true);
+    setMessage('');
+    setKey('');
+    try {
+      const result = await fetch(apiUrl('/api/foxy/approve'), {
+        method: 'POST', redirect: 'error', cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + accessToken, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: code.trim().toLowerCase() }),
+      });
+      if (result.status !== 204) throw Error();
+      setCode('');
+      setMessage('Approved. Check your terminal for confirmation and restart your agent.');
+    } catch {
+      setMessage('Approval failed. Check the code or run foxy login again.');
+    } finally {
+      setBusy(false);
+    }
+  }
   async function changeKey(method: 'POST' | 'DELETE') {
     if (!window.confirm(method === 'POST' ? 'Create a new 30-day key and invalidate any previous key?' : 'Revoke your Foxy key on all devices?')) return;
     setBusy(true);
@@ -50,6 +71,13 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
     <div id="foxy-account" className="scroll-mt-28 space-y-3 border-b border-[#242522]/10 px-5 py-5 text-sm text-[#171916] sm:px-7">
       <h3 className="font-sans text-lg font-extrabold">Foxy MCP account</h3>
       <p>Connected scans send a usage request to VibeSane. Source code stays local. Use the status tool to check your monthly allowance.</p>
+      <label className="block font-bold" htmlFor="foxy-code">Code from your own <code>foxy login</code> terminal</label>
+      <div className="flex flex-wrap gap-2">
+        <input id="foxy-code" className="min-w-0 flex-1 border border-black bg-white p-3 font-mono" autoComplete="off"
+          maxLength={12} value={code} onChange={event => setCode(event.target.value)} placeholder="12 characters" />
+        <button type="button" disabled={busy || !/^[a-f0-9]{12}$/i.test(code)} onClick={approve}
+          className="min-h-11 bg-[#171916] px-4 font-bold text-white disabled:opacity-60">Connect terminal</button>
+      </div>
       <div className="flex flex-wrap gap-4">
         <button type="button" disabled={busy} className="min-h-11 border-2 border-[#242522] bg-[#171916] px-3 text-sm font-bold text-white disabled:opacity-60" onClick={() => changeKey('POST')}>Create or rotate key</button>
         <button type="button" disabled={busy} className="min-h-11 border-2 border-[#94231b] px-3 text-sm font-bold text-[#94231b]" onClick={() => changeKey('DELETE')}>Revoke key</button>

@@ -481,6 +481,7 @@ export function normalizeReport(report, expectedPaths, { maxFindings = MAX_FINDI
     line: Number.isSafeInteger(finding.line) && finding.line > 0 ? finding.line : null,
     ...(finding.ruleId === 'hardcoded_password' && finding.relatedRuleIds?.includes('hardcoded_secret')
       ? { relatedRuleIds: ['hardcoded_secret'] } : {}),
+    ...(Number.isSafeInteger(finding.column) && finding.column > 0 ? { column: finding.column } : {}),
     ruleId: bounded(finding.ruleId || finding.check, 100),
     severity: ['Critical', 'High', 'Medium', 'Low'].includes(finding.severity) ? finding.severity : 'Unknown',
     confidence: ['high', 'medium', 'low'].includes(finding.confidence) ? finding.confidence : 'unrated',

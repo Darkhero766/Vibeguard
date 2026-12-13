@@ -596,7 +596,7 @@ async function main(args) {
       'VibeSane AgentShield — coding-agent security feedback',
       '',
       'Commands:',
-      '  foxy login | logout   Manage local account access on macOS/Linux',
+      '  foxy login [--key] | logout   Manage local account access on macOS/Linux',
       '  vibesane doctor [--cwd PROJECT]',
       '  vibesane connect [--agent auto|all|claude|codex|cursor|gemini|roo|copilot|mcp] [--cwd PROJECT]  Auto-register MCP',
       '  vibesane install [--agent auto|all|claude|codex|cursor|gemini|roo|copilot] [--cwd PROJECT]  Consent-first universal MCP setup',
@@ -627,9 +627,10 @@ async function main(args) {
     return 0;
   }
   if (command === 'login' || command === 'logout') {
-    if (tail.length) return 2;
+    const manual = command === 'login' && tail.length === 1 && tail[0] === '--key';
+    if (tail.length && !manual) return 2;
     const { loginCommand } = await import('./agentshield-account.mjs');
-    try { return await loginCommand(command); }
+    try { return await loginCommand(command, manual); }
     catch { console.error('Account operation failed. Check the key, network and private directory permissions.'); return 1; }
   }
   if (command === 'doctor') return doctor(tail);

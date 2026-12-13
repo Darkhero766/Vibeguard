@@ -534,8 +534,8 @@ function ChecksGrid() {
                 {check.severity}
               </span>
             </div>
-             <h3 className="mt-6 text-[15px] font-bold tracking-[-0.03em] leading-snug">{check.title}</h3>
-             <p className="mt-2 text-[12px] leading-5 text-[#a4aaa3]">{check.desc}</p>
+             <h3 className="mt-6 font-sans text-lg font-bold tracking-normal leading-snug">{check.title}</h3>
+             <p className="mt-2 text-sm leading-6 text-[#c4c7bf]">{check.desc}</p>
           </div>
         ))}
       </div>
@@ -612,10 +612,10 @@ function HowItWorks() {
         <span className="inline-block h-px w-8 bg-primary" />
         How it works
       </div>
-      <h2 className="mt-5 max-w-lg text-[28px] font-extrabold tracking-[-0.04em] sm:text-[36px]">
+      <h2 className="mt-5 max-w-xl font-sans text-[28px] leading-tight font-bold tracking-normal sm:text-[36px]">
         Security checks in seconds, not sprints.
       </h2>
-      <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-3">
+      <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
         {steps.map((step) => (
           <div key={step.num} className="border border-border bg-card p-7 transition-colors hover:border-primary/30 hover:bg-primary/[0.02]">
             <div className="flex items-start justify-between">
@@ -626,7 +626,7 @@ function HowItWorks() {
                 {step.num}
               </span>
             </div>
-            <h3 className="mt-5 text-[16px] font-bold tracking-[-0.02em]">{step.title}</h3>
+            <h3 className="mt-5 font-sans text-lg leading-snug font-bold tracking-normal">{step.title}</h3>
             <p className="mt-2 text-[13px] leading-5.5 text-muted-foreground">{step.desc}</p>
           </div>
         ))}

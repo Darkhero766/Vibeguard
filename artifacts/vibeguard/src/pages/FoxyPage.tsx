@@ -58,21 +58,6 @@ const FEATURES = [
   },
 ];
 
-function HomeThreeDMark() {
-  return (
-    <div className="foxy-home-visual" aria-hidden="true">
-      <div className="foxy-home-visual-grid" />
-      <div className="foxy-home-stack">
-        <div className="foxy-home-bar foxy-home-bar-red"><span>VERIFY THE CHANGE</span></div>
-        <div className="foxy-home-bar foxy-home-bar-yellow"><span>INSPECT THE CODE</span></div>
-        <div className="foxy-home-bar foxy-home-bar-black"><span>KEEP THE SCOPE</span></div>
-      </div>
-      <div className="foxy-home-visual-tag foxy-home-visual-tag-top">FOXY / LOCAL SECURITY</div>
-      <div className="foxy-home-visual-tag foxy-home-visual-tag-bottom"><i /> READ-ONLY MCP <b>·</b> WORKSPACE-BOUND</div>
-    </div>
-  );
-}
-
 export default function FoxyPage() {
   const [selectedTarget, setSelectedTarget] = useState<InstallTarget>('auto');
   const [copied, setCopied] = useState(false);
@@ -123,7 +108,16 @@ export default function FoxyPage() {
               </div>
             </div>
             <div className="foxy-home-art-wrap">
-              <HomeThreeDMark />
+              <article className="foxy-proof-card">
+                <header><strong>Foxy review</strong><span>Example</span></header>
+                <h2>Check the fix</h2>
+                <p>One finding · auth.ts</p>
+                <ol>
+                  <li><b>Hardcoded secret</b><span>High</span></li>
+                  <li><b>Whitespace edit</b><span>Still present</span></li>
+                  <li><b>Read from environment</b><span>Pattern gone</span></li>
+                </ol>
+              </article>
               <div className="foxy-home-terminal">
                 <div className="foxy-home-terminal-head"><span><i /> FOXY / LOCAL SESSION</span><b>ILLUSTRATIVE</b></div>
                 <div className="foxy-home-terminal-command"><span>$</span> foxy scan --changed</div>

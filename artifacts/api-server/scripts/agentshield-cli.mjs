@@ -317,7 +317,8 @@ function analyze(files) {
       confidence: ['high', 'medium', 'low'].includes(f.confidence) ? f.confidence : 'unrated',
       engine: redact(f.engine || 'core_heuristics', 80),
       title: redact(f.title, 240), description: redact(f.description, 900),
-      recommendation: fixes[f.check] || 'Review the finding and follow the mitigation in its description.',
+      recommendation: fixes[f.check] || f.recommendation || 'Review the finding and follow the mitigation in its description.',
+      ...(f.column ? { column: f.column } : {}),
       filePath: redact(f.filePath, 500), line: Number(f.line) || 1,
     };
     const existing = unique.get(key);
@@ -388,7 +389,7 @@ export async function main(argv = process.argv.slice(2)) {
     format = opts.format;
     const { files, mode, selected, ignoredChangedPaths, unsupportedChangedPaths, missingChangedPaths, unsafeChangedPaths, baseRef } = await loadFiles(opts);
     const findings = analyze(files);
-    const partial = unsupportedChangedPaths.length > 0 || ignoredChangedPaths.length > 0;
+    const partial = findings.some(f => f.ruleId === 'python_query_review') || unsupportedChangedPaths.length > 0 || ignoredChangedPaths.length > 0;
     const analysisLimited = findings.some((finding) => finding.ruleId === 'python_scan_limit');
     const incomplete = missingChangedPaths.length > 0 || unsafeChangedPaths.length > 0 || analysisLimited;
     const report = {

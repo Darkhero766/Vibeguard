@@ -31,14 +31,46 @@ router.get("/foxy/account", requireAuth, async (req: AuthedRequest, res) => {
   res.json({ active: row.active === true, used: row.used, limit: row.pro ? pro : free });
 });
 
-// One revocable credential per owner. Rotation preserves consumption.
-router.post("/foxy/key", requireAuth, async (req: AuthedRequest, res) => {
-  const token = "fx_" + randomBytes(32).toString("hex");
+async function saveKey(owner: string, hash: string) {
   const result = await pool.query(`
     INSERT INTO public.foxy_access (owner, token_hash, expires_at)
     VALUES ($1, $2, now() + interval '30 days')
     ON CONFLICT (owner) DO UPDATE SET token_hash = excluded.token_hash, expires_at = excluded.expires_at
-    RETURNING expires_at`, [req.userId, digest(token)]);
+    RETURNING expires_at`, [owner, hash]);
+  return result;
+}
+
+// Short-lived, single-instance pairing. Only a hash of the CLI-generated key reaches the API.
+const pending = new Map<string, { hash: string; expires: number }>();
+const pairingTtl = 300_000;
+router.post("/foxy/pair", (req, res) => {
+  const hash = req.body?.hash;
+  if (typeof hash !== "string" || !/^[a-f0-9]{64}$/.test(hash)) return res.sendStatus(400);
+  const now = Date.now();
+  for (const [code, pair] of pending) {
+    if (pair.expires <= now) pending.delete(code);
+  }
+  if (pending.size >= 1024) return res.sendStatus(429);
+  const code = randomBytes(6).toString("hex");
+  if (pending.has(code)) return res.sendStatus(503);
+  pending.set(code, { hash, expires: now + pairingTtl });
+  return res.json({ code });
+});
+
+router.post("/foxy/approve", requireAuth, async (req: AuthedRequest, res) => {
+  const code = req.body?.code;
+  if (typeof code !== "string" || !/^[a-f0-9]{12}$/.test(code)) return res.sendStatus(400);
+  const pair = pending.get(code);
+  pending.delete(code);
+  if (!pair || pair.expires <= Date.now()) return res.sendStatus(410);
+  await saveKey(req.userId!, pair.hash);
+  return res.sendStatus(204);
+});
+
+// One revocable credential per owner. Rotation preserves consumption.
+router.post("/foxy/key", requireAuth, async (req: AuthedRequest, res) => {
+  const token = "fx_" + randomBytes(32).toString("hex");
+  const result = await saveKey(req.userId!, digest(token));
   res.status(201).json({ token, expiresAt: result.rows[0].expires_at });
 });
 
