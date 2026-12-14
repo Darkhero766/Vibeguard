@@ -671,7 +671,7 @@ export class ScanJobStore {
     });
   }
 
-  createJob(job) {
+  createJob(job, { retryLookupOnly = false } = {}) {
     return this.#transaction(() => {
       this.#recoverStaleWorkersTx(this.now());
       if (job.idempotencyKey) {
@@ -697,6 +697,9 @@ export class ScanJobStore {
           throw new Error('idempotency_key belongs to a terminal scan; use a fresh idempotency_key for a new scan.');
         }
       }
+      // A connected retry may reuse an existing active key before spending another
+      // request. Never register a new alias or create runnable work on this path.
+      if (retryLookupOnly) return null;
       const active = this.db.prepare("SELECT * FROM jobs WHERE fingerprint=? AND status IN ('queued','running') ORDER BY created_at DESC LIMIT 1").get(job.fingerprint);
       if (active) {
         const activeJob = this.#decodeOrRecoverCorruptQueuedJobTx(active);

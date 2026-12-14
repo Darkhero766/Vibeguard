@@ -1,5 +1,13 @@
 # Foxy beta.6 — Day 1 / Day 2 engineering handoff
 
+## 14 December — PR #99, beta.13 remains a candidate
+
+The public beta.12 CLI can reject login with a generic error. The first beta.13 archive omitted the required account module. PR #99 fixes the package inventory, tests login through the installed entry point, and supports Windows DPAPI. Its second revision checks active retry keys in SQLite before charging and joins simultaneous attempts within a worker. PR #98 provides durable server receipts for separate processes. Do not claim exactly-once usage across machines until those are deployed. Never replace a published asset.
+
+From artifacts/api-server, use Node 24.23.0, run node scripts/build-agentshield.mjs and node scripts/package-agentshield-beta.mjs, then (cd dist && sha256sum -c ../../../docs/releases/foxy-preview.sha256). Run node --test --test-concurrency=1 scripts/test-agentshield-{jobs,mcp,week4,release}.mjs and node scripts/test-agentshield-package.mjs. The login harness uses a fake approval service. Real browser approval, Windows interactive sign-in, Termux and managed Cloud remain separate acceptance items.
+
+After all checks and review, merge #99. Dispatch Publish Foxy owner preview on main as BestOne69. Verify archive bytes and clean-home startup before switching the branded bootstrap and website version together. The previous public bootstrap and immutable beta.12 tag are the rollback path.
+
 ## 12 December — beta.13 candidate, public installer still beta.12
 
 Run foxy login on Linux/macOS. Sign in at https://vibesane.app/settings#foxy-account and enter the 12-character code from your own terminal within five minutes. Approval replaces the previous key. Restart MCP after terminal confirmation. Use foxy login --key for manual entry. Pairing codes are held in memory on a single API instance. Restarting the API invalidates pending codes. Multiple replicas require shared expiry and atomic redemption. The key is stored unencrypted under ~/.foxy/access-token (0600) inside a private directory. All new Foxy MCP processes under this OS user can use the key. Run foxy logout and restart MCP to remove local access. Revoke in Settings to invalidate the key remotely. Windows and unattended hosts use FOXY_ACCESS_TOKEN.

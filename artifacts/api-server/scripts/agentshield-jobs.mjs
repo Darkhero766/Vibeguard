@@ -201,7 +201,9 @@ export class ScanJobQueue extends EventEmitter {
     this.waiters.delete(job.id);
   }
 
-  async submit({ workspace, base_ref: baseRef = null, idempotency_key: idempotencyKey = null, snapshot_fingerprint: snapshotFingerprint = null, priority = 0, scope = 'changed' } = {}) {
+  #admissions = new Map();
+
+  async submit({ workspace, base_ref: baseRef = null, idempotency_key: idempotencyKey = null, snapshot_fingerprint: snapshotFingerprint = null, priority = 0, scope = 'changed' } = {}, admit) {
     await this.init();
     if (this.storageFault) throw new Error('Foxy job storage is unhealthy; restart the MCP server after repairing its state directory.');
     if (typeof workspace !== 'string' || !path.isAbsolute(workspace) || workspace.length > 4096) throw new Error('Workspace must be an absolute path.');
@@ -237,9 +239,31 @@ export class ScanJobQueue extends EventEmitter {
       error: null,
     };
 
+    if (!admit || !idempotencyKey) {
+      if (admit) await admit();
+      return this.#commitJob(job);
+    }
+    const pending = this.#admissions.get(idempotencyKey);
+    if (pending) {
+      if (pending.fingerprint !== fingerprint) throw new Error('idempotency_key was already used for a different scan.');
+      const result = await pending.promise;
+      return { ...result, deduplicated: true };
+    }
+    const existing = this.#commitJob(job, true);
+    if (existing) return existing;
+    // Never hold a SQLite write lock while awaiting account admission. The
+    // server's receipt protects the race with another process or a lost reply.
+    const promise = Promise.resolve().then(admit).then(() => this.#commitJob(job));
+    this.#admissions.set(idempotencyKey, { fingerprint, promise });
+    try { return await promise; }
+    finally { this.#admissions.delete(idempotencyKey); }
+  }
+
+  #commitJob(job, retryLookupOnly = false) {
     let created;
     try {
-      created = this.store.createJob(job);
+      created = this.store.createJob(job, { retryLookupOnly });
+      if (!created) return null;
     } catch (error) {
       if (/queue is full|idempotency_key (?:was already used|belongs to a terminal scan)|idempotency-key alias limit|idempotency index is full/i.test(String(error?.message))) throw error;
       this.#markStorageFault(error);

@@ -1,6 +1,10 @@
 ## Foxy beta.13 candidate
 
-- Add browser pairing with a five-minute code, manual key login and local logout for macOS/Linux. Host secrets take precedence.
+- Include the login module in the archive and exercise the installed CLI in an isolated home with a simulated account service. Preserve login destination across browser authentication.
+- Reuse an active SQLite job before asking for another connected admission. Coalesce simultaneous keyed retries in the same worker and refuse stale terminal keys. Durable cross-process billing receipts require the separate operations rollout.
+- Allow BestOne69 as an additional publisher on the protected main workflow. Keep source, archive digest and host qualification checks.
+
+- Add browser pairing with a five-minute code, manual key login and local logout for macOS/Linux and current-user DPAPI storage on Windows. Host secrets take precedence. Codespaces prints a manual URL. Android/Termux remains experimental.
 - Mark unresolved Python database statements at supported receivers as partial coverage. Preserve Python offsets across comment masking. Combine matching password and generic secret alerts for single literal assignments, keeping the related rule ID.
 
 ## Unreleased — Codex user registration
