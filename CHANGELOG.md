@@ -1,3 +1,7 @@
+## Unreleased operations changes
+
+- Add connected scan receipts, audited admin actions and an optional admin MFA requirement. Bound concurrent public scans and audits per process. Verify Dodo subscription ownership against provider records. Requires staging migration and billing validation before rollout.
+
 ## Foxy beta.13 candidate
 
 - Add browser pairing with a five-minute code, manual key login and local logout for macOS/Linux. Host secrets take precedence.

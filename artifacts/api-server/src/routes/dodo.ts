@@ -36,6 +36,7 @@ async function dodoFetch(path: string, init: RequestInit = {}) {
 
   const response = await fetch(`${dodoBaseUrl()}${path}`, {
     ...init,
+    signal: AbortSignal.timeout(8000), redirect: "error",
     headers: {
       Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
@@ -85,56 +86,14 @@ function verifyDodoWebhook(rawBody: string, req: AuthedRequest): boolean {
   });
 }
 
-function customerFrom(data: Record<string, unknown>) {
-  const customer = (data.customer && typeof data.customer === "object")
-    ? data.customer as Record<string, unknown>
-    : {};
-  return {
-    id: typeof customer.customer_id === "string" ? customer.customer_id : null,
-    email: typeof customer.email === "string" ? customer.email.trim().toLowerCase() : null,
-  };
-}
-
-async function activateProByEmail(email: string, values: {
+async function activateProByUserId(client: Pick<typeof pool, "query">, userId: string, values: {
   customerId?: string | null;
   subscriptionId?: string | null;
   status?: string;
   expiresAt?: string | null;
   source?: string;
 }) {
-  const user = await pool.query(`SELECT id FROM auth.users WHERE lower(email) = lower($1) LIMIT 1`, [email]);
-  const userId = user.rows[0]?.id as string | undefined;
-  if (!userId) return false;
-
-  await pool.query(`
-    INSERT INTO public.usage (
-      owner, scans_used, scans_limit, plan, pro_expires_at,
-      monthly_scans_used, monthly_scans_limit, monthly_reset_at,
-      dodo_customer_id, dodo_subscription_id, dodo_subscription_status, pro_source, pro_started_at
-    )
-    VALUES ($1, 0, $2, 'pro', $3, 0, $2, now() + interval '30 days', $4, $5, $6, $7, now())
-    ON CONFLICT (owner) DO UPDATE SET
-      plan = 'pro',
-      scans_limit = $2,
-      monthly_scans_limit = $2,
-      pro_expires_at = $3,
-      dodo_customer_id = COALESCE($4, usage.dodo_customer_id),
-      dodo_subscription_id = COALESCE($5, usage.dodo_subscription_id),
-      dodo_subscription_status = COALESCE($6, usage.dodo_subscription_status),
-      pro_source = COALESCE($7, usage.pro_source),
-      pro_started_at = COALESCE(usage.pro_started_at, now())
-  `, [userId, PRO_SCAN_LIMIT, values.expiresAt ?? null, values.customerId ?? null, values.subscriptionId ?? null, values.status ?? "active", values.source ?? "dodo"]);
-  return true;
-}
-
-async function activateProByUserId(userId: string, values: {
-  customerId?: string | null;
-  subscriptionId?: string | null;
-  status?: string;
-  expiresAt?: string | null;
-  source?: string;
-}) {
-  await pool.query(`
+  await client.query(`
     INSERT INTO public.usage (
       owner, scans_used, scans_limit, plan, pro_expires_at,
       monthly_scans_used, monthly_scans_limit, monthly_reset_at,
@@ -154,25 +113,42 @@ async function activateProByUserId(userId: string, values: {
   `, [userId, PRO_SCAN_LIMIT, values.expiresAt ?? null, values.customerId ?? null, values.subscriptionId ?? null, values.status ?? "active", values.source ?? "dodo"]);
 }
 
-async function deactivatePro(subscriptionId: string | null, email: string | null, status: string) {
-  const clauses: string[] = [];
-  const params: unknown[] = [];
-  if (subscriptionId) {
-    params.push(subscriptionId);
-    clauses.push(`dodo_subscription_id = $${params.length}`);
+async function reconcileSubscription(subscriptionId: string, expectedOwner?: string) {
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(subscriptionId)) throw Error("Invalid subscription");
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query("SET LOCAL lock_timeout = '3s'");
+    await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [subscriptionId]);
+    const subscription = await dodoFetch("/subscriptions/" + subscriptionId);
+    const metadata = subscription.metadata as Record<string, unknown> | undefined;
+    const customer = subscription.customer as Record<string, unknown> | undefined;
+    const owner = metadata?.user_id;
+    const status = subscription.status;
+    if (subscription.subscription_id !== subscriptionId || subscription.product_id !== PRODUCT_ID ||
+        typeof owner !== "string" || !owner || (expectedOwner && owner !== expectedOwner) ||
+        typeof customer?.customer_id !== "string" || !customer.customer_id || typeof status !== "string") {
+      throw Error("Subscription binding failed");
+    }
+    if (status === "active") {
+      const expiry = subscription.next_billing_date ?? subscription.expires_at;
+      if (typeof expiry !== "string" || !(Date.parse(expiry) > Date.now())) throw Error("Invalid billing period");
+      await activateProByUserId(client, owner, {
+        subscriptionId, customerId: customer.customer_id, expiresAt: expiry, status, source: "dodo",
+      });
+    } else if (["on_hold", "cancelled", "failed", "expired"].includes(status)) {
+      await client.query(`UPDATE public.usage SET plan = 'free', scans_limit = 1, monthly_scans_limit = 1,
+        pro_expires_at = now(), dodo_subscription_status = $3
+        WHERE owner = $1 AND dodo_subscription_id = $2 AND pro_source LIKE 'dodo%'`, [owner, subscriptionId, status]);
+    }
+    await client.query("COMMIT");
+    return status;
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
   }
-  if (email) {
-    params.push(email);
-    clauses.push(`owner IN (SELECT id FROM auth.users WHERE lower(email) = lower($${params.length}))`);
-  }
-  if (!clauses.length) return;
-
-  await pool.query(`
-    UPDATE public.usage
-       SET plan = 'free', scans_limit = 1, monthly_scans_limit = 1,
-           pro_expires_at = NULL, dodo_subscription_status = $${params.length + 1}
-     WHERE ${clauses.join(" OR ")}
-  `, [...params, status]);
 }
 
 router.post("/checkout", rateLimit({ name: "checkout", windowMs: 60_000, max: 6 }), requireAuth, async (req: AuthedRequest, res: Response): Promise<void> => {
@@ -277,46 +253,8 @@ router.post("/billing/sync", rateLimit({ name: "billing-sync", windowMs: 60_000,
       return;
     }
 
-    const userResult = await pool.query(`SELECT email FROM auth.users WHERE id = $1 LIMIT 1`, [userId]);
-    const accountEmail = String(userResult.rows[0]?.email ?? "").trim().toLowerCase();
-    if (!accountEmail) {
-      res.status(400).json({ error: "Account email not available" });
-      return;
-    }
-
-    const subscription = await dodoFetch(`/subscriptions/${encodeURIComponent(subscriptionId)}`);
-    const productId = typeof subscription.product_id === "string" ? subscription.product_id : null;
-    const status = typeof subscription.status === "string" ? subscription.status : "";
-    const customer = subscription.customer && typeof subscription.customer === "object"
-      ? subscription.customer as Record<string, unknown>
-      : {};
-    const customerEmail = typeof customer.email === "string" ? customer.email.trim().toLowerCase() : "";
-    const customerId = typeof customer.customer_id === "string" ? customer.customer_id : null;
-    const metadata = subscription.metadata && typeof subscription.metadata === "object"
-      ? subscription.metadata as Record<string, unknown>
-      : {};
-    const metadataUserId = typeof metadata.user_id === "string" ? metadata.user_id : null;
-
-    if (productId !== PRODUCT_ID) {
-      res.status(409).json({ error: "Subscription product does not match VibeSane Pro" });
-      return;
-    }
-    if (metadataUserId !== userId && customerEmail !== accountEmail) {
-      res.status(403).json({ error: "Subscription does not belong to this account" });
-      return;
-    }
-
+    const status = await reconcileSubscription(subscriptionId, userId);
     if (status === "active") {
-      const nextBilling = typeof subscription.next_billing_date === "string"
-        ? subscription.next_billing_date
-        : (typeof subscription.expires_at === "string" ? subscription.expires_at : null);
-      await activateProByUserId(userId, {
-        customerId,
-        subscriptionId,
-        status,
-        expiresAt: nextBilling,
-        source: "dodo_return_sync",
-      });
       res.json({ activated: true, plan: "pro", status, subscription_id: subscriptionId });
       return;
     }
@@ -324,19 +262,19 @@ router.post("/billing/sync", rateLimit({ name: "billing-sync", windowMs: 60_000,
     res.status(409).json({ activated: false, plan: "free", status, message: `Subscription is ${status || "not active"}.` });
   } catch (error) {
     console.error("[dodo] return sync failed", error);
-    res.status(500).json({ error: error instanceof Error ? error.message : "Unable to sync subscription" });
+    res.status(500).json({ error: "Unable to sync subscription" });
   }
 });
 
 router.post("/webhooks/dodo", async (req: AuthedRequest, res: Response): Promise<void> => {
   const rawBody = (req as AuthedRequest & { rawBody?: Buffer }).rawBody?.toString("utf8") ?? "";
   try {
-    await ensureDodoTables();
     if (!verifyDodoWebhook(rawBody, req)) {
       res.status(401).json({ error: "Invalid webhook signature" });
       return;
     }
 
+    await ensureDodoTables();
     const eventId = req.header("webhook-id")!;
     const payload = req.body as Record<string, unknown>;
     const eventType = typeof payload.type === "string" ? payload.type : "";
@@ -344,7 +282,8 @@ router.post("/webhooks/dodo", async (req: AuthedRequest, res: Response): Promise
     const inserted = await pool.query(`
       INSERT INTO public.dodo_webhook_events (webhook_id, event_type, payload)
       VALUES ($1, $2, $3::jsonb)
-      ON CONFLICT (webhook_id) DO NOTHING
+      ON CONFLICT (webhook_id) DO UPDATE SET error_message = NULL
+      WHERE NOT dodo_webhook_events.processed AND dodo_webhook_events.payload = excluded.payload
       RETURNING id
     `, [eventId, eventType, rawBody]);
 
@@ -354,36 +293,9 @@ router.post("/webhooks/dodo", async (req: AuthedRequest, res: Response): Promise
     }
 
     const data = payload.data && typeof payload.data === "object" ? payload.data as Record<string, unknown> : {};
-    const customer = customerFrom(data);
-    const subscriptionId = typeof data.subscription_id === "string" ? data.subscription_id : null;
-    const nextBilling = typeof data.next_billing_date === "string" ? data.next_billing_date : null;
-    const productId = typeof data.product_id === "string" ? data.product_id : null;
-
-    if (["subscription.active", "subscription.renewed", "subscription.plan_changed"].includes(eventType)) {
-      if (productId && productId !== PRODUCT_ID) {
-        throw new Error("Webhook product does not match VibeSane Pro");
-      }
-      if (customer.email) {
-        await activateProByEmail(customer.email, {
-          customerId: customer.id,
-          subscriptionId,
-          status: "active",
-          expiresAt: nextBilling,
-          source: "dodo",
-        });
-      }
-    } else if (eventType === "payment.succeeded") {
-      if (customer.email) {
-        await activateProByEmail(customer.email, {
-          customerId: customer.id,
-          subscriptionId,
-          status: "active",
-          expiresAt: nextBilling || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-          source: "dodo",
-        });
-      }
-    } else if (["subscription.on_hold", "subscription.cancelled", "subscription.failed", "subscription.expired"].includes(eventType)) {
-      await deactivatePro(subscriptionId, customer.email, eventType.replace("subscription.", ""));
+    if (eventType.startsWith("subscription.") || eventType === "payment.succeeded") {
+      if (typeof data.subscription_id !== "string") throw Error("Missing subscription reference");
+      await reconcileSubscription(data.subscription_id);
     }
 
     await pool.query(`UPDATE public.dodo_webhook_events SET processed = true, processed_at = now() WHERE webhook_id = $1`, [eventId]);

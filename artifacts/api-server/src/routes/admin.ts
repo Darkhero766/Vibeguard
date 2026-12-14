@@ -1,3 +1,4 @@
+import { workCapacity } from "../lib/workCapacity";
 import { Router } from "express";
 import { requireAuth, type AuthedRequest } from "../middlewares/auth";
 import { adminCheck, ensurePlanForUser, PRO_REPO_LIMIT, PRO_SCAN_LIMIT } from "../lib/plan";
@@ -6,9 +7,18 @@ import { pool } from "@workspace/db";
 const router = Router();
 
 async function requireAdmin(req: AuthedRequest, res: any, next: any) {
+  res.set("Cache-Control", "no-store");
   if (!req.userId || !(await adminCheck(req.userId))) {
     res.status(403).json({ error: "Admin access required" });
     return;
+  }
+  if (process.env.ADMIN_REQUIRE_MFA === "true") {
+    // requireAuth has already validated this exact bearer token with Supabase.
+    let aal;
+    try {
+      aal = JSON.parse(Buffer.from(req.userJwt!.split(".")[1], "base64url").toString()).aal;
+    } catch { aal = null; }
+    if (aal !== "aal2") return res.status(403).json({ error: "Admin MFA required" });
   }
   next();
 }
@@ -38,17 +48,17 @@ router.get("/admin/overview", requireAuth, requireAdmin, async (req: AuthedReque
 });
 
 router.get("/admin/users", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
-  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
+  const search = typeof req.query.search === "string" ? req.query.search.trim().slice(0, 254) : "";
   try {
     const result = await pool.query(`
       SELECT u.id, u.email, u.created_at,
-             COALESCE(g.plan, 'free') AS plan,
+             CASE WHEN g.plan = 'pro' AND (g.pro_expires_at IS NULL OR g.pro_expires_at > now()) THEN 'pro' ELSE 'free' END AS plan,
              COALESCE(g.monthly_scans_used, g.scans_used, 0)::int AS scans_used,
              COALESCE(g.monthly_scans_limit, g.scans_limit, 1)::int AS scans_limit,
              g.pro_expires_at
         FROM auth.users u
         LEFT JOIN public.usage g ON g.owner = u.id
-       WHERE ($1 = '' OR lower(u.email) LIKE lower('%' || $1 || '%'))
+       WHERE ($1 = '' OR strpos(lower(u.email), lower($1)) > 0 OR u.id::text = $1)
        ORDER BY u.created_at DESC
        LIMIT 100`, [search]);
     res.json({ users: result.rows });
@@ -58,32 +68,55 @@ router.get("/admin/users", requireAuth, requireAdmin, async (req: AuthedRequest,
   }
 });
 
-router.post("/admin/users/:userId/pro", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
-  const targetId = req.params.userId;
-  const days = Math.max(1, Math.min(3650, Number(req.body?.days ?? 30)));
+router.get("/admin/operations", requireAuth, requireAdmin, async (_req, res) => {
+  const [usage, billing, history] = await Promise.all([
+    pool.query(`SELECT count(*) FILTER (WHERE token_hash IS NOT NULL AND expires_at > now())::int AS connected,
+      COALESCE(sum(used) FILTER (WHERE period = date_trunc('month', now() AT TIME ZONE 'UTC')::date),0)::int AS requests
+      FROM public.foxy_access`),
+    pool.query(`SELECT count(*) FILTER (WHERE NOT processed)::int AS pending,
+      count(*) FILTER (WHERE NOT processed AND attempts > 0)::int AS failed
+      FROM public.dodo_webhook_events`),
+    pool.query("SELECT id, actor, target, action, created_at FROM public.operator_events ORDER BY id DESC LIMIT 20"),
+  ]);
+  res.json({ workers: workCapacity(), ...usage.rows[0], ...billing.rows[0], history: history.rows });
+});
+
+router.post("/admin/users/:userId/:action", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
+  const { userId, action } = req.params;
+  const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  const days = req.body?.days ?? 30;
+  if (!["pro", "revoke-pro", "revoke-foxy"].includes(String(action)) ||
+      !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(String(userId)) ||
+      reason.length < 5 || reason.length > 200 || !Number.isInteger(days) || days < 1 || days > 3650) {
+    return res.status(400).json({ error: "Invalid action, duration or reason" });
+  }
+  const client = await pool.connect();
   try {
-    const result = await pool.query(`
+    await client.query("BEGIN");
+    const result = action === "pro"
+      ? await client.query(`
       INSERT INTO public.usage (owner, scans_used, scans_limit, plan, pro_expires_at, monthly_scans_used, monthly_scans_limit, monthly_reset_at)
       VALUES ($1, 0, $2, 'pro', now() + ($3 * interval '1 day'), 0, $2, now() + interval '30 days')
       ON CONFLICT (owner) DO UPDATE SET
         plan = 'pro', scans_limit = $2, monthly_scans_limit = $2,
         pro_expires_at = CASE WHEN usage.pro_expires_at IS NULL OR usage.pro_expires_at < now() THEN now() + ($3 * interval '1 day') ELSE usage.pro_expires_at + ($3 * interval '1 day') END
-      RETURNING plan, pro_expires_at, monthly_scans_used, monthly_scans_limit`, [targetId, PRO_SCAN_LIMIT, days]);
-    if (!result.rows[0]) { res.status(404).json({ error: "User not found" }); return; }
-    res.json({ user: result.rows[0] });
-  } catch (error) {
-    req.log.error({ err: error }, "Could not grant Pro");
-    res.status(500).json({ error: "Could not grant Pro" });
-  }
-});
-
-router.post("/admin/users/:userId/revoke-pro", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
-  try {
-    await pool.query(`UPDATE public.usage SET plan = 'free', scans_limit = 1, monthly_scans_limit = 1, pro_expires_at = now() WHERE owner = $1`, [req.params.userId]);
-    res.json({ ok: true });
-  } catch (error) {
-    req.log.error({ err: error }, "Could not revoke Pro");
-    res.status(500).json({ error: "Could not revoke Pro" });
+      RETURNING plan, pro_expires_at, monthly_scans_used, monthly_scans_limit`, [userId, PRO_SCAN_LIMIT, days])
+      : action === "revoke-foxy"
+        ? await client.query("UPDATE public.foxy_access SET token_hash = NULL WHERE owner = $1 AND token_hash IS NOT NULL", [userId])
+        : await client.query("UPDATE public.usage SET plan = 'free', scans_limit = 1, monthly_scans_limit = 1, pro_expires_at = now() WHERE owner = $1", [userId]);
+    if (!result.rowCount) {
+      await client.query("ROLLBACK");
+      return res.status(404).json({ error: "No applicable account record" });
+    }
+    await client.query("INSERT INTO public.operator_events (actor,target,action,reason) VALUES ($1,$2,$3,$4)",
+      [req.userId, userId, action === "pro" ? "grant " + days + " days" : action, reason]);
+    await client.query("COMMIT");
+    return res.json({ ok: true, user: result.rows[0] });
+  } catch {
+    await client.query("ROLLBACK");
+    return res.status(500).json({ error: "Admin action failed" });
+  } finally {
+    client.release();
   }
 });
 

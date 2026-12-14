@@ -1,3 +1,4 @@
+import { boundedWork } from "../lib/workCapacity";
 import { findingOccurrenceKey } from "../lib/findingOccurrence";
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
@@ -26,7 +27,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown repository scan error.";
 }
 
-router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), optionalAuth, async (req: AuthedRequest, res): Promise<void> => {
+router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), optionalAuth, boundedWork("scans", async (req: AuthedRequest, res): Promise<void> => {
   const parsed = CreateScanBody.safeParse(req.body);
   if (!parsed.success) {
     req.log.warn({ errors: parsed.error.message }, "Invalid scan request");
@@ -154,6 +155,6 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
 
     res.status(400).json({ error: message });
   }
-});
+}));
 
 export default router;
