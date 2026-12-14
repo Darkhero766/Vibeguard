@@ -186,7 +186,7 @@ export function verifyMergedPullRequestReview(pr, reviewPages, releaseSha, expec
     }
   }
   if (!/^[a-f0-9]{64}$/.test(expectedPackageContentSha256 || "")) {
-    reject("The release source must provide the reviewed 33-file package-content SHA-256.");
+    reject("The release source must provide the reviewed 34-file package-content SHA-256.");
   }
   const trustedAssociations = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
   const trustedPermissions = new Set(["admin", "maintain", "write"]);

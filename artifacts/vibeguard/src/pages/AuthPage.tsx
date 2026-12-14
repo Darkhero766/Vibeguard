@@ -14,6 +14,9 @@ export default function AuthPage() {
   const [, navigate] = useLocation();
   const search = useSearch();
   const params = new URLSearchParams(search);
+  const pairing = params.get('destination') === 'foxy';
+  const destination = pairing ? '/settings#foxy-account' : '/';
+  const redirectTo = window.location.origin + (pairing ? '/settings?destination=foxy' : (import.meta.env.BASE_URL ?? '/'));
   const initialMode = (params.get('mode') === 'signin' ? 'signin' : 'signup') as AuthMode;
   const referralFromUrl = params.get('ref')?.trim().toUpperCase() ?? '';
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -34,12 +37,12 @@ export default function AuthPage() {
   useEffect(() => {
     if (!user) return;
     const code = localStorage.getItem(REFERRAL_STORAGE_KEY);
-    if (!code) { navigate('/'); return; }
+    if (!code) { navigate(destination); return; }
     supabase.rpc('claim_affiliate_referral', { p_code: code }).then(({ error: claimError }) => {
       if (!claimError) localStorage.removeItem(REFERRAL_STORAGE_KEY);
-      navigate('/');
+      navigate(destination);
     });
-  }, [user, navigate]);
+  }, [user, navigate, destination]);
 
   const announceNewSignup = (createdAt?: string) => {
     window.dispatchEvent(new CustomEvent('vibesane:new-signup', {
@@ -55,7 +58,7 @@ export default function AuthPage() {
         const { data, error: err } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName.trim() } },
+          options: { ...(pairing ? { emailRedirectTo: redirectTo } : {}), data: { full_name: fullName.trim() } },
         });
         if (err) throw err;
         announceNewSignup(data.user?.created_at);
@@ -63,7 +66,7 @@ export default function AuthPage() {
       } else {
         const { error: err } = await supabase.auth.signInWithPassword({ email, password });
         if (err) throw err;
-        navigate('/');
+        navigate(destination);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
@@ -74,7 +77,6 @@ export default function AuthPage() {
     setError(''); setGoogleLoading(true);
     try {
       if (referralCode.trim()) localStorage.setItem(REFERRAL_STORAGE_KEY, referralCode.trim().toUpperCase());
-      const redirectTo = window.location.origin + (import.meta.env.BASE_URL ?? '/');
       const { error: err } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo } });
       if (err) throw err;
     } catch (err: unknown) {
@@ -86,7 +88,6 @@ export default function AuthPage() {
     setError(''); setGithubLoading(true);
     try {
       if (referralCode.trim()) localStorage.setItem(REFERRAL_STORAGE_KEY, referralCode.trim().toUpperCase());
-      const redirectTo = window.location.origin + (import.meta.env.BASE_URL ?? '/');
       const { error: err } = await supabase.auth.signInWithOAuth({ provider: 'github', options: { scopes: 'repo', redirectTo } });
       if (err) throw err;
     } catch (err: unknown) {

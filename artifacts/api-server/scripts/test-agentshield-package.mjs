@@ -112,9 +112,9 @@ try {
     'The bootstrap package-content pin must match the exact package built by this qualification run. Expected '
       + pinnedPackageHash[1] + ', actual build digest ' + packaged.contentSha256 + '.');
   assert(installerSource.includes('FOXY_EXPECTED_PACKAGE_CONTENT_SHA256')
-    && installerSource.includes('records.length!==33')
+    && installerSource.includes('records.length!==34')
     && installerSource.includes('Package content manifest does not match the independently pinned SHA-256'),
-    'The bootstrap must verify all 33 extracted regular files against the pinned canonical content manifest.');
+    'The bootstrap must verify all 34 extracted regular files against the pinned canonical content manifest.');
 
   // Execute the actual public bootstrap in a detached session so /dev/tty is
   // unavailable. The curl shim supplies local release metadata and a local
@@ -311,6 +311,43 @@ try {
     foxyHelp = await run(foxyExecutable, ['--help'], { cwd: temp });
   }
   assert(foxyHelp.stdout.includes('vibesane update'), 'The global updater must be discoverable in CLI help.');
+  const version = await runCli(['--version'], { cwd: temp });
+  assert(version.stdout.trim() === installedManifest.version, 'Unexpected packaged CLI version');
+  const testHome = path.join(temp, 'pairing-home');
+  await mkdir(testHome, { mode: 0o700 });
+  const loginEnv = { ...process.env, HOME: testHome, USERPROFILE: testHome, CODESPACES: 'true' };
+  delete loginEnv.FOXY_ACCESS_TOKEN;
+  delete loginEnv.FOXY_ACCOUNT_REQUIRED;
+  const preload = path.join(temp, 'pairing-harness.mjs');
+  await writeFile(preload, `
+    import { homedir } from 'node:os';
+    import { createHash } from 'node:crypto';
+    import assert from 'node:assert/strict';
+    assert.equal(homedir(), process.env.USERPROFILE);
+    Object.defineProperty(process.stdin, 'isTTY', { value: true });
+    Object.defineProperty(process.stderr, 'isTTY', { value: true });
+    let hash;
+    globalThis.fetch = async (url, options) => {
+      assert.equal(options.redirect, 'error');
+      if (url.endsWith('/pair')) {
+        hash = JSON.parse(options.body).hash;
+        return Response.json({ code: '123456abcdef' });
+      }
+      assert.ok(url.endsWith('/status'));
+      const token = options.headers.authorization.slice(7);
+      assert.match(token, /^fx_[0-9a-f]{64}$/);
+      if (hash) assert.equal(createHash('sha256').update(token).digest('hex'), hash);
+      return Response.json({ plan: 'free', used: 1, limit: 50 });
+    };
+  `);
+  const accountRun = action => run(process.execPath, ['--import', './pairing-harness.mjs', cli, action],
+    { env: loginEnv, cwd: temp });
+  const pairing = await accountRun('login');
+  assert(pairing.stderr.includes('123456ABCDEF') && !/fx_[0-9a-f]{64}/.test(pairing.stderr + pairing.stdout),
+    'Pairing output must contain the display code only');
+  assert((await accountRun('account')).stdout.includes('49/50'), 'Stored key could not be read on restart');
+  await accountRun('logout');
+  assert((await accountRun('account')).stdout.includes('Local mode'), 'Logout did not clear saved credentials');
   let updateRefusal;
   try {
     await runCli(['update'], { cwd: temp });

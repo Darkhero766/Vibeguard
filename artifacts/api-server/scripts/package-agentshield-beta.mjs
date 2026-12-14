@@ -32,6 +32,7 @@ const scripts = [
   'agentshield-capabilities.mjs',
   'agentshield-hybrid.mjs',
   'agentshield-version.mjs',
+  'agentshield-account.mjs',
   'agentshield-mcp-server.mjs',
   'agentshield-safe-git.mjs',
   'agentshield-mcp-sdk.mjs',

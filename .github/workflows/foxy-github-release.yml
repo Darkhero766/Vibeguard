@@ -273,7 +273,7 @@ jobs:
               || (report.failedSteps || []).length !== 0
               || (report.skippedSteps || []).length !== 0
               || !Array.isArray(report.packageFileDigests)
-              || report.packageFileDigests.length !== 33
+              || report.packageFileDigests.length !== 34
               || !/^[a-f0-9]{64}$/.test(report.packageContentSha256 || '')) {
               throw new Error('Qualification evidence is incomplete or invalid for ' + platform + '.');
             }
@@ -288,7 +288,7 @@ jobs:
               manifest,
               version: report.packageVersion,
             };
-            console.log(platform + ': ' + report.packageVersion + ', 33 files, '
+            console.log(platform + ': ' + report.packageVersion + ', 34 files, '
               + regression.passed + '/' + regression.tests + ', ' + report.packageContentSha256);
           }
           const source = fs.readFileSync('artifacts/api-server/scripts/agentshield-version.mjs', 'utf8');
@@ -348,7 +348,7 @@ jobs:
           if (result.status !== 'packaged_local_only') packageFailures.push('builder status is not packaged_local_only');
           if (result.published !== false) packageFailures.push('builder unexpectedly reports published=true');
           if (result.version !== expectedVersion) packageFailures.push('package version does not match release tag');
-          if (result.fileCount !== 33) packageFailures.push('expected 33 package files, received ' + result.fileCount);
+          if (result.fileCount !== 34) packageFailures.push('expected 34 package files, received ' + result.fileCount);
           if (!installerPackageContentSha256) packageFailures.push('installer package-content SHA-256 pin is missing');
           if (installerPackageContentSha256 && installerPackageContentSha256 !== result.contentSha256) {
             packageFailures.push('installer digest ' + installerPackageContentSha256 + ' does not match freshly built package digest ' + result.contentSha256);
@@ -612,7 +612,7 @@ jobs:
             || evidence.license !== 'Apache-2.0'
             || evidence.archiveName !== archives[0]
             || evidence.archiveSha256 !== digest
-            || evidence.packagedFiles !== 33
+            || evidence.packagedFiles !== 34
             || evidence.publishedByBuilder !== false
             || !/^[a-f0-9]{64}$/.test(evidence.packageContentSha256 || '')) {
             throw new Error('Release evidence, archive digest, tag, or source SHA does not match.');

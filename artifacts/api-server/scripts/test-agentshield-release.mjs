@@ -242,7 +242,7 @@ test('Foxy GitHub Releases bootstrap has an owner-gated, exact-source prerelease
   assert.ok(workflow.includes('const installerVersion = installerSource.match'));
   assert.ok(workflow.includes('public Foxy page version must match exactly'));
   assert.ok(workflow.includes('const expectedArchiveName ='));
-  assert.ok(workflow.includes('report.packageFileDigests.length !== 33'));
+  assert.ok(workflow.includes('report.packageFileDigests.length !== 34'));
   assert.ok(workflow.includes('verifyPackageFileManifest'));
   assert.ok(workflow.includes('result.published !== false'));
   assert.ok(governance.includes('typeVerification: "owner-attested"'));

@@ -104,7 +104,12 @@ export function createFoxyServer(queue, { authorizedRoots, account } = {}) {
           const snapshot = args.scope === 'full'
             ? await fullWorkspaceSnapshot(workspace, context.mcpReq.signal, authorizedRoots)
             : await workspaceSnapshot(workspace, context.mcpReq.signal, args.base_ref ?? null, authorizedRoots);
-          if (account) await account('consume', context.mcpReq.signal);
+          if (account) {
+            const retryKey = args.idempotency_key
+              ? JSON.stringify([workspace, args.scope ?? 'changed', args.base_ref ?? null, args.idempotency_key])
+              : undefined;
+            await account('consume', context.mcpReq.signal, retryKey);
+          }
           result = await queue.submit({
             ...args,
             workspace,

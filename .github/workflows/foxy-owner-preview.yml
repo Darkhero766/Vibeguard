@@ -5,7 +5,7 @@ permissions:
 concurrency: foxy-preview-publication
 jobs:
   qualify:
-    if: github.actor == 'Darkhero766' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Darkhero766/Vibeguard' && github.ref == 'refs/heads/main' && (github.actor == 'Darkhero766' || github.actor == 'BestOne69') && (github.triggering_actor == 'Darkhero766' || github.triggering_actor == 'BestOne69')
     permissions:
       contents: read
     strategy:
@@ -34,7 +34,7 @@ jobs:
           node scripts/test-agentshield-mcp-smoke.mjs
   publish:
     needs: qualify
-    if: github.actor == 'Darkhero766' && github.ref == 'refs/heads/main'
+    if: github.repository == 'Darkhero766/Vibeguard' && github.ref == 'refs/heads/main' && (github.actor == 'Darkhero766' || github.actor == 'BestOne69') && (github.triggering_actor == 'Darkhero766' || github.triggering_actor == 'BestOne69')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -81,5 +81,6 @@ jobs:
         run: |
           export HOME="$(mktemp -d)"
           bash artifacts/api-server/scripts/install-candidate.sh </dev/null
+          test "$("$HOME/.local/bin/foxy" --version)" = "$(node --input-type=module -e "import { AGENTSHIELD_VERSION as v } from './artifacts/api-server/scripts/agentshield-version.mjs'; console.log(v)")"
           "$HOME/.local/bin/foxy" --help > "$RUNNER_TEMP/foxy-help"
           grep -F "vibesane install" "$RUNNER_TEMP/foxy-help"
