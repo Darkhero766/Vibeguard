@@ -31,7 +31,7 @@ const INSTALL_TARGETS = [
 type InstallTarget = (typeof INSTALL_TARGETS)[number]['value'];
 
 const INSTALL_COMMANDS: Record<InstallTarget, string> = {
-  auto: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent auto',
+  auto: 'curl -fsSL https://vibesane.app/install.sh | bash',
   codex: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent codex',
   claude: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent claude',
   cursor: 'curl -fsSL https://vibesane.app/install.sh | bash -s -- --agent cursor',
@@ -82,7 +82,7 @@ export default function FoxyPage() {
         <section className="foxy-home-hero">
           <div className="foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.12</div>
+              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.13</div>
               <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
@@ -340,6 +340,18 @@ export default function FoxyPage() {
                   <LockKeyhole size={14} /> Install unlocks after verified release
                 </button>
               )}
+              <details>
+                <summary>Connect your VibeSane account (optional)</summary>
+                <p>Local scans work offline. To track connected usage, run <code>foxy login</code> in an interactive terminal.
+                  If a browser doesn’t open, go to <a href="/settings#foxy-account" className="underline">Foxy settings</a> on any device.
+                  Enter the code from your own terminal within five minutes. Approval replaces the previous key.</p>
+                <p>Restart your agent, then run <code>foxy account</code> to check usage. Use <code>foxy logout</code> to remove the local key.
+                  Revoke access in Settings to disconnect other copies.</p>
+              </details>
+              <details>
+                <summary>Installing in a terminal without prompts?</summary>
+                <p>The installer places Foxy in <code>~/.local/bin</code>. Open your project in an interactive terminal and run <code>~/.local/bin/foxy install --agent auto</code> to review the setup. Restart the agent after approval.</p>
+              </details>
               <details><summary>Installed but your agent cannot see Foxy?</summary><p>Open a terminal in your project, run <code>~/.local/bin/foxy install</code>, review the configuration, then restart your agent. Use <code>~/.local/bin/foxy doctor</code> for local diagnostics.</p></details>
               <div className="foxy-home-release-note" role="status">
                 <ShieldCheck size={17} />
