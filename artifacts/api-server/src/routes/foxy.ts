@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { createHash, randomBytes } from "node:crypto";
+import { randomUUID, createHash, randomBytes } from "node:crypto";
 import { pool } from "@workspace/db";
 import { requireAuth, type AuthedRequest } from "../middlewares/auth";
 import { rateLimit } from "../middlewares/rateLimit";
@@ -98,9 +98,22 @@ router.post(["/foxy/status", "/foxy/consume"], async (req, res) => {
     const limit = row.pro ? pro : free;
     let used = row.current_period ? row.used : 0;
     if (req.path.toLowerCase().replace(/\/$/, "") !== "/foxy/status") {
+      const requestId = req.get("Idempotency-Key") ?? randomUUID();
+      if (!/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(requestId)) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "invalid_request_id" });
+      }
+      const receipt = await client.query(`
+        INSERT INTO public.foxy_requests (owner, period, request_id)
+        VALUES ($1, date_trunc('month', now() AT TIME ZONE 'UTC')::date, $2)
+        ON CONFLICT DO NOTHING RETURNING request_id`, [row.owner, requestId]);
+      if (!receipt.rowCount) {
+        await client.query("ROLLBACK");
+        return res.status(409).json({ error: "already_admitted", used, limit });
+      }
       if (used >= limit) {
         await client.query("ROLLBACK");
-        return res.status(429).json({ error: "monthly_limit" });
+        return res.status(429).json({ error: "monthly_limit", used, limit });
       }
       used++;
       await client.query(`UPDATE public.foxy_access SET used = $2,

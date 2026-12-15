@@ -1,3 +1,7 @@
+## Unreleased — admin operations
+
+- Require a verified administrator and MFA. Reset the dashboard on account changes. Add reasoned audit entries, Foxy key revocation, scan admission receipts, privacy requests and hosted job controls. Keep provider-linked plans outside operator edits. No payment router change.
+
 ## Foxy beta.13 owner preview
 
 - Promote the verified beta.13 archive to the branded installer. Preserve the previous bootstrap at d69df9a and keep the same default command for future releases. Show browser pairing, logout and noninteractive setup on the Foxy page.
