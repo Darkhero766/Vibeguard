@@ -1,0 +1,54 @@
+import { useCallback, useEffect, useState } from 'react';
+import { apiUrl } from '@/lib/api';
+
+export const connectedMode = import.meta.env.VITE_FOXY_ACCOUNT_ENABLED === 'true';
+type Usage = { used: number; limit: number; active: boolean };
+
+export function useFoxyUsage(token: string, watch = false) {
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [error, setError] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const refresh = useCallback(() => setRevision(n => n + 1), []);
+
+  useEffect(() => {
+    if (!connectedMode || !token) return;
+    const controller = new AbortController();
+    let busy = false;
+    async function load() {
+      if (busy || document.hidden) return;
+      busy = true;
+      try {
+        const response = await fetch(apiUrl('/api/foxy/account'), {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store', redirect: 'error',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+        });
+        if (!response.ok) throw new Error();
+        const data = await response.json();
+        if (!Number.isSafeInteger(data.used) || data.used < 0 || !Number.isSafeInteger(data.limit)
+          || data.limit <= 0 || typeof data.active !== 'boolean') throw new Error();
+        if (!controller.signal.aborted) {
+          setUsage({ active: data.active, used: data.used, limit: data.limit });
+          setError(false);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setUsage(null);
+          setError(true);
+        }
+      } finally {
+        busy = false;
+      }
+    }
+    void load();
+    const timer = watch ? window.setInterval(load, 30000) : undefined;
+    document.addEventListener('visibilitychange', load);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', load);
+    };
+  }, [token, revision, watch]);
+
+  return { usage, error, refresh };
+}

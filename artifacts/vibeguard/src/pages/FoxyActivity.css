@@ -1,0 +1,110 @@
+.foxy-activity {
+  width: min(100%, 464px);
+  margin: 0 auto 12px;
+  background: hsl(var(--card));
+  border: 2px solid var(--fh-ink);
+  box-shadow: 6px 6px 0 #e74332;
+  font: 500 15px/1.55 var(--app-font-sans, sans-serif);
+  overflow-wrap: anywhere;
+  scroll-margin-top: 108px;
+}
+.foxy-activity .fa-top, .foxy-activity .fa-usage, .foxy-activity summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.foxy-activity .fa-top {
+  padding: 6px 12px 6px 20px;
+  background: #131411;
+  color: #fffdf6;
+  font: 600 13px var(--app-font-mono);
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.foxy-activity strong, .foxy-activity a, .foxy-activity button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.foxy-activity strong svg { color: var(--fh-yellow); }
+.foxy-activity .fa-usage {
+  border-bottom: 1px solid var(--fh-line);
+  padding: 14px 20px;
+  font: 500 12px/1.5 var(--app-font-mono);
+}
+.foxy-activity .fa-usage span::before {
+  content: '';
+  display: inline-block;
+  margin-right: 7px;
+  width: 8px;
+  height: 8px;
+  background: #65903c;
+  border-radius: 50%;
+}
+.foxy-activity .fa-body { padding: clamp(15px, 3vw, 24px); }
+.foxy-activity small {
+  font: 600 11px/1.5 var(--app-font-mono);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--fh-muted);
+}
+.foxy-activity h2 {
+  font: 800 clamp(23px, 3vw, 28px)/1.18 var(--app-font-sans, sans-serif);
+  letter-spacing: -.02em;
+  margin: 6px 0 12px;
+}
+.foxy-activity p { margin: 8px 0 16px; color: var(--fh-muted); }
+.foxy-activity dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--fh-paper);
+  border: 1px solid var(--fh-line);
+  margin: 18px 0 12px;
+}
+.foxy-activity dl div { display: flex; flex-direction: column-reverse; text-align: center; padding: 12px 0; }
+.foxy-activity dl div + div { border-left: 1px solid var(--fh-line); }
+.foxy-activity dt { font-size: 12px; font-weight: 600; color: var(--fh-muted); }
+.foxy-activity dd { font: 600 27px/1.35 var(--app-font-mono); }
+.foxy-activity .fa-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.foxy-activity button, .foxy-activity summary, .foxy-activity a {
+  min-height: 44px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.foxy-activity button { padding: 8px 12px; }
+.foxy-activity button:hover, .foxy-activity a:hover, .foxy-activity summary:hover { text-decoration: underline; }
+.foxy-activity .fa-primary { background: #f4c842; color: #131411; border: 2px solid #131411; }
+.foxy-activity .fa-body > .fa-primary { width: 100%; }
+.foxy-activity summary { list-style: none; margin-top: 5px; }
+.foxy-activity summary::-webkit-details-marker { display: none; }
+.foxy-activity details[open] summary svg { transform: rotate(180deg); }
+.foxy-activity textarea, .foxy-activity input {
+  width: 100%;
+  font-size: 16px;
+  border: 1px solid var(--fh-muted);
+  padding: 9px;
+  background: var(--fh-paper);
+  margin-top: 8px;
+}
+.foxy-activity textarea { min-height: 120px; }
+.foxy-activity :focus-visible { outline: 3px solid var(--fh-red); outline-offset: 2px; }
+.foxy-activity footer, .foxy-activity [role=status]:not(:empty) {
+  padding: 12px 20px;
+  border-top: 1px solid var(--fh-line);
+  font-size: 13px;
+  color: var(--fh-muted);
+}
+.foxy-activity .fa-recent {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin-top: 5px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fh-line);
+}

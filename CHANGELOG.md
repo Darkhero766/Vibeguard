@@ -13,6 +13,10 @@
 
 - Offer one-time Codex CLI registration during interactive Bash installation inside a Git project. Preserve project setup, explicit arguments and noninteractive behavior. No release archive changes.
 
+## Foxy activity on the website
+
+- Show connected request usage and locally preview a beta.13 static recheck from a count-only link or pasted review summary. Saving the latest review on the current device is optional. The homepage links to the activity card.
+
 ## Unreleased — scanner coverage
 
 - Show Foxy on the signed-in home dashboard and include a final static review summary in remediation responses.
