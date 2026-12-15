@@ -14,9 +14,13 @@ const ADMIN_EMAIL = 'nightowlclub72@gmail.com';
 type Theme = 'system' | 'light' | 'dark';
 
 type ToggleProps = { checked: boolean; onChange: (value: boolean) => void; label: string };
+function isPairing() {
+  return window.location.hash === '#foxy-account' || new URLSearchParams(window.location.search).get('destination') === 'foxy';
+}
+
 function FoxyAccount({ accessToken }: { accessToken: string }) {
   useEffect(() => {
-    if (window.location.hash === '#foxy-account') {
+    if (isPairing()) {
       document.getElementById('foxy-account')?.scrollIntoView();
     }
   }, []);
@@ -189,7 +193,7 @@ export default function SettingsPage() {
             <ShieldCheck className="mx-auto text-[#f4c842]" size={38} />
             <h1 className="mt-5 text-5xl font-extrabold">Sign in to settings</h1>
             <p className="mx-auto mt-4 max-w-md text-sm leading-6 text-[#d2d0c8]">Your account, security, billing and data controls live here.</p>
-            <Link href="/auth?mode=signin" className="mt-7 inline-flex items-center gap-2 border-2 border-[#e83a2f] bg-[#e83a2f] px-6 py-3 text-sm font-bold text-white shadow-[4px_4px_0_#0e0f0e]">Sign in <ChevronRight size={16} /></Link>
+            <Link href={isPairing() ? '/auth?mode=signin&destination=foxy' : '/auth?mode=signin'} className="mt-7 inline-flex items-center gap-2 border-2 border-[#e83a2f] bg-[#e83a2f] px-6 py-3 text-sm font-bold text-white shadow-[4px_4px_0_#0e0f0e]">Sign in <ChevronRight size={16} /></Link>
           </div>
         </main>
         <Footer />

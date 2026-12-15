@@ -591,12 +591,34 @@ async function child(program, args) {
 }
 async function main(args) {
   const [command = 'help', ...tail] = args;
+  if (['--version', '-v', 'version'].includes(command) && !tail.length) {
+    const { AGENTSHIELD_VERSION } = await import('./agentshield-version.mjs');
+    console.log(AGENTSHIELD_VERSION);
+    return 0;
+  }
+  if (command === 'account' && !tail.length) {
+    const { connectedAccount } = await import('./agentshield-account.mjs');
+    try {
+      const client = await connectedAccount(process.env);
+      if (!client) {
+        console.log('Local mode. Run foxy login to connect your account.');
+        return 0;
+      }
+      const usage = await client('status');
+      console.log(usage.plan + ' · ' + usage.remaining + '/' + usage.limit + ' requests left. Resets monthly in UTC.');
+      return 0;
+    } catch {
+      console.error('Account check failed. Check connectivity, key expiry and host secrets. Run foxy login to reconnect.');
+      return 1;
+    }
+  }
   if (['help', '--help', '-h'].includes(command)) {
     process.stdout.write([
       'VibeSane AgentShield — coding-agent security feedback',
       '',
       'Commands:',
-      '  foxy login [--key] | logout   Manage local account access on macOS/Linux',
+      '  foxy --version | account       Check the installed version or connected usage',
+      '  foxy login [--key] | logout   Manage account access on macOS, Linux or Windows',
       '  vibesane doctor [--cwd PROJECT]',
       '  vibesane connect [--agent auto|all|claude|codex|cursor|gemini|roo|copilot|mcp] [--cwd PROJECT]  Auto-register MCP',
       '  vibesane install [--agent auto|all|claude|codex|cursor|gemini|roo|copilot] [--cwd PROJECT]  Consent-first universal MCP setup',
@@ -661,7 +683,8 @@ async function main(args) {
     return child(dist, ['scan', ...tail]);
   }
   if (['verify', 'status', 'config', 'acknowledge'].includes(command)) return child(controller, [command, ...tail]);
-  throw new Error('Commands: install, update, connect, disconnect, capabilities, setup --host claude|cursor, uninstall-mcp --host claude|cursor, init, init-codex, uninstall-codex, scan --changed, hybrid --changed [--enable-ast] [--enable-local-ai], verify --changed, status, config, acknowledge, doctor, uninstall.');
+  console.error('Unknown command or arguments. Run foxy --help for supported commands.');
+  return 2;
 }
 main(process.argv.slice(2)).then(code => { process.exitCode = code; }).catch(() => {
   process.stdout.write(JSON.stringify({ status: 'error', message: 'AgentShield command failed; run doctor for local diagnostics.' }) + '\n');

@@ -1779,3 +1779,31 @@ test('read-only state base identifies the queue override and refuses work', asyn
     await rm(base, { recursive: true, force: true });
   }
 });
+
+test('connected scan retries share admission and recover an active SQLite job without spending again', async () => {
+  const storeDir = await mkdtemp(path.join(os.tmpdir(), 'foxy-admission-'));
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  let calls = 0;
+  const admit = async () => { calls++; await tick(); };
+  const queue = new ScanJobQueue({storeDir, runner: async () => { await gate; return complete(); }});
+  const args = { workspace:jobWorkspacePath('admission'), idempotency_key:'retry', snapshot_fingerprint:'a'.repeat(64) };
+  try {
+    const [first, retry] = await Promise.all([queue.submit(args, admit), queue.submit(args, admit)]);
+    assert.equal(first.job_id, retry.job_id);
+    assert.equal((await queue.submit(args, admit)).job_id, first.job_id);
+    await assert.rejects(queue.submit({...args,snapshot_fingerprint:'b'.repeat(64)},admit), /different scan/);
+    assert.equal(calls,1);
+    await assert.rejects(queue.submit({...args,idempotency_key:'denied'},async () => { throw Error('limit reached'); }),/limit reached/);
+    assert.equal(queue.storageFault,false);
+    assert.equal(queue.store.db.prepare('SELECT count(*) AS n FROM job_idempotency_keys').get().n,1);
+    release();
+    for (let i=0;i<100 && queue.getStatus(first.job_id).status!=='completed';i++) await tick();
+    await assert.rejects(queue.submit(args, admit),/terminal scan/);
+    assert.equal(calls,1);
+  } finally {
+    release();
+    await queue.close();
+    await rm(storeDir,{recursive:true,force:true});
+  }
+});

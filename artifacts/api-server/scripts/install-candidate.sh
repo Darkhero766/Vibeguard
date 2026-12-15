@@ -4,7 +4,7 @@ umask 077
 
 # Pinned, self-contained GitHub Release bootstrap. No npm registry is used.
 readonly VERSION='0.7.0-beta.13'
-readonly EXPECTED_PACKAGE_CONTENT_SHA256='c6aa7b59f24158b9ffb518eaefa817575dcc5dc1fd7fba56816ddfb0c7399199'
+readonly EXPECTED_PACKAGE_CONTENT_SHA256='e7853a0ac11eceacf6e4bcb651ad20ada6a4130984ae612d3eec05d9d2201dd6'
 readonly TAG="foxy-v$VERSION"
 readonly REPO='Darkhero766/Vibeguard'
 readonly ARCHIVE="vibesane-foxy-$VERSION.tgz"
@@ -87,7 +87,7 @@ function walk(directory,relative) {
 }
 walk(root,"");
 records.sort((a,b)=>a.path<b.path?-1:a.path>b.path?1:0);
-if(records.length!==33)throw Error("Expected exactly 33 regular package files");
+if(records.length!==34)throw Error("Expected exactly 34 regular package files");
 const aggregate=crypto.createHash("sha256");
 let previous="";
 for(const file of records) {
