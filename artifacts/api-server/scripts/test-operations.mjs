@@ -21,7 +21,7 @@ const other = randomUUID();
 const token = 'fx_' + 'a'.repeat(64);
 const secret = Buffer.from(randomUUID());
 Object.assign(process.env, { FOXY_ACCOUNT_ENABLED:'true', FOXY_FREE_MONTHLY_LIMIT:'50',
-  FOXY_PRO_MONTHLY_LIMIT:'500', ADMIN_REQUIRE_MFA:'true', DODO_WEBHOOK_SECRET:secret.toString('base64'),
+  FOXY_PRO_MONTHLY_LIMIT:'500',  DODO_WEBHOOK_SECRET:secret.toString('base64'),
   DODO_PAYMENTS_API_KEY:'fixture', DODO_PRO_PRODUCT_ID:'fixture' });
 const http = globalThis.fetch;
 const subscription = { subscription_id:'sub_test', product_id:'fixture', status:'active',
@@ -48,12 +48,12 @@ try {
       await root.query('CREATE ROLE '+role);
   }
   await pool.query(`CREATE SCHEMA auth;
-    CREATE TABLE auth.users(id uuid PRIMARY KEY);
+    CREATE TABLE auth.users(id uuid PRIMARY KEY,email text,email_confirmed_at timestamptz,created_at timestamptz default now());
     CREATE TABLE usage(owner uuid PRIMARY KEY, plan text, scans_used int, scans_limit int,
       monthly_scans_used int, monthly_scans_limit int, monthly_reset_at timestamptz, pro_expires_at timestamptz)`);
-  for (const file of ['202612120001_foxy_access','202612140001_operations'])
+  for (const file of ['202612120001_foxy_access','202612140001_operations','202612140002_request_tracking'])
     await pool.query(await readFile('../../supabase/migrations/'+file+'.sql','utf8'));
-  await pool.query('INSERT INTO auth.users VALUES ($1),($2)',[owner,other]);
+  await pool.query('INSERT INTO auth.users(id,email,email_confirmed_at) VALUES ($1::uuid,$1::uuid::text,now()),($2::uuid,$2::uuid::text,now())',[owner,other]);
   await pool.query("INSERT INTO foxy_access(owner,token_hash,expires_at,used) VALUES ($1,$2,now()+interval '1 day',49)",
     [owner,createHash('sha256').update(token).digest('hex')]);
   for (const route of ['admin','foxy','dodo']) {
@@ -63,6 +63,24 @@ try {
     new Function('module','require',result.outputFiles[0].text)(mod,id=>mocks[id]??require(id));
     app.use(mod.exports.default);
   }
+  async function loadLib(file) {
+    const result = await build({entryPoints:['src/lib/'+file+'.ts'],bundle:true,platform:'node',
+      format:'cjs',external:['@workspace/db'],write:false});
+    const mod = {};
+    new Function('module','require',result.outputFiles[0].text)(mod,id=>mocks[id]??require(id));
+    return mod.exports;
+  }
+  const plan = await loadLib('plan');
+  const work = await loadLib('workCapacity');
+  app.post('/fixture',mocks['../middlewares/auth'].requireAuth,work.boundedWork('scans',async (req,res)=>{
+    res.locals.reservation = await plan.consumePublicScan(req.userId);
+    if (req.body.cancel) {
+      const cancelled = await post('/admin/operations',{action:'cancel',id:res.locals.jobId,state:'requested',reason:'Stop test job'},{aal:'aal2'});
+      assert.equal(cancelled,200);
+      if (await work.stopRequested(res)) return;
+    }
+    res.sendStatus(req.body.fail ? 502 : 200);
+  }));
   server = app.listen(0,'127.0.0.1');
   await once(server,'listening');
   const base = 'http://127.0.0.1:'+server.address().port;
@@ -99,6 +117,56 @@ try {
   assert.equal(await post('/billing/sync',{subscription_id:'sub_test'},{user:other}),500);
   assert.equal((await pool.query('SELECT * FROM usage')).rowCount,1);
   assert.equal((await http(base+'/admin/operations',{headers:{aal:'aal2'}})).status,200);
+  assert.equal((await http(base+'/admin/operations')).status,403);
+  for (const action of ['pro','revoke-pro']) {
+    assert.equal(await post('/admin/users/'+owner+'/'+action,reason,{aal:'aal2'}),404);
+  }
+  assert.equal((await pool.query('SELECT plan FROM usage WHERE owner=$1',[owner])).rows[0].plan,'pro');
+  const support = '/support/requests';
+  const elevated = {aal:'aal2'};
+  const control = (action,id,state) => post('/admin/operations',{action,id,state,...reason},elevated);
+  assert.equal(await post(support,{kind:'unknown'}),400);
+  const duplicate = await Promise.all([post(support,{kind:'export'}),post(support,{kind:'export'})]);
+  assert.deepEqual(duplicate,[202,202]);
+  const mine = (await (await http(base+support)).json()).requests;
+  assert.equal(mine.length,1);
+  assert.deepEqual((await (await http(base+support,{headers:{user:other}})).json()).requests,[]);
+  const id = mine[0].id;
+  assert.equal(await post(support+'/'+id+'/withdraw',{},{user:other}),404);
+  assert.equal(await control('request',id,'fulfilled'),409);
+  assert.equal(await control('request',id,'reviewing'),200);
+  assert.equal(await post(support+'/'+id+'/withdraw'),204);
+  assert.equal(await control('request',id,'fulfilled'),409);
+  assert.equal(await post(support,{kind:'deletion'}),202);
+  const deletion = (await (await http(base+support)).json()).requests.find(r=>r.kind==='deletion').id;
+  assert.equal(await control('request',deletion,'reviewing'),200);
+  assert.equal(await control('request',deletion,'fulfilled'),200);
+  assert.equal(await post('/admin/operations',{action:'intake',id:'scans',state:'pause',...reason}),403);
+  assert.equal(await control('intake','scans','pause'),200);
+  assert.equal(await post('/fixture'),503);
+  assert.equal(await control('intake','scans','resume'),200);
+  const outcomes = await Promise.allSettled(Array.from({length:12},(_,i)=>
+    [plan.consumePublicScan,plan.consumeProtectedScan,plan.consumeAuditScan][i%3](other)));
+  assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1);
+  assert.equal(outcomes.filter(x=>x.reason?.status===429).length,11);
+  assert.equal((await plan.ensurePlanForUser(other)).scansUsed,1);
+  for (const [body,expected,state] of [[{cancel:true},409,'cancelled'],[{fail:true},502,'failed'],[{},200,'finished']]) {
+    const response = await http(base+'/fixture',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+    assert.equal(response.status,expected);
+    const job = response.headers.get('x-scan-reference');
+    for (let i=0;i<100;i++) {
+      const row = (await pool.query('SELECT state FROM hosted_jobs WHERE id=$1',[job])).rows[0];
+      if (row.state !== 'running') { assert.equal(row.state,state); break; }
+      assert.ok(i<99,'job never finalized');
+      await new Promise(r=>setTimeout(r,10));
+    }
+    assert.equal((await plan.ensurePlanForUser(owner)).publicScansUsed,expected===200 ? 1 : 0);
+  }
+  assert.equal((await pool.query('SELECT * FROM operator_events')).rowCount,7);
+  assert.equal(await post('/admin/users/'+other+'/pro',reason,elevated),200);
+  assert.equal(await post('/admin/users/'+other+'/revoke-pro',reason,elevated),200);
+  assert.equal((await pool.query('SELECT * FROM operator_events')).rowCount,9);
+  console.log('Passed privacy isolation, admin MFA, intake, cancellation, quota refund and shared limit');
   console.log('Passed quota contention, replay, admin authorization, audit, revocation, billing and operations');
 } finally {
   server?.close();

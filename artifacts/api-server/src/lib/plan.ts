@@ -43,10 +43,11 @@ let quotaSchemaReady: Promise<void> | null = null;
 async function ensureQuotaSchema(): Promise<void> {
   if (!quotaSchemaReady) {
     quotaSchemaReady = (async () => {
+      await pool.query(`ALTER TABLE public.usage ADD COLUMN IF NOT EXISTS audit_scans_used integer NOT NULL DEFAULT 0`);
       await pool.query(`ALTER TABLE public.usage ADD COLUMN IF NOT EXISTS protected_scans_used integer NOT NULL DEFAULT 0`);
       await pool.query(`ALTER TABLE public.usage ADD COLUMN IF NOT EXISTS public_scans_used integer NOT NULL DEFAULT 0`);
       // Preserve historical usage in the public-scan bucket on first migration.
-      await pool.query(`UPDATE public.usage SET public_scans_used = GREATEST(COALESCE(public_scans_used, 0), COALESCE(monthly_scans_used, scans_used, 0)) WHERE COALESCE(monthly_scans_used, scans_used, 0) > 0 AND COALESCE(protected_scans_used, 0) = 0 AND COALESCE(public_scans_used, 0) = 0`);
+      await pool.query(`UPDATE public.usage SET public_scans_used = GREATEST(COALESCE(public_scans_used, 0), COALESCE(monthly_scans_used, scans_used, 0)) WHERE COALESCE(monthly_scans_used, scans_used, 0) > 0 AND COALESCE(protected_scans_used, 0) = 0 AND COALESCE(public_scans_used, 0) = 0 AND COALESCE(audit_scans_used, 0) = 0`);
     })().catch((error) => {
       quotaSchemaReady = null;
       throw error;
@@ -90,8 +91,11 @@ export async function ensurePlanForUser(userId: string): Promise<PlanSnapshot> {
     // zeroed counters, losing a scan consumed by the other request.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [userId]);
 
+    // Hold the usage row through reset. A concurrent admission or plan update must survive refresh.
+    await client.query(`INSERT INTO public.usage(owner,plan,scans_limit,scans_used)
+      SELECT id,'free',1,0 FROM auth.users WHERE id=$1 ON CONFLICT (owner) DO NOTHING`, [userId]);
     const result = await client.query(`
-      SELECT u.email,
+      SELECT CASE WHEN u.email_confirmed_at IS NOT NULL THEN u.email END AS email,
              COALESCE(g.plan, 'free') AS plan,
              COALESCE(g.scans_limit, 1) AS scans_limit,
              COALESCE(g.protected_scans_used, 0) AS protected_scans_used,
@@ -100,9 +104,9 @@ export async function ensurePlanForUser(userId: string): Promise<PlanSnapshot> {
              g.pro_expires_at,
              g.monthly_reset_at
         FROM auth.users u
-        LEFT JOIN public.usage g ON g.owner = u.id
+        JOIN public.usage g ON g.owner = u.id
        WHERE u.id = $1
-       LIMIT 1`, [userId]);
+       LIMIT 1 FOR UPDATE OF g`, [userId]);
     const row = result.rows[0] as UsageRow | undefined;
     if (!row) throw new Error("Account not found");
 
@@ -184,6 +188,7 @@ async function consumeBucket(userId: string, bucket: "protected" | "public" | "a
            scans_used = COALESCE(protected_scans_used, 0) + COALESCE(public_scans_used, 0) + COALESCE(audit_scans_used, 0) + 1,
            monthly_scans_used = COALESCE(protected_scans_used, 0) + COALESCE(public_scans_used, 0) + COALESCE(audit_scans_used, 0) + 1
      WHERE owner = $1
+       AND ($3::boolean OR $4 <= 1 OR (plan='pro' AND (pro_expires_at IS NULL OR pro_expires_at > now())))
        AND COALESCE(${column}, 0) < $2
        AND ($3::boolean OR (COALESCE(protected_scans_used, 0) + COALESCE(public_scans_used, 0) + COALESCE(audit_scans_used, 0) < $4))`,
     [userId, limit, snapshot.unlimited, snapshot.scansLimit],
@@ -238,6 +243,6 @@ export async function assertRepositoryCapacity(userId: string): Promise<PlanSnap
 }
 
 export async function adminCheck(userId: string): Promise<boolean> {
-  const result = await pool.query(`SELECT lower(email) = lower($2) AS allowed FROM auth.users WHERE id = $1`, [userId, ADMIN_EMAIL]);
+  const result = await pool.query(`SELECT email_confirmed_at IS NOT NULL AND lower(email) = lower($2) AS allowed FROM auth.users WHERE id = $1`, [userId, ADMIN_EMAIL]);
   return Boolean(result.rows[0]?.allowed);
 }

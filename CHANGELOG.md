@@ -1,6 +1,6 @@
 ## Unreleased operations changes
 
-- Add connected scan receipts, audited admin actions and an optional admin MFA requirement. Bound concurrent public scans and audits per process. Verify Dodo subscription ownership against provider records. Requires staging migration and billing validation before rollout.
+- Add connected scan receipts, audited admin actions and required admin MFA. Bound concurrent public scans, protection and audits per process. Track hosted jobs, allow cancellation at checkpoints and refund failed reservations. Support manual privacy request queues and authenticator setup. Verify Dodo subscription ownership against provider records. Requires staging migration and billing validation before rollout.
 
 ## Foxy beta.13 candidate
 

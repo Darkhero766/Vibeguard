@@ -1,9 +1,10 @@
+import { AccountSecurity, PrivacyAction } from '@/components/AccountSecurity';
 import { apiUrl } from '@/lib/api';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
 import {
   AlertTriangle, Bell, Check, ChevronRight, CircleUserRound, CreditCard, Database,
-  Download, ExternalLink, Github, LogOut, Monitor, Moon, Palette, ShieldCheck, Sun,
+  ExternalLink, Github, LogOut, Monitor, Moon, Palette, ShieldCheck, Sun,
 } from 'lucide-react';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
@@ -174,8 +175,8 @@ export default function SettingsPage() {
 
   const handleSignOut = async () => {
     setSignedOut(true);
-    await signOut();
-    window.location.assign('/');
+    try { await signOut(); window.location.assign('/'); }
+    catch { setSignedOut(false); window.alert('Sign-out failed. Reconnect and try again.'); }
   };
 
   if (authLoading) return <main role="status" className="p-8">Loading settings…</main>;
@@ -223,8 +224,8 @@ export default function SettingsPage() {
             <Row label="Profile" description="Your display name and account email."><div className="min-w-0 sm:text-right"><div className="text-[13px] font-extrabold text-[#171916]">{displayName}</div><div className="mt-1 max-w-full break-all font-mono text-[10px] text-[#62655e]">{user.email}</div></div></Row>
             {import.meta.env.VITE_FOXY_ACCOUNT_ENABLED === 'true' && session?.access_token &&
               <FoxyAccount key={session.user.id} accessToken={session.access_token} />}
-            <Row label="Password & sign-in"  description="Manage authentication and active sign-in sessions."><StatusChip>Authentication</StatusChip></Row>
-            <Row label="Connected GitHub" description={hasGithubToken ? 'GitHub access is connected for repository workflows.' : 'No GitHub connection is currently active.'}><StatusChip good={Boolean(hasGithubToken)}><Github size={13} />{hasGithubToken ? 'Connected' : 'Not connected'}</StatusChip></Row>
+            <Row label="Sign-in security" description="Verify your session or sign out other devices."><a className="text-sm font-bold underline" href="#security">Manage security</a></Row>
+            <Row label="Connected GitHub" description={hasGithubToken === null ? 'Connection status unavailable.' : hasGithubToken ? 'GitHub access is connected for repository workflows.' : 'No GitHub connection is currently active.'}><StatusChip good={Boolean(hasGithubToken)}><Github size={13} />{hasGithubToken === null ? 'Checking connection' : hasGithubToken ? 'Connected' : 'Not connected'}</StatusChip></Row>
             <Row label="Log out" description="End the current VibeSane session on this device."><button disabled={signedOut} onClick={handleSignOut} className="flex items-center gap-2 border-2 border-[#242522] bg-[#242522] px-4 py-2 text-xs font-bold text-white shadow-[3px_3px_0_#e83a2f]"><LogOut size={13} />{signedOut ? 'Signing out…' : 'Log out'}</button></Row>
           </Section>
 
@@ -235,10 +236,8 @@ export default function SettingsPage() {
           </Section>
 
           <Section icon={ShieldCheck} eyebrow="Defense layer" title="Security">
-            <Row label="Security alerts" description="Get notified when VibeSane detects a critical or high-severity change."><Toggle checked={securityAlerts} onChange={setSecurityAlerts} label="Security alerts" /></Row>
-            <Row label="GitHub connection" description="Repository access is handled through your connected GitHub identity."><span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#555850]">{hasGithubToken ? 'Connected' : 'Not connected'}</span></Row>
-            <Row label="Two-factor authentication" description="An additional authentication layer can be enabled when supported."><StatusChip>Coming soon</StatusChip></Row>
-            <Row label="Active sessions" description="Review and revoke sessions across your devices."><StatusChip>Coming soon</StatusChip></Row>
+            <Row label="GitHub connection" description="Repository access is handled through your connected GitHub identity."><span className="font-mono text-[10px] font-bold uppercase tracking-[0.12em] text-[#555850]">{hasGithubToken === null ? 'Checking connection' : hasGithubToken ? 'Connected' : 'Not connected'}</span></Row>
+            <AccountSecurity key={user.id} />
           </Section>
 
           <Section icon={Bell} eyebrow="Signal routing" title="Notifications">
@@ -252,7 +251,7 @@ export default function SettingsPage() {
           <Section icon={Database} eyebrow="Repository perimeter" title="Scan & repository data">
             <Row label="Protected repositories" description="Manage protected repositories and their monitoring state."><Link href="/" className="flex items-center gap-2 border-2 border-[#242522] bg-[#f8f5ed] px-4 py-2 text-xs font-bold text-[#171916] shadow-[3px_3px_0_#242522]">Open dashboard <ChevronRight size={13} /></Link></Row>
             <Row label="Public scan results" description="One-time public scans are temporary and are not added to protected repository history."><span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase tracking-[0.1em] text-[#4d672d]"><Check size={12} />Temporary</span></Row>
-            <Row label="Export my data" description="Request an export of personal and account data associated with VibeSane."><button onClick={() => window.alert('Self-service export is unavailable. Contact support to request your data.')} className="flex items-center gap-2 border-2 border-[#242522] bg-[#f8f5ed] px-4 py-2 text-xs font-bold text-[#171916] shadow-[3px_3px_0_#242522]"><Download size={13} />Export info</button></Row>
+            <Row label="Export my data" description="Request a copy of your account data.">{session && <PrivacyAction key={user.id} token={session.access_token} kind="export" />}</Row>
           </Section>
 
           <Section icon={Palette} eyebrow="Interface" title="Appearance">
@@ -275,7 +274,7 @@ export default function SettingsPage() {
           <div className="px-5 py-6 sm:px-7">
             <div className="flex flex-col gap-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div><div className="text-[13px] font-extrabold text-[#7d211c]">Delete account</div><p className="mt-1.5 max-w-2xl text-xs leading-5 text-[#5f4d49]">Account deletion requires a verified server-side workflow so authentication records, repository connections, scan history and billing state are handled safely.</p></div>
-              <button onClick={() => window.alert('Account deletion is not enabled yet. Contact support for a verified deletion request.')} className="shrink-0 border-2 border-[#b52b23] bg-[#fff8f6] px-4 py-2 text-xs font-bold text-[#8d211b] shadow-[3px_3px_0_#7d211c]">Deletion info</button>
+              {session && <PrivacyAction key={user.id} token={session.access_token} kind="deletion" />}
             </div>
           </div>
         </section>

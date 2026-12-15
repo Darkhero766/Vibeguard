@@ -1,4 +1,4 @@
-import { boundedWork } from "../lib/workCapacity";
+import { boundedWork, stopRequested } from "../lib/workCapacity";
 import { Router } from "express";
 import { rateLimit } from "../middlewares/rateLimit";
 import { pool } from "@workspace/db";
@@ -553,7 +553,11 @@ router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),re
     if(!plan.unlimited&&plan.scansUsed>=plan.scansLimit){res.status(429).json({error:"Monthly scan limit reached ("+plan.scansLimit+").",plan});return;}
 
     const start=normalizeUrl(req.body?.url);
+    const updatedPlan=await consumeAuditScan(req.userId!);
+    res.locals.reservation = updatedPlan;
+    if (await stopRequested(res)) return;
     const {corpus,redirectCount}=await crawl(start);
+    if (await stopRequested(res)) return;
     const reportUrl=sanitizeAuditUrl(corpus.pages[0].url);
     const {context,checks}=runApplicabilityAwareChecks(corpus);
     const {coreChecks,coreSummary}=buildCoreReport(checks);
@@ -565,7 +569,7 @@ router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),re
     const notApplicable=checks.filter(x=>x.status==="not_applicable").length;
     const evaluatedCount=checks.length-notApplicable;
     const score=evaluatedCount===0?100:Math.round(((passed+review*.5)/evaluatedCount)*100);
-    const updatedPlan=await consumeAuditScan(req.userId!);
+
     const scannedAt=new Date().toISOString();
     const policyInventory=buildPolicyInventory(corpus);
     const coreEvidenceMap=buildCoreEvidenceMap(checks);
