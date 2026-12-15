@@ -16,7 +16,13 @@ type CacheEntry = {
 const cache = new Map<string, CacheEntry>();
 
 export function cacheScanResult(repoKey: string, report: ScanReport): void {
-  cache.set(repoKey.toLowerCase(), { report, cachedAt: Date.now() });
+  const key = repoKey.toLowerCase();
+  cache.delete(key);
+  if (cache.size >= 128) {
+    const oldest = cache.keys().next().value;
+    if (oldest) cache.delete(oldest);
+  }
+  cache.set(key, { report, cachedAt: Date.now() });
 }
 
 export function getCachedScanResult(repoKey: string): ScanReport | null {

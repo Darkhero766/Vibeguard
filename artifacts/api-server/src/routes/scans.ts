@@ -1,3 +1,4 @@
+import { boundedWork, stopRequested } from "../lib/workCapacity";
 import { findingOccurrenceKey } from "../lib/findingOccurrence";
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
@@ -9,7 +10,7 @@ import { CORE_SECURITY_CHECKS, TOTAL_SECURITY_CHECKS } from "../lib/securityChec
 import { optionalAuth, type AuthedRequest } from "../middlewares/auth";
 import { getGithubTokenForUser } from "../lib/github";
 import { cacheScanResult } from "../lib/scanCache";
-import { ensurePlanForUser, consumePublicScan } from "../lib/plan";
+import { consumePublicScan } from "../lib/plan";
 import { rateLimit } from "../middlewares/rateLimit";
 
 const router: IRouter = Router();
@@ -26,7 +27,7 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown repository scan error.";
 }
 
-router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), optionalAuth, async (req: AuthedRequest, res): Promise<void> => {
+router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), optionalAuth, boundedWork("scans", async (req: AuthedRequest, res): Promise<void> => {
   const parsed = CreateScanBody.safeParse(req.body);
   if (!parsed.success) {
     req.log.warn({ errors: parsed.error.message }, "Invalid scan request");
@@ -34,15 +35,20 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     return;
   }
 
+  if (req.headers.authorization !== undefined && !req.userId) {
+    res.status(401).json({ error: "Sign in again before scanning." });
+    return;
+  }
   if (req.userId) {
     try {
-      const plan = await ensurePlanForUser(req.userId);
-      if (!plan.unlimited && plan.publicScansUsed >= plan.publicScansLimit) {
-        res.status(429).json({ error: `Public repository scan limit reached (${plan.publicScansLimit}).`, plan });
-        return;
-      }
+      res.locals.reservation = await consumePublicScan(req.userId);
     } catch (error) {
-      req.log.warn({ err: error }, "Could not load plan; continuing scan for compatibility");
+      if (errorStatus(error) === 429) {
+        res.status(429).json({ error: "Monthly scan limit reached." });
+      } else {
+        res.status(503).json({ error: "Could not verify scan allowance. Please try again." });
+      }
+      return;
     }
   }
 
@@ -56,6 +62,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
   }
 
   try {
+    if (await stopRequested(res)) return;
     let report;
 
     let extendedFindings: ReturnType<typeof scanExtendedFilesV2> = [];
@@ -80,6 +87,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       const status = errorStatus(firstError);
       const message = errorMessage(firstError);
       req.log.warn({ err: firstError, status }, "GitHub API scan failed; falling back to Git clone");
+      if (await stopRequested(res)) return;
       try {
         report = await scanPublicRepository(parsed.data.repoUrl, githubToken);
       } catch (cloneError) {
@@ -117,15 +125,13 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       findings,
       checksRun: extendedSucceeded ? TOTAL_SECURITY_CHECKS : CORE_SECURITY_CHECKS,
     };
-    if (complete) cacheScanResult(finalReport.repo, finalReport);
-    if (req.userId) {
-      try { await consumePublicScan(req.userId); } catch (error) { req.log.warn({ err: error }, "Could not record public scan usage"); }
-    }
+    if (await stopRequested(res)) return;
+    if (complete && !githubToken) cacheScanResult(finalReport.repo, finalReport);
     res.json(CreateScanResponse.parse({ ...finalReport, coverageStatus: complete ? "complete" : "partial" }));
   } catch (error) {
     const status = errorStatus(error);
     const message = errorMessage(error);
-    req.log.error({ err: error, repoUrl: parsed.data.repoUrl, status }, "Repository scan failed");
+    req.log.error({ err: error, jobId: res.locals.jobId, status }, "Repository scan failed");
 
     if (status === 409 || /repository is empty|empty repository/i.test(message)) {
       res.status(422).json({ error: "This GitHub repository is empty. Add at least one committed file before scanning." });
@@ -154,6 +160,6 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
 
     res.status(400).json({ error: message });
   }
-});
+}));
 
 export default router;
