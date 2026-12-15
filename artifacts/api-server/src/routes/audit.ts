@@ -1,3 +1,4 @@
+import { boundedWork, stopRequested } from "../lib/workCapacity";
 import { Router } from "express";
 import { rateLimit } from "../middlewares/rateLimit";
 import { pool } from "@workspace/db";
@@ -119,6 +120,7 @@ async function fetchPinnedResource(url:URL,maxBytes:number):Promise<PublicResour
       headers:{"Host":url.host,"User-Agent":"VibeSane-Audit/2.0 (+https://vibesane.app)","Accept":"text/html,application/xhtml+xml,text/plain,*/*","Accept-Encoding":"identity"},
       ...(url.protocol==="https:"?{servername:url.hostname}:{}),
       timeout:FETCH_TIMEOUT_MS,
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     };
     let req:any;
     const onResponse=(response:any)=>{
@@ -545,13 +547,17 @@ async function persistAuditRun(userId:string, report:{
   }
 }
 
-router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),requireAuth,async(req:AuthedRequest,res):Promise<void>=>{
+router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),requireAuth,boundedWork("audit", async(req:AuthedRequest,res):Promise<void>=>{
   try {
     const plan=await ensurePlanForUser(req.userId!);
     if(!plan.unlimited&&plan.scansUsed>=plan.scansLimit){res.status(429).json({error:"Monthly scan limit reached ("+plan.scansLimit+").",plan});return;}
 
     const start=normalizeUrl(req.body?.url);
+    const updatedPlan=await consumeAuditScan(req.userId!);
+    res.locals.reservation = updatedPlan;
+    if (await stopRequested(res)) return;
     const {corpus,redirectCount}=await crawl(start);
+    if (await stopRequested(res)) return;
     const reportUrl=sanitizeAuditUrl(corpus.pages[0].url);
     const {context,checks}=runApplicabilityAwareChecks(corpus);
     const {coreChecks,coreSummary}=buildCoreReport(checks);
@@ -563,7 +569,7 @@ router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),re
     const notApplicable=checks.filter(x=>x.status==="not_applicable").length;
     const evaluatedCount=checks.length-notApplicable;
     const score=evaluatedCount===0?100:Math.round(((passed+review*.5)/evaluatedCount)*100);
-    const updatedPlan=await consumeAuditScan(req.userId!);
+
     const scannedAt=new Date().toISOString();
     const policyInventory=buildPolicyInventory(corpus);
     const coreEvidenceMap=buildCoreEvidenceMap(checks);
@@ -612,7 +618,7 @@ router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),re
     req.log.error({err:error},"Audit failed");
     res.status(status).json({error:message});
   }
-});
+}));
 
 router.get("/audit/:id",requireAuth,async(req:AuthedRequest,res):Promise<void>=>{
   try{

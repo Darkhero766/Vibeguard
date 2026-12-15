@@ -1,3 +1,12 @@
+## 2026-12-15 — admin staging candidate
+
+Based on main 262bbfb6 plus operations from #98 at 75852469. Keep the Dodo router at main and review billing separately. Do not merge both branches wholesale. The CLI and installer remain unchanged.
+
+- Local Node 24.24.0 passed TypeScript builds for both apps, Vite production build (large chunk warning) and disposable PostgreSQL integration. Run TEST_PG_PORT=<local disposable port> node scripts/test-operations.mjs from artifacts/api-server. Auth and admin identity are simulated. Worker capacities are process-local and cancellation is cooperative. Privacy requests require manual fulfillment.
+- Staging has both 20261214 migrations. All five tables have RLS and no direct anon/authenticated CRUD grants. Production lacked these tables at inspection. Do not reapply the migrations on staging.
+- Before promotion deploy the same revision to both staging services. Verify an authorized staging administrator can enroll at /settings#security, pass MFA and reach /admin. Verify ordinary users and first-factor-only sessions are denied, switch accounts, test recovery, test isolated request withdrawal, key revocation and quota handling. Record results without tokens or authenticator secrets.
+- Production authorization is conditional on passing staging. Check CI and review, confirm recovery access and backup, apply 0001 then 0002 before deploying the API then web. Verify again. If promotion fails restore previous service builds and preserve audit and request data. No billing authorization.
+
 # Foxy beta.6 — Day 1 / Day 2 engineering handoff
 
 ## 14 December — PR #99, beta.13 remains a candidate

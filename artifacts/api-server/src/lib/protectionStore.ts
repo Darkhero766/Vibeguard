@@ -1,9 +1,9 @@
 import { db, protectionEvents, protectedRepositories } from "@workspace/db";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql, and } from "drizzle-orm";
 
 export type ProtectionReport = { incomplete?: boolean; findings?: Array<{ severity: string }> };
 
-export async function saveProtectedRepository(input: { owner: string; repo: string; repoUrl: string; baselineSha: string; score: number; report: ProtectionReport }) {
+export async function saveProtectedRepository(input: { owner: string; repoLimit:number | null; repo: string; repoUrl: string; baselineSha: string; score: number; report: ProtectionReport }) {
   const findings = input.report.findings ?? [];
   const counts = {
     critical: findings.filter((f) => f.severity === "Critical").length,
@@ -11,24 +11,34 @@ export async function saveProtectedRepository(input: { owner: string; repo: stri
     medium: findings.filter((f) => f.severity === "Medium").length,
   };
 
-  // Do not parameterize a LIMIT here. Some hosted Postgres/pooler configurations
-  // have rejected the generated `LIMIT $2` statement even though the query itself
-  // is valid. The result set is tiny because `repo` is UNIQUE, so taking the first
-  // row in application code is equivalent and keeps repository protection robust.
-  const existingRows = await db
-    .select()
-    .from(protectedRepositories)
-    .where(eq(protectedRepositories.repo, input.repo));
-  const existing = existingRows[0];
+  return db.transaction(async tx=>{
+    // Do not keep a database connection open while fetching or scanning a repository.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${input.owner}))`);
+    // Do not parameterize a LIMIT here. Some hosted Postgres/pooler configurations
+    // have rejected the generated `LIMIT $2` statement even though the query itself
+    // is valid. The result set is tiny because `repo` is UNIQUE, so taking the first
+    // row in application code is equivalent and keeps repository protection robust.
+    const existingRows = await tx
+      .select()
+      .from(protectedRepositories)
+      .where(eq(protectedRepositories.repo, input.repo));
+    const existing = existingRows[0];
 
-  if (existing) {
-    if (existing.owner !== input.owner) throw new Error("This repository is already protected by another VibeSane account.");
-    const [updated] = await db.update(protectedRepositories).set({ repoUrl: input.repoUrl, lastSha: input.baselineSha, status: "protected", lastScore: input.score, criticalCount: counts.critical, highCount: counts.high, mediumCount: counts.medium, lastEvent: "baseline", lastEventAt: new Date(), updatedAt: new Date() }).where(eq(protectedRepositories.repo, input.repo)).returning();
-    return updated;
-  }
+    if (existing) {
+      if (existing.owner !== input.owner) throw new Error("This repository is already protected by another VibeSane account.");
+      const [updated] = await tx.update(protectedRepositories).set({ repoUrl: input.repoUrl, lastSha: input.baselineSha, status: "protected", lastScore: input.score, criticalCount: counts.critical, highCount: counts.high, mediumCount: counts.medium, lastEvent: "baseline", lastEventAt: new Date(), updatedAt: new Date() }).where(and(eq(protectedRepositories.repo, input.repo),eq(protectedRepositories.owner,input.owner))).returning();
+      if (!updated) throw new Error("Repository ownership changed.");
+      return updated;
+    }
 
-  const [created] = await db.insert(protectedRepositories).values({ owner: input.owner, repo: input.repo, repoUrl: input.repoUrl, baselineSha: input.baselineSha, lastSha: input.baselineSha, status: "protected", lastScore: input.score, criticalCount: counts.critical, highCount: counts.high, mediumCount: counts.medium, lastEvent: "baseline", lastEventAt: new Date(), updatedAt: new Date() }).returning();
-  return created;
+    if (input.repoLimit !== null) {
+      const [row] = await tx.select({count:sql<number>`count(*)::int`}).from(protectedRepositories)
+        .where(eq(protectedRepositories.owner,input.owner));
+      if (row.count >= input.repoLimit) throw Object.assign(new Error("Repository limit reached."), {status:429});
+    }
+    const [created] = await tx.insert(protectedRepositories).values({ owner: input.owner, repo: input.repo, repoUrl: input.repoUrl, baselineSha: input.baselineSha, lastSha: input.baselineSha, status: "protected", lastScore: input.score, criticalCount: counts.critical, highCount: counts.high, mediumCount: counts.medium, lastEvent: "baseline", lastEventAt: new Date(), updatedAt: new Date() }).returning();
+    return created;
+  });
 }
 
 export async function listProtectedRepositories(owner: string) {

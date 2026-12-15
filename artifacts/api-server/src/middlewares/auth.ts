@@ -22,6 +22,7 @@ export interface AuthedRequest extends Request {
 
 async function resolveUser(jwt: string) {
   const response = await fetch(supabaseUserUrl, {
+    signal: AbortSignal.timeout(8000), redirect: "error",
     headers: {
       apikey: supabaseAnonKey,
       Authorization: `Bearer ${jwt}`,
