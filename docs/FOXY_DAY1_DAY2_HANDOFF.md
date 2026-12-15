@@ -8,6 +8,14 @@ From artifacts/api-server, use Node 24.23.0, run node scripts/build-agentshield.
 
 After all checks and review, merge #99. Dispatch Publish Foxy owner preview on main as BestOne69. Verify archive bytes and clean-home startup before switching the branded bootstrap and website version together. The previous public bootstrap and immutable beta.12 tag are the rollback path.
 
+## Foxy activity · beta.13 web integration
+
+For connected users, /foxy#activity replaces the example card with the current account quota. Refresh on visibility changes and every 30 seconds while visible. Increases between observations measure requests admitted across the account. A request can fail after admission. Beta.13 has no prompt identifier or outcome upload. No change to archive, API, billing or database.
+
+Copy the agent instruction in the card. For a complete static recheck the agent can return a fragment #foxy-review=R.M.N for removed, remaining and new counts, or #foxy-review=unknown for incomplete coverage. Alternatively paste only review.summary. The browser drops the fragment from the address bar and labels the preview unverified. Anyone can construct these counts. Never use them for access, billing, PR decisions or evidence of a passing test. Explicit save replaces one browser-local record scoped by user ID. Clear it on shared devices. No source, prompt, rule text, paths or raw reports are stored. A future client needs explicit scoped consent for automatic result synchronization.
+
+Release checks: run node --test artifacts/vibeguard/scripts/test-foxy-activity.mjs on Node 24, the site build, and the installed MCP smoke harness. In a signed-in test browser confirm unknown, partial, complete and malformed reports, removal, switching accounts, inactive key and API error. Compare scan responses against the counts displayed.
+
 ## 12 December — beta.13 candidate, public installer still beta.12
 
 Run foxy login on Linux/macOS. Sign in at https://vibesane.app/settings#foxy-account and enter the 12-character code from your own terminal within five minutes. Approval replaces the previous key. Restart MCP after terminal confirmation. Use foxy login --key for manual entry. Pairing codes are held in memory on a single API instance. Restarting the API invalidates pending codes. Multiple replicas require shared expiry and atomic redemption. The key is stored unencrypted under ~/.foxy/access-token (0600) inside a private directory. All new Foxy MCP processes under this OS user can use the key. Run foxy logout and restart MCP to remove local access. Revoke in Settings to invalidate the key remotely. Windows and unattended hosts use FOXY_ACCESS_TOKEN.

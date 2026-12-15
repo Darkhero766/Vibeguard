@@ -1,5 +1,10 @@
 import { ProductNavigation } from '@/components/ProductNavigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useAuth } from '@/contexts/AuthContext';
+import { FoxyActivity } from '@/components/FoxyActivity';
+import { connectedMode } from '@/hooks/useFoxyUsage';
+import { reviewPrefix } from '@/lib/foxyReview';
+import './FoxyActivity.css';
 import {
   Activity,
   ArrowRight,
@@ -59,6 +64,22 @@ const FEATURES = [
 ];
 
 export default function FoxyPage() {
+  const { session, authLoading } = useAuth();
+  const [incoming, setIncoming] = useState<string | null>(null);
+  useEffect(() => {
+    function readLink() {
+      if (!location.hash.startsWith(reviewPrefix)) {
+        setIncoming(null);
+        return;
+      }
+      const counts = location.hash.slice(reviewPrefix.length);
+      history.replaceState(history.state, '', location.pathname + location.search);
+      setIncoming(counts.length <= 32 && /^(?:unknown|[0-9.]+)$/.test(counts) ? counts : '');
+    }
+    readLink();
+    window.addEventListener('hashchange', readLink);
+    return () => window.removeEventListener('hashchange', readLink);
+  }, []);
   const [selectedTarget, setSelectedTarget] = useState<InstallTarget>('auto');
   const [copied, setCopied] = useState(false);
   const installCommand = INSTALL_COMMANDS[selectedTarget];
@@ -108,24 +129,29 @@ export default function FoxyPage() {
               </div>
             </div>
             <div className="foxy-home-art-wrap">
-              <article className="foxy-proof-card">
-                <header><strong>Foxy review</strong><span>Example</span></header>
-                <h2>Check the fix</h2>
-                <p>One finding · auth.ts</p>
-                <ol>
-                  <li><b>Hardcoded secret</b><span>High</span></li>
-                  <li><b>Whitespace edit</b><span>Still present</span></li>
-                  <li><b>Read from environment</b><span>Pattern gone</span></li>
-                </ol>
-              </article>
-              <div className="foxy-home-terminal">
-                <div className="foxy-home-terminal-head"><span><i /> FOXY / LOCAL SESSION</span><b>ILLUSTRATIVE</b></div>
-                <div className="foxy-home-terminal-command"><span>$</span> foxy scan --changed</div>
-                <div className="foxy-home-terminal-row"><em>01</em> Resolve authorized workspace <b>OK</b></div>
-                <div className="foxy-home-terminal-row"><em>02</em> Inspect supported files <b>OK</b></div>
-                <div className="foxy-home-terminal-row"><em>03</em> Return findings with evidence <b>READY</b></div>
-                <div className="foxy-home-terminal-foot"><Activity size={12} /> SCOPE BOUNDARY ACTIVE</div>
-              </div>
+              {connectedMode && !authLoading && (session || incoming !== null) ?
+                <FoxyActivity key={JSON.stringify([session?.user.id, incoming])}
+                  token={session?.access_token ?? ''} owner={session?.user.id ?? ''}
+                  incoming={incoming} dismiss={() => setIncoming(null)} /> : <>
+                  <article className="foxy-proof-card">
+                    <header><strong>Foxy review</strong><span>Example</span></header>
+                    <h2>Check the fix</h2>
+                    <p>One finding · auth.ts</p>
+                    <ol>
+                      <li><b>Hardcoded secret</b><span>High</span></li>
+                      <li><b>Whitespace edit</b><span>Still present</span></li>
+                      <li><b>Read from environment</b><span>Pattern gone</span></li>
+                    </ol>
+                  </article>
+                  <div className="foxy-home-terminal">
+                    <div className="foxy-home-terminal-head"><span><i /> FOXY / LOCAL SESSION</span><b>ILLUSTRATIVE</b></div>
+                    <div className="foxy-home-terminal-command"><span>$</span> foxy scan --changed</div>
+                    <div className="foxy-home-terminal-row"><em>01</em> Resolve authorized workspace <b>OK</b></div>
+                    <div className="foxy-home-terminal-row"><em>02</em> Inspect supported files <b>OK</b></div>
+                    <div className="foxy-home-terminal-row"><em>03</em> Return findings with evidence <b>READY</b></div>
+                    <div className="foxy-home-terminal-foot"><Activity size={12} /> SCOPE BOUNDARY ACTIVE</div>
+                  </div>
+              </>}
             </div>
           </div>
           <div className="foxy-home-agent-strip">

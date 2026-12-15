@@ -1,33 +1,8 @@
-import { useEffect, useState } from 'react';
 import { ArrowUpRight, RefreshCw, Terminal } from 'lucide-react';
-import { apiUrl } from '@/lib/api';
-
-const connectedMode = import.meta.env.VITE_FOXY_ACCOUNT_ENABLED === 'true';
-type Usage = { used: number; limit: number; active: boolean };
+import { connectedMode, useFoxyUsage } from '@/hooks/useFoxyUsage';
 
 export function FoxyCard({ token }: { token: string }) {
-  const [usage, setUsage] = useState<Usage | null>(null);
-  const [error, setError] = useState(false);
-  const [refresh, setRefresh] = useState(0);
-  useEffect(() => {
-    if (!connectedMode) return;
-    const controller = new AbortController();
-    setError(false);
-    setUsage(null);
-    async function load() {
-      const response = await fetch(apiUrl('/api/foxy/account'), {
-        headers: { Authorization: 'Bearer ' + token },
-        cache: 'no-store', redirect: 'error', signal: controller.signal,
-      });
-      if (!response.ok) throw new Error();
-      const data = await response.json();
-      if (!Number.isSafeInteger(data.used) || data.used < 0 || !Number.isSafeInteger(data.limit)
-        || data.limit <= 0 || typeof data.active !== 'boolean') throw new Error();
-      if (!controller.signal.aborted) setUsage(data);
-    }
-    load().catch(() => { if (!controller.signal.aborted) setError(true); });
-    return () => controller.abort();
-  }, [token, refresh]);
+  const { usage, error, refresh } = useFoxyUsage(token);
 
   return (
     <section aria-label="Foxy MCP" className="my-7 grid gap-5 border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--primary))] sm:p-7 lg:grid-cols-[1fr_18rem]">
@@ -35,7 +10,7 @@ export function FoxyCard({ token }: { token: string }) {
         <h2 className="flex items-center gap-3 text-2xl font-bold tracking-tight"><Terminal aria-hidden className="text-primary" />Foxy MCP</h2>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">Check changed files in your coding agent and recheck the fix before you finish.</p>
         <div className="mt-4 flex flex-wrap gap-5 text-sm font-semibold">
-          <a className="vg-focus inline-flex items-center gap-1 underline" href="/foxy">Install &amp; setup <ArrowUpRight size={15} /></a>
+          <a className="vg-focus inline-flex items-center gap-1 underline" href={usage?.active ? "/foxy#activity" : "/foxy"}>{usage?.active ? "View activity" : "Install & setup"} <ArrowUpRight size={15} /></a>
           {connectedMode && <a className="vg-focus underline" href="/settings#foxy-account">{usage?.active ? 'Manage key' : 'Connect account'}</a>}
         </div>
       </div>
@@ -43,7 +18,7 @@ export function FoxyCard({ token }: { token: string }) {
         {connectedMode ? <>
           <div className="flex items-center justify-between">
             <span>Monthly requests</span>
-            <button type="button" aria-label="Refresh Foxy usage" disabled={!usage && !error} onClick={() => setRefresh(n => n + 1)} className="p-2"><RefreshCw size={15} /></button>
+            <button type="button" aria-label="Refresh Foxy usage" disabled={!usage && !error} onClick={refresh} className="p-2"><RefreshCw size={15} /></button>
           </div>
           {error ? 'Usage unavailable. Try refresh.' : usage ? <>
             <p>{usage.used} / {usage.limit} · {usage.active ? 'Key active' : 'Key inactive'}</p>
