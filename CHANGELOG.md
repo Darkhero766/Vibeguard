@@ -1,11 +1,11 @@
-## Unreleased operations changes
-
-- Add connected scan receipts, audited admin actions and required admin MFA. Bound concurrent public scans, protection and audits per process. Track hosted jobs, allow cancellation at checkpoints and refund failed reservations. Support manual privacy request queues and authenticator setup. Verify Dodo subscription ownership against provider records. Requires staging migration and billing validation before rollout.
-
 ## Foxy beta.13 candidate
 
 - Add browser pairing with a five-minute code, manual key login and local logout for macOS/Linux. Host secrets take precedence.
 - Mark unresolved Python database statements at supported receivers as partial coverage. Preserve Python offsets across comment masking. Combine matching password and generic secret alerts for single literal assignments, keeping the related rule ID.
+
+## Unreleased operations changes
+
+- Add connected scan receipts, audited admin actions and required admin MFA. Bound concurrent public scans, protection and audits per process. Track hosted jobs, allow cancellation at checkpoints and refund failed reservations. Support manual privacy request queues and authenticator setup. Verify Dodo subscription ownership against provider records. Both migrations are on staging only. Hosted sign-in, billing lifecycle tests and production approval are pending.
 
 ## Unreleased — Codex user registration
 
