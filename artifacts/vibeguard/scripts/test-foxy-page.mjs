@@ -23,6 +23,8 @@ const version = versionSource.match(/PUBLISHED_FOXY_VERSION\s*=\s*'([^']+)'/)?.[
 assert.ok(version, 'The canonical Foxy package version must be present.');
 assert.ok(page.includes('Beta ' + version), 'The website beta version must match the canonical package version.');
 assert.ok(installer.includes("readonly VERSION='" + version + "'"), 'The curl installer must pin the same package version.');
+assert.ok(page.includes('foxy login') && page.includes('/settings#foxy-account')
+  && page.includes('foxy account') && page.includes('foxy logout'), 'Keep browser pairing and disconnect instructions discoverable.');
 const pinnedPackageContentSha256 = installer.match(/^readonly EXPECTED_PACKAGE_CONTENT_SHA256='([a-f0-9]{64})'$/m)?.[1];
 assert.ok(pinnedPackageContentSha256, 'The public installer must contain a valid measured package-content SHA-256 pin.');
 assert.ok(page.includes('24.22.3+') && page.includes('26.13.1+'), 'The public page must advertise the patched Node.js LTS floors.');
@@ -41,6 +43,7 @@ assert.ok(page.includes('Codex CLI') && page.includes('Claude Code') && page.inc
 assert.ok(page.includes('Get Foxy for your agent') && page.includes('id="install"'), 'The hero install CTA must navigate to the installer panel.');
 assert.ok(page.includes('aria-labelledby="foxy-agent-target-label"') && page.includes('id="foxy-agent-target-label"'), 'The host selector must be labelled for assistive technology.');
 assert.ok(page.includes('INSTALL_COMMANDS'), 'The page must expose a host-specific one-command installer map.');
+assert.ok(page.includes("auto: 'curl -fsSL https://vibesane.app/install.sh | bash'"), 'Keep the permanent command as the default.');
 for (const host of ['auto', 'codex', 'claude', 'cursor']) {
   assert.ok(page.includes('--agent ' + host), 'The one-command installer must support the ' + host + ' target.');
 }

@@ -1,4 +1,6 @@
-## Foxy beta.13 candidate
+## Foxy beta.13 owner preview
+
+- Promote the verified beta.13 archive to the branded installer. Preserve the previous bootstrap at d69df9a and keep the same default command for future releases. Show browser pairing, logout and noninteractive setup on the Foxy page.
 
 - Include the login module in the archive and exercise the installed CLI in an isolated home with a simulated account service. Preserve login destination across browser authentication.
 - Reuse an active SQLite job before asking for another connected admission. Coalesce simultaneous keyed retries in the same worker and refuse stale terminal keys. Durable cross-process billing receipts require the separate operations rollout.
