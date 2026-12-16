@@ -178,6 +178,29 @@ try {
       });
     }
 
+    // Reproduce a Codespaces Node switch without depending on the host's
+    // global tools. Only the simulated old Node prefix contains Codex.
+    if (process.platform === 'linux' && process.env.GITHUB_ACTIONS === 'true') {
+      const home = path.join(temp, 'nvm home');
+      const repo = path.join(home, 'project');
+      const oldBin = path.join(home, 'nvm', 'versions', 'node', 'v24.22.2', 'bin');
+      await mkdir(oldBin, { recursive: true });
+      await exec('git', ['init', '-q', repo]);
+      await writeFile(path.join(oldBin, 'codex'), '#!/bin/sh\ntouch "$HOME/executed"\n', { mode: 0o755 });
+      const bin = path.join(home, 'tools');
+      await mkdir(bin);
+      await symlink(process.execPath, path.join(bin, 'node'));
+      const env = { HOME: home, VSCODE_PID: '42', NVM_DIR: path.join(home, 'nvm'),
+        PATH: [bin, shimDir, '/usr/bin', '/bin'].join(':'), FOXY_TEST_ARCHIVE: archive,
+        INSTALLER: installerPath };
+      const { stdout } = await exec('bash', ['-c',
+        `printf 'c\\ny\\n' | script -qec 'bash "$INSTALLER"' /dev/null`], { cwd: repo, env, timeout: 30000 });
+      assert(stdout.includes('another Node version') && stdout.includes('scan_changed'), stdout);
+      assert((await readFile(path.join(repo, '.codex/config.toml'), 'utf8')).includes('vibesane_agentshield'));
+      assert(!(await readdir(repo)).includes('.mcp.json'));
+      assert(!(await readdir(home)).includes('executed'));
+    }
+
     const nonInteractive = await runBootstrap('bootstrap-no-tty-home', archive);
     assert(nonInteractive.code === 0,
       'The installer must finish a verified non-interactive install without /dev/tty: ' + nonInteractive.stderr);
