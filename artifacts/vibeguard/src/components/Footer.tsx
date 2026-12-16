@@ -1,23 +1,44 @@
-import { Link } from 'wouter';
+import { ArrowUpRight } from 'lucide-react';
 
 export function Footer() {
   return (
-    <footer className="border-t border-border bg-background">
-      <div className="mx-auto w-full max-w-[1040px] px-5 py-8 sm:px-8">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="max-w-xl text-[12px] leading-5 text-muted-foreground">
-            VibeSane scans public repositories only and does not store submitted code.
-            This tool is not a substitute for a full security audit.
-          </p>
-          <div className="flex shrink-0 flex-wrap items-center gap-5 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-            <Link href="/refer" className="text-primary transition-colors hover:text-foreground">Refer &amp; Earn</Link>
-            <Link href="/foxy" className="hover:text-foreground transition-colors">Foxy</Link>
-            <Link href="/contact" className="hover:text-foreground transition-colors">Contact</Link>
-            <Link href="/security-disclosure" className="hover:text-foreground transition-colors">Security</Link>
-            <Link href="/accessibility" className="hover:text-foreground transition-colors">Accessibility</Link>
-            <Link href="/terms" className="hover:text-foreground transition-colors">Terms</Link>
-            <Link href="/privacy" className="hover:text-foreground transition-colors">Privacy</Link>
-          </div>
+    <footer className="vs-footer">
+      <div className="vs-footer-inner">
+        <div className="vs-footer-brand">
+          <a href="/"><span aria-hidden="true" />VibeSane</a>
+          <p>Security checks for AI-assisted development, from your editor to GitHub.</p>
+        </div>
+        <nav aria-label="Products">
+          <h2>Products</h2>
+          <a href="/foxy">Foxy MCP</a>
+          <a href="/github-protection">PR review</a>
+          <a href="/">Repository scanner</a>
+          <a href="/audit">SUE</a>
+        </nav>
+        <nav aria-label="Developer resources">
+          <h2>Developers</h2>
+          <a href="/foxy#install">Install Foxy <ArrowUpRight size={14} /></a>
+          <a href="/supabase-security">Supabase security</a>
+          <a href="/nextjs-security">Next.js security</a>
+          <a href="/vibe-coding-security">Vibe coding security</a>
+        </nav>
+        <nav aria-label="Support and account">
+          <h2>Support</h2>
+          <a href="/contact">Contact us</a>
+          <a href="/settings">Account settings</a>
+          <a href="/pricing">Pricing</a>
+          <a href="/refer">Refer &amp; Earn</a>
+        </nav>
+        <nav aria-label="Trust and legal">
+          <h2>Trust</h2>
+          <a href="/security-disclosure">Report a security issue</a>
+          <a href="/privacy">Privacy policy</a>
+          <a href="/terms">Terms of use</a>
+          <a href="/accessibility">Accessibility</a>
+        </nav>
+        <div className="vs-footer-base">
+          <span>© {new Date().getFullYear()} VibeSane</span>
+          <span>Public repository scans are automated checks. A full security audit requires human review.</span>
         </div>
       </div>
     </footer>

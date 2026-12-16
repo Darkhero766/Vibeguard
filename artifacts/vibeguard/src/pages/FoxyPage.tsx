@@ -68,6 +68,7 @@ export default function FoxyPage() {
   const [incoming, setIncoming] = useState<string | null>(null);
   useEffect(() => {
     function readLink() {
+      if (location.hash === '#install') document.getElementById('install')?.scrollIntoView();
       if (!location.hash.startsWith(reviewPrefix)) {
         setIncoming(null);
         return;
@@ -81,17 +82,21 @@ export default function FoxyPage() {
     return () => window.removeEventListener('hashchange', readLink);
   }, []);
   const [selectedTarget, setSelectedTarget] = useState<InstallTarget>('auto');
-  const [copied, setCopied] = useState(false);
+  const [copyState, setCopyState] = useState<'idle' | 'copied' | 'manual'>('idle');
+  useEffect(() => {
+    if (copyState !== 'copied') return;
+    const timer = window.setTimeout(() => setCopyState('idle'), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copyState]);
   const installCommand = INSTALL_COMMANDS[selectedTarget];
 
   const copyInstallCommand = async () => {
     if (!INSTALL_ENABLED) return;
     try {
       await navigator.clipboard.writeText(installCommand);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
+      setCopyState('copied');
     } catch {
-      setCopied(false);
+      setCopyState('manual');
     }
   };
 
@@ -208,61 +213,33 @@ export default function FoxyPage() {
             </div>
 
 
-            <figure className="foxy-home-review-demo" aria-label="Illustrative Foxy security review interface">
+            <figure className="foxy-home-review-demo">
               <figcaption>ILLUSTRATIVE PRODUCT PREVIEW · NO LIVE SCAN</figcaption>
               <div className="foxy-home-review-window">
-                <div className="foxy-home-review-topbar">
-                  <div className="foxy-home-review-brand"><i /><i /><i /><b>FOXY / REVIEW</b></div>
-                  <span>READ-ONLY SESSION</span>
-                </div>
-                <div className="foxy-home-review-repo">
-                  <div><small>WORKSPACE</small><b>sample-app</b></div>
-                  <div><small>INSPECTING</small><b>supabase / migrations</b></div>
-                  <span>EXAMPLE</span>
+                <div className="foxy-editor-bar">
+                  <span><Code2 size={16} /> update_notes.sql</span>
+                  <span aria-label="One addition, one deletion"><b>+1</b><span>−1</span></span>
                 </div>
                 <div className="foxy-home-review-body">
-                  <aside className="foxy-home-review-sidebar">
-                    <small>REPOSITORY</small>
-                    <div className="foxy-home-review-file is-active"><span>SQL</span> update_notes.sql</div>
-                    <div className="foxy-home-review-file"><span>TS</span> session.ts</div>
-                    <div className="foxy-home-review-file"><span>JSON</span> config.json</div>
-                    <div className="foxy-home-review-scope">
-                      <small>SCOPE</small>
-                      <b>Authorized root</b>
-                      <span><i /> Workspace only</span>
-                    </div>
-                  </aside>
-                  <div className="foxy-home-review-code">
-                    <div className="foxy-home-review-code-head"><span>update_notes.sql</span><b>SQL</b></div>
-                    <div className="foxy-home-code-line"><em>38</em><code>create policy "notes_update"</code></div>
-                    <div className="foxy-home-code-line"><em>39</em><code>on public.notes</code></div>
-                    <div className="foxy-home-code-line"><em>40</em><code>for update to authenticated</code></div>
-                    <div className="foxy-home-code-line is-highlight"><em>41</em><code>using (true);</code></div>
-                    <div className="foxy-home-code-line"><em>42</em><code>-- review row ownership scope</code></div>
-                    <div className="foxy-home-review-code-foot">5 LINES SHOWN · EXAMPLE CONTENT</div>
-                  </div>
+                  <div className="foxy-editor-path">supabase / migrations</div>
+                  <code className="foxy-diff">
+                    <span><i>38</i><span><strong>create policy</strong> <span className="sql-name">"notes_update"</span></span></span>
+                    <span><i>39</i><span><strong>on</strong> public.notes</span></span>
+                    <span><i>40</i><span><strong>for update to</strong> authenticated</span></span>
+                    <span className="removed"><i>41</i><span>− using (true);</span></span>
+                    <span className="added"><i>41</i><span>+ using (auth.uid() = owner_id);</span></span>
+                  </code>
                   <aside className="foxy-home-review-finding">
-                    <div className="foxy-home-review-severity"><i /> POTENTIAL ISSUE</div>
-                    <h3>Broad update predicate</h3>
-                    <p>
-                      In this example, <code>USING (true)</code> matches every existing
-                      row for the policy. Confirm whether an owner-scoped predicate is
-                      required before shipping.
-                    </p>
-                    <div className="foxy-home-review-evidence">
-                      <small>EVIDENCE</small>
-                      <b>update_notes.sql · line 41</b>
-                    </div>
-                    <div className="foxy-home-review-next">
-                      <small>HUMAN REVIEW</small>
-                      <span>Check intended roles and row ownership. Foxy does not apply a fix.</span>
-                    </div>
+                    <div><ShieldCheck size={16} /> Foxy review <span>Line 41</span></div>
+                    <h3>Who can edit a note?</h3>
+                    <p><code>USING (true)</code> lets this policy match every row. If only owners should edit notes, compare the signed-in user with <code>owner_id</code>.</p>
+                    <details>
+                      <summary>How to check the change</summary>
+                      <p>In a test project, confirm that the owner can update a note and a second user cannot. Check other policies that could also grant access.</p>
+                    </details>
                   </aside>
                 </div>
-                <div className="foxy-home-review-bottom">
-                  <span><ShieldCheck size={12} /> FINDING WITH SOURCE CONTEXT</span>
-                  <b>NO AUTOMATIC CHANGES</b>
-                </div>
+                <div className="foxy-editor-foot"><Lock size={13} /> Read-only review · Developer edit</div>
               </div>
             </figure>
           </div>
@@ -339,7 +316,7 @@ export default function FoxyPage() {
               </div>
             </div>
             <div className="foxy-home-console">
-              <div className="foxy-home-console-head"><span><Terminal size={14} /> INSTALL COMMAND PREVIEW</span><b>USER-APPROVED SETUP</b></div>
+              <div className="foxy-home-console-head"><span><Terminal size={14} /> INSTALL COMMAND PREVIEW</span><b>BASH</b></div>
               <p className="foxy-home-target-label" id="foxy-agent-target-label">Choose your agent</p>
               <div className="foxy-home-target-grid" id="foxy-agent-target" role="group" aria-labelledby="foxy-agent-target-label">
                 {INSTALL_TARGETS.map((target) => (
@@ -347,7 +324,7 @@ export default function FoxyPage() {
                     key={target.value}
                     type="button"
                     aria-pressed={selectedTarget === target.value}
-                    onClick={() => { setSelectedTarget(target.value); setCopied(false); }}
+                    onClick={() => { setSelectedTarget(target.value); setCopyState('idle'); }}
                     className={selectedTarget === target.value ? 'is-selected' : ''}
                   >
                     {target.label}
@@ -357,17 +334,18 @@ export default function FoxyPage() {
               <p className="foxy-home-target-detail">{INSTALL_TARGETS.find((target) => target.value === selectedTarget)?.detail}</p>
               <div className="foxy-home-command"><code>{installCommand}</code></div>
               {INSTALL_ENABLED ? (
-                <button type="button" onClick={copyInstallCommand} className="foxy-home-copy-button">
-                  {copied ? <Check size={14} /> : <Clipboard size={14} />}
-                  {copied ? 'Copied to clipboard' : 'Copy one-command installer'}
+                <button type="button" onClick={copyInstallCommand} className="foxy-home-copy-button" aria-live="polite">
+                  {copyState === 'copied' ? <Check size={14} /> : <Clipboard size={14} />}
+                  {copyState === 'copied' ? 'Copied to clipboard' : 'Copy one-command installer'}
                 </button>
               ) : (
                 <button type="button" disabled aria-disabled="true" className="foxy-home-copy-button is-disabled">
                   <LockKeyhole size={14} /> Install unlocks after verified release
                 </button>
               )}
+              {copyState === 'manual' && <p role="status">Select the command above and copy it manually.</p>}
               <details>
-                <summary>Connect your VibeSane account (optional)</summary>
+                <summary>Connect your account (optional)</summary>
                 <p>Local scans work offline. To track connected usage, run <code>foxy login</code> in an interactive terminal.
                   If a browser doesn’t open, go to <a href="/settings#foxy-account" className="underline">Foxy settings</a> on any device.
                   Enter the code from your own terminal within five minutes. Approval replaces the previous key.</p>
@@ -375,16 +353,16 @@ export default function FoxyPage() {
                   Revoke access in Settings to disconnect other copies.</p>
               </details>
               <details>
-                <summary>Installing in a terminal without prompts?</summary>
+                <summary>Install without prompts</summary>
                 <p>The installer places Foxy in <code>~/.local/bin</code>. Open your project in an interactive terminal and run <code>~/.local/bin/foxy install --agent auto</code> to review the setup. Restart the agent after approval.</p>
               </details>
-              <details><summary>Installed but your agent cannot see Foxy?</summary><p>Open a terminal in your project, run <code>~/.local/bin/foxy install</code>, review the configuration, then restart your agent. Use <code>~/.local/bin/foxy doctor</code> for local diagnostics.</p></details>
+              <details><summary>Agent can’t find Foxy?</summary><p>Open a terminal in your project, run <code>~/.local/bin/foxy install</code>, review the configuration, then restart your agent. Use <code>~/.local/bin/foxy doctor</code> for local diagnostics.</p></details>
               <div className="foxy-home-release-note" role="status">
                 <ShieldCheck size={17} />
                 <div>
                   <b>{INSTALL_ENABLED ? 'Verified release available' : 'Installation is disabled for this deployment'}</b>
                   <p>{INSTALL_ENABLED
-                    ? 'Verify the release identity and review the installation plan before continuing.'
+                    ? 'Review the proposed changes before you approve setup.'
                     : 'The published beta is available on GitHub. This deployment has disabled the copy button.'}</p>
                 </div>
               </div>
