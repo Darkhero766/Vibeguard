@@ -4,6 +4,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { lstat, realpath, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
+import { guidanceFor } from './agentshield-capabilities.mjs';
 import path from 'node:path';
 import { assertSafeGitConfiguration, execTrustedGit, findGitWorktreeRoot, gitStatusArgs, safeGitEnv } from './agentshield-safe-git.mjs';
 import { scanApiFiles } from '../src/lib/apiScanner.ts';
@@ -279,23 +280,6 @@ function unsafeSqlTemplate(files) {
   return findings;
 }
 
-const fixes = {
-  python_shell_injection: 'Use subprocess argument arrays with shell=False; validate any user-controlled arguments.',
-  python_unsafe_deserialization: 'Do not unpickle untrusted data; use schema-validated JSON or another safe format.',
-  python_unsafe_yaml_load: 'Use yaml.safe_load or SafeLoader and validate the parsed object.',
-  python_tls_verification_disabled: 'Enable TLS certificate verification and configure a trusted CA when needed.',
-  python_insecure_tempfile: 'Use NamedTemporaryFile, TemporaryDirectory, or mkstemp to create files securely.',
-  python_dynamic_code_from_input: 'Remove eval/exec on untrusted data and replace it with a fixed operation map.',
-  python_scan_limit: 'Run a dedicated Python SAST tool or review the file in smaller bounded units.',
-  unsafe_sql_template: 'Use parameterized queries or a safe query builder; never interpolate untrusted values into SQL.',
-  unauthenticated_write: 'Validate the session and resource ownership before database writes.',
-  service_role_client: 'Keep privileged database keys only in server-side configuration.',
-  rls: 'Enable Row-Level Security and add narrowly scoped access policies.',
-  hardcoded_secret: 'Move credentials into secret storage and rotate any exposed key.',
-  github_token: 'Revoke the exposed token and use a credential store.',
-  hardcoded_jwt_secret: 'Use environment-backed key management and rotate exposed signing keys.',
-};
-
 function redact(value, max = 1400) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, max);
 }
@@ -317,7 +301,7 @@ function analyze(files) {
       confidence: ['high', 'medium', 'low'].includes(f.confidence) ? f.confidence : 'unrated',
       engine: redact(f.engine || 'core_heuristics', 80),
       title: redact(f.title, 240), description: redact(f.description, 900),
-      recommendation: fixes[f.check] || f.recommendation || 'Review the finding and follow the mitigation in its description.',
+      recommendation: guidanceFor(f.check)?.mitigation || f.recommendation || 'Review the finding and follow the mitigation in its description.',
       ...(f.column ? { column: f.column } : {}),
       filePath: redact(f.filePath, 500), line: Number(f.line) || 1,
     };
@@ -359,7 +343,7 @@ function output(result, format) {
   if (format === 'sarif') { process.stdout.write(JSON.stringify(toSarif(result)) + '\n'); return; }
   if (result.status !== 'complete') {
     process.stdout.write('VibeSane AgentShield: ' + result.status + '. ' +
-      (result.error || 'Some changed files were not analyzed; this is not a clean result.') + '\n');
+      (result.error || result.coverage) + '\n');
     for (const file of (result.ignoredChangedPaths || []).slice(0, 20)) {
       process.stdout.write('  Ignored (not scanned): ' + file + '\n');
     }
@@ -372,12 +356,14 @@ function output(result, format) {
     for (const file of (result.unsafeChangedPaths || []).slice(0, 20)) {
       process.stdout.write('  Unsafe file type: ' + file + '\n');
     }
-    return;
+    if (!result.findings.length) return;
   }
   process.stdout.write('VibeSane AgentShield: ' + result.filesScanned + ' files scanned; ' + result.findings.length + ' findings.\n');
   for (const f of result.findings) {
     process.stdout.write('[' + f.severity + '] ' + f.filePath + ':' + f.line + ' ' + f.title + ' (' + f.ruleId + ')\n');
     process.stdout.write('  ' + f.recommendation + '\n');
+    const advice = guidanceFor(f.ruleId);
+    if (advice) process.stdout.write('  Verify: ' + advice.verify + '\n');
   }
   process.stdout.write('Static checks only; this is not proof that the project is free of vulnerabilities.\n');
 }
@@ -389,7 +375,9 @@ export async function main(argv = process.argv.slice(2)) {
     format = opts.format;
     const { files, mode, selected, ignoredChangedPaths, unsupportedChangedPaths, missingChangedPaths, unsafeChangedPaths, baseRef } = await loadFiles(opts);
     const findings = analyze(files);
-    const partial = findings.some(f => f.ruleId === 'python_query_review') || unsupportedChangedPaths.length > 0 || ignoredChangedPaths.length > 0;
+    const review = findings.some(f => f.ruleId === 'python_query_review');
+    const skipped = unsupportedChangedPaths.length > 0 || ignoredChangedPaths.length > 0;
+    const partial = review || skipped;
     const analysisLimited = findings.some((finding) => finding.ruleId === 'python_scan_limit');
     const incomplete = missingChangedPaths.length > 0 || unsafeChangedPaths.length > 0 || analysisLimited;
     const report = {
@@ -403,13 +391,13 @@ export async function main(argv = process.argv.slice(2)) {
       unsupportedChangedFileCount: unsupportedChangedPaths.length,
       missingChangedPaths: missingChangedPaths.slice(0, 30),
       unsafeChangedPaths: unsafeChangedPaths.slice(0, 30),
-      coverage: incomplete
-        ? analysisLimited
-          ? 'One or more source files exceeded an analyzer budget and were not fully analyzed; security status is UNKNOWN.'
-          : 'One or more changed files were deleted or unsafe to read; security status is UNKNOWN.'
-        : partial
-          ? 'Partial static heuristic analysis. Unsupported or intentionally ignored changed files were not analyzed; do not report a clean result.'
-          : 'Static heuristic analysis of selected files only; untested vulnerabilities may remain.',
+      coverage: incomplete || partial ? [
+        analysisLimited && 'An analyzer budget was exceeded.',
+        (missingChangedPaths.length || unsafeChangedPaths.length) && 'Some changed files were deleted or unsafe to read.',
+        skipped && 'Unsupported or intentionally ignored changed files were not analyzed.',
+        review && 'A Python database statement requires manual review.',
+        'Security status is UNKNOWN.',
+      ].filter(Boolean).join(' ') : 'Static heuristic analysis of selected files only; untested vulnerabilities may remain.',
       scannedAt: new Date().toISOString(),
     };
     output(report, format);
