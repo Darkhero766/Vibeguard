@@ -1,5 +1,13 @@
 # Foxy beta.6 — Day 1 / Day 2 engineering handoff
 
+## 16 December — Codespaces recovery on beta.13
+
+The Node switch can hide globally installed Codex. VS Code alone triggers Copilot detection. Reproduced on Linux with a simulated inactive nvm prefix and a local archive matching SHA-256 1678e8063441da6ab5b9898d4157e5642ccf24277dc580a924c467f81b98986e. From artifacts/api-server run `GITHUB_ACTIONS=true node scripts/test-agentshield-package.mjs` on Linux with util-linux. The test uses local release metadata and a disposable Git repository. No real cloud account required.
+
+In the intended Git root with a supported Node, check `command -v codex`, install the CLI if missing, run `foxy install --agent codex` and inspect the plan. Restart and trust only a known project. Local Codex 0.172.0-alpha.2 listed the entry after project trust. Confirm with /mcp, status and scan_changed. Connected usage requires a connected server. Check `foxy account` before restarting. Agent invocation remains cooperative. No managed Cloud acceptance claimed.
+
+The packaged STDIO smoke passed on Node 24.24.0. A separate inert TSX sample produced a hardcoded AWS_ACCESS_KEY_ID and dangerous_html finding. Two alternate AWS variable names and an unqualified cors() call were unreported. Only the recheck returned review.summary. These observations are synthetic and do not establish a real vulnerability or the exact contents of the deleted Codespaces fixture.
+
 ## 14 December — PR #99, beta.13 remains a candidate
 
 The public beta.12 CLI can reject login with a generic error. The first beta.13 archive omitted the required account module. PR #99 fixes the package inventory, tests login through the installed entry point, and supports Windows DPAPI. Its second revision checks active retry keys in SQLite before charging and joins simultaneous attempts within a worker. PR #98 provides durable server receipts for separate processes. Do not claim exactly-once usage across machines until those are deployed. Never replace a published asset.

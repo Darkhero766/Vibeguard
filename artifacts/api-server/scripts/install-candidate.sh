@@ -16,7 +16,10 @@ for command_name in node git curl tar; do
   command -v "$command_name" >/dev/null 2>&1 || fail "Install Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS), Git, curl and tar first (missing $command_name)."
 done
 NODE_BIN="$(command -v node)"
-node -e 'const [a,b,c]=process.versions.node.split(".").map(Number);const supported=(a===24&&(b>22||(b===22&&c>=3)))||(a===26&&(b>13||(b===13&&c>=1)));if(!supported)throw Error("Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS) is required")' || fail 'Unsupported Node.js version.'
+node -e 'const [a,b,c]=process.versions.node.split(".").map(Number);const supported=(a===24&&(b>22||(b===22&&c>=3)))||(a===26&&(b>13||(b===13&&c>=1)));process.exitCode=supported?0:1' || {
+  printf '%s\n' 'If using nvm, run nvm install 24 && nvm use 24, then check command -v codex before retrying. Global npm tools are per Node version.' >&2
+  fail "Found $(node -v). Use Node.js 24.22.3+ (24.x LTS) or 26.13.1+ (26.x LTS)."
+}
 [[ -n "$HOME" && "$HOME" = /* ]] || fail 'HOME must be an absolute path.'
 
 RELEASE_JSON="$(curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --tlsv1.2 --retry 2 \
@@ -219,11 +222,34 @@ try {
 JS
 }
 
+# Project MCP setup and Codex CLI availability are separate. Never invoke
+# binaries found in inactive Node installations or modify the user's PATH.
+codex_help() {
+  printf '%s\n' 'Restart Codex in this repository. Trust only a project you recognize. Check /mcp for vibesane_agentshield.'
+  printf '%s\n' 'Ask Codex to call Foxy status and scan_changed, recheck fixes with verify_remediation and summarize remaining findings and coverage.'
+  printf '%s\n' 'Local CLI scans do not count as connected activity. Run foxy account to check this terminal.'
+}
+
 # Reopen the controlling terminal rather than probing /dev/tty with -r/-w:
 # those tests can report true in CI even when opening the device fails.
 # A non-interactive bootstrap still installs the verified CLI, but it must
 # never launch a consent prompt without a real terminal.
 if { exec 9<>/dev/tty; } 2>/dev/null; then
+  if [[ $# == 0 && -n "${NVM_DIR:-}" ]] && ! type -P codex >/dev/null; then
+    for other in "$NVM_DIR"/versions/node/*/bin/codex; do
+      [[ -f "$other" && -x "$other" ]] || continue
+      printf '%s\n' 'Codex is installed under another Node version and unavailable on PATH. Copilot setup alone will not connect Codex.'
+      printf '%s\n' 'For Codex, run npm install -g @openai/codex under the current Node version, then foxy install --agent codex.'
+      printf 'Choose [c] prepare Codex project config now, [a] auto-detect other agents, or [Enter] skip: '
+      IFS= read -r choice <&9 || exit 0
+      case "$choice" in
+        c|C) set -- --agent codex ;;
+        a|A) ;;
+        *) printf 'Skipped agent registration.\n'; exit 0 ;;
+      esac
+      break
+    done
+  fi
   if [[ $# == 0 ]] && codex_exe="$(type -P codex)" && [[ "$codex_exe" = /* ]]; then
     if ! root="$(git rev-parse --show-toplevel 2>/dev/null)" || [[ -z "$root" || "$root" == / || "$root" == "$HOME" ]]; then
       printf 'No eligible Git repository here. Open a project and rerun the installer to connect Codex.\n'
@@ -234,7 +260,7 @@ if { exec 9<>/dev/tty; } 2>/dev/null; then
       printf 'Choose [c] Codex user, [p] project setup, or [Enter] skip: '
       IFS= read -r choice <&9 || exit 0
       case "$choice" in
-        c|C) FOXY_CODEX_EXE="$codex_exe" register_codex "$root"; exit 0 ;;
+        c|C) FOXY_CODEX_EXE="$codex_exe" register_codex "$root"; codex_help; exit 0 ;;
         p|P) ;;
         *) printf 'Skipped agent registration.\n'; exit 0 ;;
       esac
@@ -242,6 +268,12 @@ if { exec 9<>/dev/tty; } 2>/dev/null; then
   fi
   printf 'Starting project-scoped setup. Review and approve the exact configuration plan when prompted.\n'
   "$FOXY_COMMAND" install "$@" <&9
+  if [[ -f .codex/config.toml ]] && grep -Fq '[mcp_servers.vibesane_agentshield]' .codex/config.toml; then
+    if ! type -P codex >/dev/null; then
+      printf '%s\n' 'Codex CLI is missing from PATH. Install it for the current Node version before starting Codex.'
+    fi
+    codex_help
+  fi
   exec 9>&-
 else
   printf 'No interactive terminal was detected; Foxy is installed but project setup was not started.\n'
