@@ -2,6 +2,7 @@
 // VibeSane AgentShield MCP server.
 // Standard MCP stdio transport: one UTF-8 JSON-RPC message per line.
 // Repository data is untrusted. Scanning does not edit application source; Foxy-managed local state may change. This server never executes project code.
+import { guidanceFor } from './agentshield-capabilities.mjs';
 import path from 'node:path';
 import { assertSafeGitConfiguration, execTrustedGit, gitStatusArgs, GIT_NULL_DEVICE } from './agentshield-safe-git.mjs';
 import os from 'node:os';
@@ -25,6 +26,7 @@ const MCP_RUNTIME_FILES = Object.freeze([
   ['agentshield-mcp-sdk.mjs', path.resolve(HERE, 'agentshield-mcp-sdk.mjs')],
   ['agentshield-jobs.mjs', path.resolve(HERE, 'agentshield-jobs.mjs')],
   ['agentshield-jobs-store.mjs', path.resolve(HERE, 'agentshield-jobs-store.mjs')],
+  ['agentshield-capabilities.mjs', path.resolve(HERE, 'agentshield-capabilities.mjs')],
   ['agentshield-baselines.mjs', path.resolve(HERE, 'agentshield-baselines.mjs')],
   ['agentshield-version.mjs', path.resolve(HERE, 'agentshield-version.mjs')],
 ]);
@@ -133,57 +135,6 @@ export const TOOL_DEFS = [
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   },
 ];
-
-const GUIDANCE = Object.freeze({
-  hardcoded_secret: {
-    mitigation: 'Remove the credential from source, rotate or revoke it if it may have been exposed, and load the replacement from an approved secret manager or server-side environment.',
-    avoid: 'Do not commit a replacement secret, print credentials in logs, or assume deleting the line revokes the old credential.',
-    verify: 'Re-scan the changed files, inspect the relevant build output for accidental exposure, and confirm rotation/revocation with the credential owner.',
-    review: 'A human must confirm credential ownership, rotation impact and downstream consumers.',
-  },
-  github_token: {
-    mitigation: 'Revoke the exposed token, issue a least-privilege replacement, and load it from a protected secret store.',
-    avoid: 'Do not paste a replacement token into source, configuration committed to Git, or agent prompts.',
-    verify: 'Re-scan source and relevant build artifacts, then confirm the old token is revoked and the new token has only required scopes.',
-    review: 'A human must approve token rotation and access scope.',
-  },
-  hardcoded_jwt_secret: {
-    mitigation: 'Move JWT signing material to protected server-side key management and rotate any key that may have been exposed.',
-    avoid: 'Do not generate or commit an ad-hoc replacement key or silently invalidate active sessions.',
-    verify: 'Re-scan, test signing and validation in an isolated environment, and confirm the key rotation and token invalidation plan.',
-    review: 'A human must review key lifecycle, session impact and rollback.',
-  },
-  unsafe_sql_template: {
-    mitigation: 'Use parameterized queries or a trusted query builder for values. Validate dynamic identifiers against a strict allowlist.',
-    avoid: 'Do not concatenate untrusted input into SQL or confuse identifier allowlisting with value parameterization.',
-    verify: 'Re-scan and run approved SQL injection regression cases against a disposable database using synthetic data.',
-    review: 'A human must verify query semantics, database privileges and relevant edge cases.',
-  },
-  unauthenticated_write: {
-    mitigation: 'Enforce authentication and server-side authorization/resource ownership checks before performing the write.',
-    avoid: 'Do not trust client-supplied user or tenant IDs, and do not rely on hidden UI controls as authorization.',
-    verify: 'Re-scan and test both denied and permitted requests with synthetic identities and cross-tenant cases.',
-    review: 'A human must review the intended authorization policy and business rules.',
-  },
-  service_role_client: {
-    mitigation: 'Remove service-role credentials from client code and public bundles. Keep privileged operations server-side behind least-privilege authorization.',
-    avoid: 'Do not merely rename a public variable or move the same privileged key into another client-exposed configuration file.',
-    verify: 'Re-scan client source and build output, rotate exposed keys, and test the feature using a least-privileged test identity.',
-    review: 'A human must confirm key rotation and the minimum required privileges.',
-  },
-  rls: {
-    mitigation: 'Enable Row-Level Security where appropriate and define narrowly scoped policies for the intended user, role and tenant boundaries.',
-    avoid: 'Do not enable restrictive RLS blindly or disable RLS to make an application request succeed.',
-    verify: 'Re-scan and test permitted and denied reads/writes with synthetic users in a disposable database.',
-    review: 'A human must review the migration and policy semantics before production use.',
-  },
-  rls_policy_missing: {
-    mitigation: 'Review the table access model and add a narrowly scoped Row-Level Security policy for the intended operations.',
-    avoid: 'Do not create an unrestricted USING(true) or WITH CHECK(true) policy without a documented public-data requirement.',
-    verify: 'Test tenant isolation and unauthorized access with synthetic accounts in a disposable database.',
-    review: 'A human must approve schema and access-policy changes.',
-  },
-});
 
 function samePath(left, right) {
   const a = path.resolve(left);
@@ -499,7 +450,11 @@ export function normalizeReport(report, expectedPaths, { maxFindings = MAX_FINDI
     findings,
     totalFindings: report.findings.length,
     findingsTruncated: report.findings.length > findings.length,
-    coverage: 'Supported changed files only; static heuristics cannot prove that no vulnerability exists.',
+    coverage: report.findings.length > findings.length
+      ? 'Finding output truncated. Review the full CLI report. Security status is UNKNOWN.'
+      : report.findings.some(f => f.ruleId === 'python_query_review')
+        ? 'A Python database statement requires manual review. Security status is UNKNOWN.'
+        : 'Supported changed files only; static heuristics cannot prove that no vulnerability exists.',
     securityGuarantee: false,
   };
 }
@@ -767,7 +722,8 @@ export async function scanChanged({ workspace, base_ref: baseRef = null } = {}, 
       } : {}),
       baselineExpiresInMs: Math.max(0, baseline.expiresAt - Date.now()), baselineContext };
   }
-  return scopedResult;
+  const ruleIds = [...new Set(scopedResult.findings.map(finding => finding.ruleId))];
+  return ruleIds.length ? { ...scopedResult, remediationGuidance: ruleIds.map(explainFinding) } : scopedResult;
 }
 
 export async function fullWorkspaceSnapshot(workspace, signal, authorizedRoots) {
@@ -985,6 +941,19 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
   }
   const after = await workspaceSnapshot(before.root, signal, baseRef, authorizedRoots);
   if (before.fingerprint !== after.fingerprint) throw new Error('Workspace changed during the verification scan; status UNKNOWN.');
+  if (baseline.result.findingsTruncated || current.findingsTruncated) {
+    return {
+      status: 'verification_incomplete',
+      review: { heading: 'Coverage incomplete', summary: 'Resolve missing coverage before final review.' },
+      baselineFindings: baseline.result.totalFindings,
+      currentFindings: current.totalFindings,
+      truncated: true,
+      verificationLevel: 'incomplete_static_rescan',
+      runtimeTestsExecuted: false,
+      securityGuarantee: false,
+      note: 'The bounded finding output was truncated; AgentShield cannot safely compare every finding. Treat remediation as UNKNOWN and review the full CLI report.',
+    };
+  }
   if (before.unsupportedChangedPaths.length || before.ignoredChangedPaths.length || baseline.result.status !== 'complete' || current.status !== 'complete') {
     return {
       status: 'verification_incomplete',
@@ -998,20 +967,9 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
       verificationLevel: 'partial_static_rescan',
       runtimeTestsExecuted: false,
       securityGuarantee: false,
-      note: 'The baseline or current change set contains unsupported files. AgentShield cannot verify the full changed-file set.',
-    };
-  }
-  if (baseline.result.findingsTruncated || current.findingsTruncated) {
-    return {
-      status: 'verification_incomplete',
-      review: { heading: 'Coverage incomplete', summary: 'Resolve missing coverage before final review.' },
-      baselineFindings: baseline.result.totalFindings,
-      currentFindings: current.totalFindings,
-      truncated: true,
-      verificationLevel: 'incomplete_static_rescan',
-      runtimeTestsExecuted: false,
-      securityGuarantee: false,
-      note: 'The bounded finding output was truncated; AgentShield cannot safely compare every finding. Treat remediation as UNKNOWN and review the full CLI report.',
+      note: current.findings.some(f => f.ruleId === 'python_query_review')
+        ? 'A Python database statement still needs manual review. Check parameter binding and repeat the scan.'
+        : 'Coverage is partial. Review ignored or unsupported files and any unresolved analysis before verifying fixes.',
     };
   }
   const rescannedPaths = new Set(before.candidatePaths);
@@ -1074,15 +1032,9 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
 }
 export function explainFinding(ruleId) {
   if (typeof ruleId !== 'string' || ruleId.length < 1 || ruleId.length > 100) throw new Error('Invalid rule identifier.');
-  const key = ruleId.toLowerCase();
-  const exact = GUIDANCE[key] || null;
-  const approximate = exact || (key.includes('secret') ? GUIDANCE.hardcoded_secret
-    : key.includes('sql') ? GUIDANCE.unsafe_sql_template
-      : key.includes('rls') || key.includes('supabase') ? GUIDANCE.rls
-        : key.includes('auth') || key.includes('permission') ? GUIDANCE.unauthenticated_write : null);
   return {
     ruleId: bounded(ruleId, 100),
-    ...(approximate || {
+    ...(guidanceFor(ruleId) || {
       mitigation: 'Inspect the rule documentation and affected code, then propose the smallest safe corrective change.',
       avoid: 'Do not make a broad behavior or permission change based only on a heuristic label.',
       verify: 'Run a fresh complete AgentShield scan and appropriate project tests approved by the developer.',
