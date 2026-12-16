@@ -591,6 +591,23 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
   for (const file of files.filter(f => /\.(?:[cm]?[jt]sx?|py)$/i.test(f.path))) {
     const python = /\.py$/i.test(file.path);
     const source = maskSourceComments(file.content, python);
+    // Only flag a direct default middleware call from the cors package.
+    // Preserve offsets and ignore examples in comments and strings.
+    if (!python && source.includes("cors")) {
+      const executable = maskJsNonExecutable(source);
+      const imports = /(?:\bimport\s+cors\s+from\s*|\b(?:const|let|var)\s+cors\s*=\s*require\s*\(\s*)["']cors["']/g;
+      const bound = Array.from(source.matchAll(imports)).some(m => executable.startsWith("cors", m.index + m[0].indexOf("cors")));
+      if (bound) {
+        for (const m of executable.matchAll(/\b(?:app|router|server)\s*\.\s*use\s*\(\s*cors\s*\(/g)) {
+          const start = m.index + m[0].length;
+          if (!/^\s*\)/.test(source.slice(start, start + 256))) continue;
+          const line = lineAt(file.content, m.index + m[0].indexOf("cors"));
+          findings.push(finding("cors-default-" + file.path + "-" + line, "Medium",
+            "Review default CORS middleware", "The default cors policy allows any origin. Confirm the routes are intended for public cross-origin reads.",
+            file.path, line, "cors_wildcard"));
+        }
+      }
+    }
     const reportedLines = new Set<number>();
     const reportSecret = (offset: number) => {
       const line = lineAt(file.content, offset);
@@ -617,7 +634,7 @@ export function scanApiFiles(files: RepositoryFile[]): Finding[] {
       for (const match of source.matchAll(pattern)) reportSecret(match.index ?? 0);
     }
     // An AWS access key ID identifies a credential pair. It cannot sign a request alone.
-    for (const match of source.matchAll(/\bAWS_ACCESS_KEY_ID\s*[:=]\s*(["'])(?:AKIA|ASIA)[A-Z0-9]{16}\1/g)) {
+    for (const match of source.matchAll(/\b(?:AWS_ACCESS_KEY_ID|aws_access_key_id|awsAccessKeyId|accessKeyId|awsKey|aws_key|AWS_KEY)\s*[:=]\s*(["'])(?:AKIA|ASIA)[A-Z0-9]{16}\1/g)) {
       const line = lineAt(file.content, match.index ?? 0);
       if (reportedLines.has(line)) continue;
       findings.push(finding(

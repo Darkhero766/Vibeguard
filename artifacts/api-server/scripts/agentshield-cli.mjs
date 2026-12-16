@@ -379,6 +379,10 @@ function output(result, format) {
     process.stdout.write('[' + f.severity + '] ' + f.filePath + ':' + f.line + ' ' + f.title + ' (' + f.ruleId + ')\n');
     process.stdout.write('  ' + f.recommendation + '\n');
   }
+  const counts = new Map();
+  for (const { severity } of result.findings) counts.set(severity, (counts.get(severity) || 0) + 1);
+  const summary = [...counts].map(([severity, count]) => count + ' ' + severity).join(' · ');
+  process.stdout.write('Foxy review — ' + (summary || 'No findings in scope') + ' · local scan · fixes unverified\n');
   process.stdout.write('Static checks only; this is not proof that the project is free of vulnerabilities.\n');
 }
 

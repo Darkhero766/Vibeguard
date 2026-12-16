@@ -1242,6 +1242,16 @@ export async function handleMessage(message, { signal, authorizedRoots } = {}) {
       else throw new Error('Unknown tool.');
       const publicResult = result && typeof result === 'object'
         ? Object.fromEntries(Object.entries(result).filter(([key]) => key !== 'baselineContext')) : result;
+      if (params.name === 'scan_changed') {
+        const complete = publicResult.status === 'complete' && !!publicResult.scanId;
+        publicResult.review = {
+          heading: complete ? 'Changed files scanned' : 'Coverage unknown',
+          summary: complete
+            ? `Files checked ${publicResult.filesScanned} · Findings ${publicResult.totalFindings} · fixes unverified`
+            : 'UNKNOWN · ' + publicResult.status + ' · no verified fix',
+          tests: 'Project tests required',
+        };
+      }
       if (params.name === 'scan_changed' && args.compact && publicResult.scanId && publicResult.status === 'complete') {
         publicResult.findings = publicResult.findings.map(({ ruleId, severity, filePath, line, confidence }) =>
           ({ ruleId, severity, filePath, line, confidence }));

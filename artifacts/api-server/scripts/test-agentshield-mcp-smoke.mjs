@@ -159,6 +159,8 @@ try {
   const compactResponse = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo, compact: true } });
   const compact = JSON.parse(compactResponse.content[0].text);
   assert.equal(compact.status, baseline.status);
+  assert.deepEqual(compact.review, baseline.review);
+  assert.match(compact.review.summary, /fixes unverified/);
   assert.equal(compact.totalFindings, baseline.totalFindings);
   assert.equal(compact.verifyAfterEdit.baseline_id, compact.scanId);
   assert.deepEqual(compact.findings, baseline.findings.map(({ ruleId, severity, line, filePath, confidence }) =>
@@ -178,6 +180,30 @@ try {
   assert.equal(verified.status, 'rescan_clean');
   assert.equal(verified.runtimeTestsExecuted, false);
   assert.equal(verified.review.summary, '3 removed · 0 remaining · 0 new');
+  // Inert input only. Never import or execute the fixture.
+  const fake = 'ASIA' + 'B'.repeat(16);
+  await writeFile(changedPath, [
+    'import cors from "cors";',
+    'app.use(cors());',
+    'app.use(cors({ origin: false }));',
+    'const label = "app.use(cors())";',
+    '// app.use(cors());',
+    'const settings = { accessKeyId: "' + fake + '" };',
+    'const awsKey = "' + fake + '";',
+    'const aws_key = process.env.AWS_ACCESS_KEY_ID;',
+    'const AWS_KEY = "AKIA-short";',
+  ].join('\n'));
+  const probe = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo, compact: true } });
+  const sample = JSON.parse(probe.content[0].text);
+  assert.equal(sample.status, 'complete');
+  assert.deepEqual(sample.findings.map(f => [f.line, f.ruleId]).sort(),
+    [[2, 'cors_wildcard'], [6, 'hardcoded_secret'], [7, 'hardcoded_secret']]);
+  assert(!probe.content[0].text.includes(fake));
+  const unknown = path.join(repo, 'uncovered.xyz');
+  await writeFile(unknown, 'unsupported');
+  const mixed = await client.callTool({ name: 'scan_changed', arguments: { workspace: repo, compact: true } });
+  assert.match(JSON.parse(mixed.content[0].text).review.summary, /^UNKNOWN/);
+  await rm(unknown);
   await writeFile(changedPath, cloudSource + '\nexport function render(value) { return eval(value); }');
   const changedStart = await client.callTool({ name: 'scan_start', arguments: {
     workspace: repo, scope: 'changed', idempotency_key: 'smoke-changed-1',
