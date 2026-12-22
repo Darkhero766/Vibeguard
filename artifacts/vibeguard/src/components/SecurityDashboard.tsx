@@ -1,214 +1,635 @@
-import { FoxyCard } from './FoxyCard';
-import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, Check, Crown, GitPullRequest, LoaderCircle, ShieldCheck, Wrench } from 'lucide-react';
+import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronDown,
+  GitBranch,
+  Github,
+  GitPullRequest,
+  Globe,
+  Plus,
+  Scan,
+  Shield,
+  Terminal,
+} from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { connectedMode, installerEnabled, useFoxyUsage } from '@/hooks/useFoxyUsage';
+import { useProjects } from '@/hooks/useProjects';
+import { apiUrl } from '@/lib/api';
+import {
+  appInstallUrl,
+  baselineResult,
+  installCommand,
+  matchesBaseline,
+  projectRequest,
+  readTab,
+  storageKey,
+  validAudit,
+  writeTab,
+  type Audit,
+  type Baseline,
+} from '@/lib/projectSetup';
 import { RepositorySecurityCenter } from './RepositorySecurityCenter';
-import { ProtectRepositoryPanel } from './ProtectRepositoryPanel';
+import { FoxyInstructions, Panel, ProtectRepositoryPanel, type Setup } from './ProtectRepositoryPanel';
 import { ProtectionActivity } from './ProtectionActivity';
+import './SecurityDashboard.css';
 
-type Finding = { severity: 'Critical' | 'High' | 'Medium'; title: string; filePath: string; line: number };
-type Scan = { repo: string; repoUrl: string; findings: Finding[]; filesScanned: number; scannedAt: string };
-type ProtectedRepository = { repo: string; repoUrl: string; baselineSha: string; lastSha: string; status: string; lastScore: number; criticalCount: number; highCount: number; mediumCount: number; };
-type Props = { firstName: string; lastScan: Scan | null; usage: { scans_used: number; scans_limit: number; plan?: string | null } | null; isAtLimit: boolean; onViewLastScan: () => void; onProtect: () => void };
-const TOTAL_CHECKS = 50;
-const ADMIN_EMAIL = 'nightowlclub72@gmail.com';
-const PRO_SCAN_LIMIT = 10;
-const PROTECTION_CACHE_TTL_MS = 2 * 60 * 1000;
-const PROTECTION_REFRESH_MS = 2 * 60 * 1000;
-
-function score(scan: Scan | null) {
-  if (!scan) return null;
-  const critical = scan.findings.filter((f) => f.severity === 'Critical').length;
-  const high = scan.findings.filter((f) => f.severity === 'High').length;
-  const medium = scan.findings.filter((f) => f.severity === 'Medium').length;
-  return Math.max(1, Math.min(100, Math.round(100 - ((critical + high * 0.55 + medium * 0.2) / TOTAL_CHECKS) * 100)));
-}
-
-export function SecurityDashboard({ firstName, lastScan, usage, isAtLimit, onViewLastScan, onProtect }: Props) {
-  const { session, user } = useAuth();
-  const isPro = user?.email?.trim().toLowerCase() === ADMIN_EMAIL || usage?.plan === 'pro';
-  const [showRepository, setShowRepository] = useState(false);
-  const [showProtectPanel, setShowProtectPanel] = useState(false);
-  const [protectedRepos, setProtectedRepos] = useState<ProtectedRepository[]>(() => {
-    try {
-      const raw = sessionStorage.getItem('vs_protected_repos');
-      if (raw) return JSON.parse(raw) as ProtectedRepository[];
-      const legacy = sessionStorage.getItem('vs_protected_repo');
-      return legacy ? [JSON.parse(legacy) as ProtectedRepository] : [];
-    } catch { return []; }
-  });
-  const [selectedRepoName, setSelectedRepoName] = useState<string | null>(() => {
-    try { return sessionStorage.getItem('vs_selected_repo'); } catch { return null; }
-  });
-  const [protectionLoading, setProtectionLoading] = useState(false);
-  const [hasCachedProtection, setHasCachedProtection] = useState(() => {
-    try { return Boolean(sessionStorage.getItem('vs_protected_repos') || sessionStorage.getItem('vs_protected_repo')); } catch { return false; }
-  });
-
-  const protectedRepo = protectedRepos.find((repo) => repo.repo === selectedRepoName) ?? protectedRepos.find((repo) => repo.repo === lastScan?.repo) ?? protectedRepos[0] ?? null;
-  const selectedRepo = selectedRepoName ?? protectedRepo?.repo ?? lastScan?.repo ?? null;
-  const selectedScan = lastScan?.repo === selectedRepo ? lastScan : null;
-  const securityScore = score(selectedScan) ?? (protectedRepo?.lastScore ?? null);
-  const critical = selectedScan?.findings.filter((f) => f.severity === 'Critical').length ?? protectedRepo?.criticalCount ?? 0;
-  const high = selectedScan?.findings.filter((f) => f.severity === 'High').length ?? protectedRepo?.highCount ?? 0;
-  const medium = selectedScan?.findings.filter((f) => f.severity === 'Medium').length ?? protectedRepo?.mediumCount ?? 0;
-  const totalFindings = selectedScan?.findings.length ?? (critical + high + medium);
-  const isClear = Boolean((selectedScan && totalFindings === 0) || (protectedRepo && !selectedScan && protectedRepo.lastScore >= 100 && totalFindings === 0));
-  const remaining = usage ? Math.max(0, (isPro ? PRO_SCAN_LIMIT : usage.scans_limit) - usage.scans_used) : null;
-  const hasProtection = protectedRepos.length > 0;
-  const repoName = selectedRepo ?? 'repository';
-  const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
-
-  useEffect(() => {
-    if (!session?.access_token) { setProtectionLoading(false); return; }
-    let cancelled = false;
-    const loadProtection = async () => {
-      let cachedAt = 0;
-      try { cachedAt = Number(sessionStorage.getItem('vs_protected_repos_cached_at') ?? 0); } catch { /* storage is optional */ }
-      if (Date.now() - cachedAt < PROTECTION_CACHE_TTL_MS && hasCachedProtection) {
-        setProtectionLoading(false);
-        return;
-      }
-      if (!cancelled) setProtectionLoading(true);
-      try {
-        const response = await fetch(`${apiBase}/api/protection`, { headers: { Authorization: `Bearer ${session.access_token}` }, cache: 'no-store' });
-        if (!response.ok) throw new Error('Could not load protection state');
-        const data = await response.json() as { repositories?: ProtectedRepository[] };
-        if (!cancelled) {
-          const next = Array.isArray(data.repositories) ? data.repositories : [];
-          setProtectedRepos(next);
-          setHasCachedProtection(next.length > 0);
-          try {
-            if (next.length) sessionStorage.setItem('vs_protected_repos', JSON.stringify(next));
-            else sessionStorage.removeItem('vs_protected_repos');
-            sessionStorage.removeItem('vs_protected_repo');
-            sessionStorage.setItem('vs_protected_repos_cached_at', String(Date.now()));
-          } catch { /* storage is optional */ }
-        }
-      } catch {
-        // Keep the last known state instead of flashing an incorrect empty state.
-      } finally {
-        if (!cancelled) setProtectionLoading(false);
-      }
-    };
-    void loadProtection();
-    const interval = window.setInterval(() => { void loadProtection(); }, PROTECTION_REFRESH_MS);
-    return () => { cancelled = true; window.clearInterval(interval); };
-  }, [session?.access_token, apiBase]);
-
-  useEffect(() => {
-    if (!protectedRepos.length) return;
-    const stillExists = selectedRepoName && protectedRepos.some((repo) => repo.repo === selectedRepoName);
-    const next = stillExists ? selectedRepoName : (lastScan?.repo && protectedRepos.some((repo) => repo.repo === lastScan.repo) ? lastScan.repo : protectedRepos[0].repo);
-    if (next !== selectedRepoName) setSelectedRepoName(next);
-    try { if (next) sessionStorage.setItem('vs_selected_repo', next); } catch { /* storage is optional */ }
-  }, [protectedRepos, selectedRepoName, lastScan?.repo]);
-
-  const selectRepository = (repo: ProtectedRepository) => {
-    setSelectedRepoName(repo.repo);
-    setShowRepository(false);
-    try { sessionStorage.setItem('vs_selected_repo', repo.repo); } catch { /* storage is optional */ }
-  };
-
-  const openSecurityCenter = () => {
-    if (!selectedScan) {
-      // A protected repository can have persisted finding counts even when its
-      // detailed scan is not the current last-scan record. Keep the CTA useful
-      // instead of hiding it; opening the latest report is the safest fallback.
-      onViewLastScan();
-      return;
-    }
-    onViewLastScan();
-    setShowRepository(true);
-  };
-
-  if (showRepository && selectedScan) return <RepositorySecurityCenter repo={selectedScan.repo} repoUrl={selectedScan.repoUrl} score={securityScore ?? 0} findings={selectedScan.findings} filesScanned={selectedScan.filesScanned} scannedAt={selectedScan.scannedAt} protected onBack={() => setShowRepository(false)} />;
-
+type Mode = 'new' | 'finish' | 'site' | 'foxy' | 'summary' | 'report' | null;
+function Tool({
+  icon,
+  name,
+  description,
+  status,
+  done,
+  children,
+}: {
+  icon: ReactNode;
+  name: string;
+  description: string;
+  status: string;
+  done?: boolean;
+  children: ReactNode;
+}) {
   return (
-    <section className="mt-12 sm:mt-16">
-      <div className="flex flex-col gap-8 lg:flex-row lg:items-end lg:justify-between">
+    <div className="vd-tool">
+      <span aria-hidden="true">{icon}</span>
+      <strong>{name}</strong>
+      <span>{description}</span>
+      <span className={'vd-status ' + (done ? 'vd-ready' : '')}>{status}</span>
+      <div>{children}</div>
+    </div>
+  );
+}
+function age(time?: string | null) {
+  if (!time || !Number.isFinite(Date.parse(time))) return 'Time unknown';
+  const mins = Math.max(0, Math.floor((Date.now() - Date.parse(time)) / 60000));
+  return mins < 1
+    ? 'Just now'
+    : mins < 60
+      ? mins + ' min ago'
+      : mins < 1440
+        ? Math.floor(mins / 60) + ' h ago'
+        : new Date(time).toLocaleDateString();
+}
+export function SecurityDashboard({
+  firstName,
+  onLastScan,
+}: {
+  firstName: string;
+  onLastScan?: () => void;
+}) {
+  const { user, session, usage, refreshUsage } = useAuth();
+  const uid = user!.id,
+    token = session?.access_token ?? '';
+  const state = useProjects(uid, token);
+  const { project, choices, loading, githubError, projectError } = state;
+  const repo = project?.repo ?? '';
+  const [mode, setMode] = useState<Mode>(null);
+  const foxy = useFoxyUsage(mode === 'foxy' ? token : '', true);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    if (!notice || mode) return;
+    const timeout = window.setTimeout(() => setNotice(''), 6000);
+    return () => window.clearTimeout(timeout);
+  }, [notice, mode]);
+  const [last, setLast] = useState<Baseline | null>(null);
+  const [lastAudit, setLastAudit] = useState<{ repo: string; report: Audit } | null>(null);
+  const task = useRef<AbortController | null>(null);
+  useEffect(() => () => task.current?.abort(), []);
+  useEffect(() => {
+    if (state.returned && !loading) {
+      setMode('new');
+      state.setReturned(false);
+    }
+  }, [state.returned, loading]);
+  const key = (repo: string, kind: string) => storageKey(uid, repo, kind);
+  const report = useMemo(
+    () => (last?.repo === repo ? last : readTab<Baseline>(storageKey(uid, repo, 'baseline'))),
+    [uid, repo, last],
+  );
+  const full = project && matchesBaseline(project, report);
+  const saved = useMemo(
+    () =>
+      !repo
+        ? null
+        : lastAudit?.repo === repo
+          ? lastAudit.report
+          : readTab<Audit>(storageKey(uid, repo, 'audit')),
+    [uid, repo, lastAudit],
+  );
+  const audit = validAudit(saved) ? saved : null;
+  const access = choices.includes(repo);
+  const active =
+    !loading && !!project && access && project.status === 'protected' && !projectError && !githubError;
+  const unknown = loading || !!githubError || !!projectError;
+  const [attestations, setAttestations] = useState<Record<string, boolean>>({});
+  const marked = !!project && (attestations[repo] ?? readTab<boolean>(key(repo, 'agent')) === true);
+  const count = (active ? 2 : 0) + (marked ? 1 : 0) + (audit ? 1 : 0);
+  const total = project ? project.criticalCount + project.highCount + project.mediumCount : 0;
+  const delta = !!project && project.lastEvent !== 'baseline';
+  const open = (next: Mode) => {
+    setError('');
+    setCopied('');
+    setMode(next);
+  };
+  const close = () => {
+    if (mode === 'foxy') setMode(null);
+    else open(null);
+  };
+  const review = () => {
+    open(full ? 'report' : 'summary');
+    if (full) window.scrollTo(0, 0);
+  };
+  const copy = async () => {
+    if (!installerEnabled) return;
+    try {
+      await navigator.clipboard.writeText(installCommand);
+      setCopied('Command copied.');
+    } catch {
+      setCopied('Clipboard unavailable. Select the command above to copy it manually.');
+    }
+  };
+  const run = async (label: string, work: (signal: AbortSignal) => Promise<void>) => {
+    if (task.current) return;
+    const controller = new AbortController();
+    task.current = controller;
+    setBusy(label);
+    setError('');
+    setNotice('');
+    try {
+      await work(controller.signal);
+    } catch (e) {
+      if (!controller.signal.aborted)
+        setError(
+          e instanceof Error ? e.message : 'Unable to confirm setup. Refresh and check the project.',
+        );
+    } finally {
+      task.current = null;
+      setBusy('');
+    }
+  };
+  const install = () =>
+    run('Opening GitHub…', async (signal) => {
+      const data = await projectRequest(apiUrl('/api/github/app/install-url'), token, undefined, signal);
+      if (!signal.aborted) window.location.assign(appInstallUrl(data.installUrl));
+    });
+  const add = () => {
+    if (!choices.length && !githubError) void install();
+    else open('new');
+  };
+  const connect = ({ repo: name, url, copy: wantCopy, baseline }: Setup) =>
+    run(baseline ? 'Scanning repository…' : 'Connecting…', async (signal) => {
+      if (baseline && projectError) throw Error('Refresh your project list before starting a new scan.');
+      if (baseline && !choices.includes(name)) throw Error('Refresh GitHub access before scanning.');
+      if (!baseline && !state.projects.some((p) => p.repo === name))
+        throw Error('Project unavailable. Refresh the list.');
+      if (wantCopy) void copy();
+      const messages: string[] = [];
+      if (baseline) {
+        const repoUrl = 'https://github.com/' + name;
+        const data = await projectRequest(apiUrl('/api/protection'), token, { repoUrl }, signal);
+        if (signal.aborted) return;
+        const result = baselineResult(repoUrl, data);
+        state.save(result.project);
+        setLast(result.report);
+        messages.push('Baseline saved. Push and PR checks configured.');
+        if (!writeTab(key(name, 'baseline'), result.report))
+          messages.push('Open this report before leaving the page. Browser storage is unavailable.');
+        void refreshUsage().catch(() => setError('Usage could not be refreshed.'));
+      }
+      state.select(name);
+      setMode(wantCopy ? 'foxy' : null);
+      if (url) {
+        setBusy('Auditing website…');
+        try {
+          const report = await projectRequest(apiUrl('/api/audit'), token, { url }, signal);
+          if (signal.aborted) return;
+          if (!validAudit(report)) throw Error('Could not confirm the audit report.');
+          setLastAudit({ repo: name, report });
+          messages.push(
+            writeTab(key(name, 'audit'), report)
+              ? 'Website audit complete.'
+              : 'Audit complete. Browser storage is unavailable.',
+          );
+        } catch (e) {
+          if (!signal.aborted)
+            setError('Website audit unconfirmed. ' + (e as Error).message + ' Retry from SUE.');
+        } finally {
+          if (!signal.aborted)
+            void refreshUsage().catch(() =>
+              setError((previous) => previous || 'Usage could not be refreshed.'),
+            );
+        }
+      }
+      setNotice(messages.join(' '));
+    });
+  const openAudit = () => {
+    if (audit && writeTab(key('', 'audit'), audit)) window.location.assign('/audit/report');
+    else setError('Enable session storage to open your audit report.');
+  };
+  const scan = () => connect({ repo, baseline: true, copy: false });
+  const configure = () => (project && access ? open('finish') : add());
+  const busyOrLoading = !!busy || loading;
+  const startLabel = loading
+    ? 'Loading…'
+    : choices.length || githubError
+      ? 'Protect a repository'
+      : 'Connect GitHub';
+  const status = unknown
+    ? 'Unconfirmed'
+    : active
+      ? 'Active'
+      : project
+        ? 'Access needed'
+        : 'Setup needed';
+  if (mode === 'report' && project && full && report)
+    return (
+      <div data-preserve-text="">
+        {report.coverageStatus !== 'complete' && (
+          <p role="status" className="border border-border p-3">
+            Full scan coverage is unconfirmed. Review the files scanned before relying on this report.
+          </p>
+        )}
+        <RepositorySecurityCenter
+          {...report}
+          score={project.lastScore}
+          protected={active}
+          onBack={close}
+        />
+      </div>
+    );
+  return (
+    <div className="vd" data-preserve-text="">
+      <header className="vd-top vd-between">
         <div>
-          <div className="flex flex-wrap items-center gap-3">
-            <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">Security command center</p>
-            <span className={`inline-flex items-center gap-1.5 border px-2 py-1 font-mono text-[9px] font-bold uppercase tracking-[0.12em] ${isPro ? 'border-primary/50 bg-primary/10 text-primary' : 'border-border bg-card text-muted-foreground'}`}>
-              {isPro && <Crown size={11} />} {isPro ? 'Pro' : 'Free'}
+          <div className="vd-label">
+            Security command center {usage?.plan && <span className="vd-plan">{usage.plan}</span>}
+          </div>
+          <h1>
+            {!loading && !project && !projectError ? 'Welcome' : 'Good to see you'}, {firstName}.
+          </h1>
+          <p>
+            {project
+              ? 'Manage protection for your connected codebase.'
+              : 'Scan your code and check every pull request from one place.'}
+          </p>
+        </div>
+        {project && (
+          <button className="vd-btn vd-red vd-lift" disabled={busyOrLoading} onClick={add}>
+            {choices.length ? <Plus /> : <Github />}
+            {startLabel}
+          </button>
+        )}
+      </header>
+      {(githubError || projectError) && (
+        <div className="vd-msg" role="alert">
+          {projectError} {githubError}{' '}
+          <button className="vd-link" disabled={busyOrLoading} onClick={state.refresh}>
+            Retry
+          </button>{' '}
+          {githubError && (
+            <button className="vd-link" disabled={busyOrLoading} onClick={install}>
+              Reconnect GitHub
+            </button>
+          )}
+        </div>
+      )}
+      {(notice || busy) && (
+        <div className="vd-msg" role="status">
+          {busy || notice}
+        </div>
+      )}
+      {error && !mode && (
+        <div role="alert" className="vd-msg">
+          {error}
+        </div>
+      )}
+      <div className="vd-summary">
+        <section className="vd-health">
+          <span className="vd-orbit" aria-hidden="true" />
+          <div className="vd-label">{delta ? 'Latest change score' : 'Security health'}</div>
+          {project ? (
+            <>
+              <div className="vd-score">
+                {project.lastScore}
+                <span> / 100</span>
+              </div>
+              <p>
+                {total
+                  ? total + (total === 1 ? ' finding needs' : ' findings need') + ' attention'
+                  : delta
+                    ? 'No new findings reported for this change'
+                    : 'No findings reported. Check scan coverage.'}
+              </p>
+            </>
+          ) : (
+            <>
+              <h2>
+                {loading
+                  ? 'Loading projects…'
+                  : projectError
+                    ? 'Projects unavailable'
+                    : 'Start with your code.'}
+              </h2>
+              <p>
+                {projectError
+                  ? 'Refresh to confirm your last scan.'
+                  : 'Your score appears after your first scan.'}
+              </p>
+            </>
+          )}
+          <button
+            className="vd-btn vd-red vd-lift"
+            disabled={busyOrLoading}
+            onClick={project ? review : projectError ? state.refresh : add}
+          >
+            {project
+              ? full && total
+                ? 'Review findings'
+                : full
+                  ? 'View report'
+                  : 'View summary'
+              : projectError
+                ? 'Retry'
+                : startLabel}
+            <ArrowRight size={21} />
+          </button>
+        </section>
+        <section className="vd-box vd-repo">
+          <div className="vd-between">
+            <span className="vd-label">{project ? 'Selected repository' : 'How setup works'}</span>
+            <Shield size={26} />
+          </div>
+          {project ? (
+            <>
+              <label className="vd-picker">
+                <Github size={28} fill="currentColor" />
+                <select
+                  disabled={!!busy}
+                  value={repo}
+                  aria-label="Selected repository"
+                  onChange={(e) => {
+                    state.select(e.target.value);
+                    setError('');
+                    setNotice('');
+                  }}
+                >
+                  {state.projects.map((p) => (
+                    <option key={p.repo} value={p.repo}>
+                      {p.repo.replace('/', ' / ')}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown />
+              </label>
+              <div className="vd-meta">
+                <GitBranch size={18} />
+                {delta ? project.lastEvent?.replace('_', ' ') : project.lastSha.slice(0, 7)} ·{' '}
+                {age(project.lastEventAt)}
+              </div>
+              <div className="vd-counts">
+                {(['Critical', 'High', 'Medium'] as const).map((name, i) => {
+                  const n = [project.criticalCount, project.highCount, project.mediumCount][i];
+                  return n > 0 ? (
+                    <span key={name}>
+                      <b style={i === 2 ? { background: '#efb015', color: '#181616' } : undefined}>
+                        {n}
+                      </b>{' '}
+                      {name}
+                    </span>
+                  ) : null;
+                })}
+                {!total && 'No reported findings'}
+              </div>
+              <div className="vd-between">
+                <button className="vd-link" onClick={review} disabled={!!busy}>
+                  {full ? 'View report' : 'View summary'} <ArrowUpRight size={18} />
+                </button>
+                <button className="vd-btn" disabled={busyOrLoading} onClick={access ? scan : add}>
+                  {access ? 'Scan again' : 'Restore access'}
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <ol className="vd-steps">
+                <li>
+                  {choices.length
+                    ? 'Choose from ' + choices.length + ' GitHub repositories.'
+                    : 'Choose which repositories GitHub can share.'}
+                </li>
+                <li>Turn on the scanner and PR reviews together.</li>
+                <li>Add a website or set up Foxy in your editor.</li>
+              </ol>
+              <a className="vd-link" href="/scan-public">
+                Scan a public repository once <ArrowUpRight size={18} />
+              </a>
+            </>
+          )}
+        </section>
+      </div>
+      <section className="vd-box vd-tools">
+        <div className="vd-between vd-tools-heading">
+          <div>
+            <div className="vd-label">Project setup</div>
+            <h2>Connected tools</h2>
+          </div>
+          <div className="vd-meter">
+            {unknown ? 'Status pending' : count + ' of 4 set up'}{' '}
+            <span aria-hidden="true">
+              {[1, 2, 3, 4].map((n) => (
+                <i key={n} className={!unknown && n <= count ? 'vd-on' : ''} />
+              ))}
             </span>
           </div>
-          <h1 className="mt-4 text-[42px] font-extrabold leading-[0.98] tracking-[-0.055em] sm:text-[58px]">Good to see you, {firstName}.</h1>
-          <p className="mt-4 max-w-[510px] text-[15px] leading-6 text-muted-foreground">Protect your code once, then let VibeGuard watch every push and pull request.</p>
         </div>
-        <button type="button" onClick={() => { onProtect(); setShowProtectPanel(true); }} disabled={isAtLimit} className="vg-button vg-focus inline-flex min-h-12 items-center justify-center gap-2 border-2 border-foreground bg-primary px-5 py-3 text-[13px] font-bold text-primary-foreground shadow-[4px_4px_0_hsl(var(--foreground))] transition-transform hover:-translate-y-0.5 active:translate-x-[3px] active:translate-y-[3px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-50">+ Protect repository <ArrowRight size={15} /></button>
+        <Tool
+          icon={<Scan />}
+          name="Repository Scanner"
+          description="Full codebase checks"
+          status={status}
+          done={active}
+        >
+          <button className="vd-link" disabled={busyOrLoading} onClick={active ? review : configure}>
+            {active ? (full ? 'View scan' : 'View summary') : 'Set up'} <ArrowUpRight size={17} />
+          </button>
+        </Tool>
+        <Tool
+          icon={<GitPullRequest />}
+          name="PR Review"
+          description="Checks on pull requests"
+          status={active ? 'Configured' : status}
+          done={active}
+        >
+          {active ? (
+            <a
+              className="vd-link"
+              target="_blank"
+              rel="noopener noreferrer"
+              href={project.repoUrl + '/pulls'}
+            >
+              View PRs <ArrowUpRight size={17} />
+            </a>
+          ) : (
+            <button className="vd-link" disabled={busyOrLoading} onClick={configure}>
+              Set up <ArrowUpRight size={17} />
+            </button>
+          )}
+        </Tool>
+        <Tool
+          icon={<Terminal className="vd-terminal" />}
+          name="Foxy MCP"
+          description="Review edits in your coding agent"
+          status={marked ? 'User confirmed' : installerEnabled ? 'Setup needed' : 'Manual setup'}
+          done={marked}
+        >
+          <button className="vd-btn vd-red" disabled={!!busy} onClick={() => open('foxy')}>
+            {marked ? 'Manage Foxy' : 'Connect Foxy'} <ArrowRight size={17} />
+          </button>
+        </Tool>
+        <Tool
+          icon={<Globe />}
+          name="SUE Product Audit"
+          description="Check your live website"
+          status={audit ? 'Audited in tab' : 'URL needed'}
+          done={!!audit}
+        >
+          {audit ? (
+            <button className="vd-link" disabled={!!busy} onClick={openAudit}>
+              View audit <ArrowUpRight size={17} />
+            </button>
+          ) : project ? (
+            <button className="vd-btn" disabled={!!busy} onClick={() => open('site')}>
+              Add website <ArrowRight size={17} />
+            </button>
+          ) : (
+            <a className="vd-btn" href="/audit">
+              Run audit <ArrowRight size={17} />
+            </a>
+          )}
+        </Tool>
+      </section>
+      <div className="vd-foot vd-between">
+        {project && (
+          <button className="vd-link" disabled={busyOrLoading} onClick={configure}>
+            {active ? 'Manage setup' : 'Connect tools'}
+          </button>
+        )}
+        {audit && (
+          <button className="vd-link" disabled={!!busy} onClick={() => open('site')}>
+            Change website or rerun audit
+          </button>
+        )}
+        {onLastScan && (
+          <button className="vd-link" onClick={onLastScan} disabled={!!busy}>
+            Previous standalone scan
+          </button>
+        )}
+        {project && (
+          <a className="vd-link" href="/scan-public">
+            Scan a public repository
+          </a>
+        )}
       </div>
-
-      {showProtectPanel && <ProtectRepositoryPanel onClose={() => setShowProtectPanel(false)} />}
-
-      <div className="mt-10 grid gap-4 lg:grid-cols-[1.55fr_1fr]">
-        <div className={`relative min-h-[270px] overflow-hidden border-2 p-6 shadow-[5px_5px_0_hsl(var(--primary))] sm:p-8 ${isClear ? 'border-[#8fa66b] bg-[#182015] text-background shadow-[5px_5px_0_#8fa66b]' : 'border-foreground bg-foreground text-background'}`}>
-          <div className={`absolute -right-14 -top-14 h-52 w-52 rounded-full border ${isClear ? 'border-[#8fa66b]/35' : 'border-primary/30'}`} />
-          <div className={`absolute right-2 top-2 h-36 w-36 rounded-full border ${isClear ? 'border-[#8fa66b]/30' : 'border-primary/25'}`} />
-          <div className={`absolute right-16 top-16 h-2.5 w-2.5 animate-pulse rounded-full ${isClear ? 'bg-[#b7ca83]' : 'bg-primary'}`} />
-          <div className="relative flex flex-wrap items-start justify-between gap-5">
-            <div>
-              <p className={`font-mono text-[10px] uppercase tracking-[0.16em] ${isClear ? 'text-[#b7ca83]' : 'text-primary'}`}>Security health</p>
-              {protectionLoading && !hasCachedProtection ? (
-                <div className="mt-6 flex h-[82px] items-center gap-4">
-                  <div className="relative flex h-16 w-16 items-center justify-center rounded-full border border-primary/35 bg-primary/[0.06]">
-                    <span className="absolute inset-2 animate-ping rounded-full border border-primary/25" />
-                    <span className="absolute h-2.5 w-2.5 animate-pulse rounded-full bg-primary" />
-                    <LoaderCircle size={27} className="relative animate-spin text-primary" />
-                  </div>
-                  <div>
-                    <p className="font-mono text-[12px] font-bold uppercase tracking-[0.12em] text-background">Syncing GitHub</p>
-                    <p className="mt-1 max-w-[190px] font-mono text-[9px] uppercase leading-4 tracking-[0.08em] text-background/45">Pulling your protected repositories…</p>
-                  </div>
-                </div>
-              ) : (
-                <div className="mt-7 flex items-end gap-2"><span className="text-[68px] font-black leading-none tracking-[-0.07em] sm:text-[76px]">{securityScore ?? '—'}</span><span className="mb-2 font-mono text-[11px] text-background/50">/100</span></div>
-              )}
-              {isClear && <p className="mt-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#d8e2bd]">No security findings detected</p>}
+      {project && (
+        <ProtectionActivity
+          key={repo}
+          session={session}
+          repository={project}
+          onUpdate={state.save}
+          onReview={() => open('summary')}
+          paused={!!busy}
+        />
+      )}
+      {(mode === 'new' || mode === 'finish' || mode === 'site') && (
+        <ProtectRepositoryPanel
+          key={mode === 'new' ? 'new' : repo}
+          websiteOnly={mode === 'site'}
+          project={mode === 'new' ? undefined : project}
+          choices={choices}
+          protectedRepos={state.projects}
+          busy={busy || (loading ? 'Refreshing…' : '')}
+          onRefresh={state.refresh}
+          onClose={close}
+          onSubmit={connect}
+          onInstall={install}
+          error={error || githubError || projectError}
+        />
+      )}
+      {mode === 'foxy' && (
+        <Panel title="Connect Foxy MCP" onClose={close} busy={false}>
+          <FoxyInstructions copied={copied} onCopy={copy} />
+          {project && (
+            <label className="vd-copy mt-4">
+              <input
+                type="checkbox"
+                checked={marked}
+                onChange={(e) => {
+                  const checked = e.target.checked;
+                  setAttestations((previous) => ({ ...previous, [repo]: checked }));
+                  writeTab(key(repo, 'agent'), checked);
+                }}
+              />
+              <span className="vd-wrap">
+                I’ve tested Foxy in {repo}.
+                <small className="block mt-1">
+                  Personal checklist for this tab. VibeSane can’t verify your local installation.
+                </small>
+              </span>
+            </label>
+          )}
+          {connectedMode && (
+            <div className="vd-msg">
+              {foxy.usage
+                ? foxy.usage.used +
+                  ' / ' +
+                  foxy.usage.limit +
+                  ' monthly requests. ' +
+                  (foxy.usage.active ? 'Key active. Local installation unconfirmed.' : 'Key inactive.')
+                : foxy.error
+                  ? 'Usage unavailable.'
+                  : 'Checking usage…'}{' '}
+              <button className="vd-link" onClick={foxy.refresh}>
+                Refresh
+              </button>{' '}
+              <a className="vd-link" href="/foxy#activity">
+                Activity
+              </a>
             </div>
-            <div className="flex flex-col items-end gap-2 text-right">
-              <span className={`inline-flex items-center gap-2 border px-3 py-1.5 font-mono text-[10px] uppercase tracking-[0.12em] ${isClear ? 'border-[#aebe8c]/80 bg-[#eef1e4]/15 text-[#d8e2bd]' : 'border-[#aebe8c]/70 bg-[#eef1e4]/10 text-[#d8e2bd]'}`}><span className="h-1.5 w-1.5 rounded-full bg-[#b7ca83]" />{protectionLoading && !hasCachedProtection ? 'Syncing…' : hasProtection ? (isClear ? 'Protected · Clean' : 'Protected') : 'Ready to protect'}</span>
-              <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-background/45">{hasProtection ? `${protectedRepos.length} repo${protectedRepos.length === 1 ? '' : 's'} protected · push + PR checks active` : protectionLoading ? 'Connecting to GitHub App…' : 'GitHub App connection required'}</span>
-            </div>
+          )}
+          {busy && <p role="status">{busy}</p>}
+          {error && <p role="alert">{error}</p>}
+        </Panel>
+      )}
+      {mode === 'summary' && project && (
+        <Panel title={repo} onClose={close} busy={!!busy}>
+          <div className="vd-stack">
+            <p>
+              {delta
+                ? 'Latest change only. Open GitHub for check details.'
+                : 'The complete findings list is available in the tab where the scan ran. Scan again to refresh it here.'}
+            </p>
+            <p>
+              {project.criticalCount} critical · {project.highCount} high · {project.mediumCount} medium
+            </p>
+            <a
+              className="vd-link"
+              href={project.repoUrl + (project.lastEvent === 'pull_request' ? '/pulls' : '/commits')}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              View on GitHub <ArrowUpRight size={16} />
+            </a>
+            <button className="vd-btn vd-red" disabled={busyOrLoading} onClick={access ? scan : add}>
+              {busy || (access ? 'Scan again' : 'Restore access')}
+            </button>
+            {error && <p role="alert">{error}</p>}
           </div>
-          <div className="relative mt-8 flex flex-wrap items-end justify-between gap-5 border-t border-background/15 pt-5">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-[10px] uppercase tracking-[0.1em] text-background/60"><span>{hasProtection ? `Protected · ${repoName}` : 'No repository protected yet'}</span><span>{selectedScan?.filesScanned ?? 0} files scanned</span><span>50 checks</span></div>
-            {totalFindings > 0 ? <button type="button" onClick={openSecurityCenter} className="vg-button vg-focus inline-flex items-center gap-2 border-2 border-background bg-primary px-4 py-2.5 text-[11px] font-bold uppercase tracking-[0.08em] text-primary-foreground shadow-[4px_4px_0_hsl(var(--background))]"><Wrench size={14} />Review &amp; fix findings<ArrowRight size={13} /></button> : selectedScan ? <span className="inline-flex items-center gap-2 border border-[#aebe8c]/70 bg-[#eef1e4]/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#d8e2bd]"><ShieldCheck size={13} />All clear</span> : hasProtection ? <span className="inline-flex items-center gap-2 border border-[#aebe8c]/70 bg-[#eef1e4]/15 px-3 py-2 font-mono text-[10px] uppercase tracking-[0.1em] text-[#d8e2bd]"><ShieldCheck size={13} />Protection active</span> : <button type="button" onClick={() => { onProtect(); setShowProtectPanel(true); }} disabled={isAtLimit} className="inline-flex items-center gap-2 border-2 border-background bg-primary px-4 py-2.5 font-mono text-[10px] font-bold uppercase tracking-[0.08em] text-primary-foreground shadow-[4px_4px_0_hsl(var(--background))] disabled:opacity-50">Connect GitHub &amp; protect <ArrowRight size={13} /></button>}
-          </div>
-        </div>
-
-        <div className={`border p-6 shadow-[3px_3px_0_hsl(var(--foreground)/0.08)] sm:p-7 ${isClear ? 'border-[#b7ca83] bg-[#f1f4e9]' : 'border-border bg-card'}`}>
-          <div className="flex items-start justify-between gap-4"><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Selected repository</p><ShieldCheck size={18} className={isClear ? 'text-[#66763e]' : 'text-muted-foreground'} /></div>
-          <p className="mt-7 truncate text-[18px] font-bold">{selectedRepo ?? 'No repository selected'}</p>
-          {protectedRepo && !selectedScan && <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">Protected · waiting for scan data</p>}
-          <div className="mt-3 flex flex-wrap gap-2 font-mono text-[10px] uppercase tracking-[0.1em]">{critical > 0 && <span className="border border-[#e5c8c1] bg-[#f6e9e5] px-2 py-1 text-[#963f34]">{critical} critical</span>}{high > 0 && <span className="border border-[#e7d3b3] bg-[#f8efe1] px-2 py-1 text-[#a06427]">{high} high</span>}{medium > 0 && <span className="border border-[#d2dbc1] bg-[#eef1e4] px-2 py-1 text-[#66763e]">{medium} medium</span>}{isClear && <span className="border border-[#b7ca83] bg-[#e4ead8] px-2 py-1 text-[#66763e]">0 findings · clear</span>}</div>
-          <button type="button" onClick={openSecurityCenter} disabled={!selectedScan && totalFindings === 0} className="vg-focus mt-8 inline-flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-[0.1em] text-primary disabled:opacity-40">View security center <ArrowRight size={12} /></button>
-        </div>
-      </div>
-
-      {hasProtection && <div className="mt-4 border border-border bg-card p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-4"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">Protected repositories</p><p className="mt-1 text-[12px] text-muted-foreground">Tap a repository to switch the dashboard.</p></div><span className="font-mono text-[11px] font-bold uppercase tracking-[0.1em]">{protectedRepos.length} / {isPro ? 5 : 1}</span></div>
-        <div className="mt-4 grid gap-2 sm:grid-cols-2">
-          {protectedRepos.map((repo) => {
-            const selected = repo.repo === selectedRepo;
-            return <button key={repo.repo} type="button" onClick={() => selectRepository(repo)} aria-pressed={selected} className={`group flex w-full items-center justify-between gap-3 border px-4 py-3 text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${selected ? 'border-primary bg-primary/[0.08] shadow-[3px_3px_0_hsl(var(--primary))]' : 'border-border bg-card hover:border-primary/60 hover:bg-primary/[0.03]'}`}>
-              <div className="min-w-0"><p className="truncate text-[12px] font-semibold">{repo.repo}</p><p className="mt-1 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground">Protected · baseline {repo.baselineSha.slice(0, 7)}</p></div>
-              <span className={`shrink-0 inline-flex items-center gap-1.5 font-mono text-[9px] uppercase tracking-[0.08em] ${selected ? 'text-primary' : 'text-[#66763e]'}`}><span className={`h-1.5 w-1.5 rounded-full ${selected ? 'bg-primary' : 'bg-[#8fa66b]'}`} />{selected ? 'Selected' : 'Active'}</span>
-            </button>;
-          })}
-        </div>
-      </div>}
-
-      {session && <FoxyCard key={session.user.id} token={session.access_token} />}
-      <ProtectionActivity session={session} />
-      <div className="mt-4 grid gap-4 sm:grid-cols-3">
-        <div className="border border-border bg-card p-5"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Repositories</p><p className="mt-3 text-[30px] font-black tracking-[-0.05em]">{protectedRepos.length}</p><p className="mt-1 text-[12px] text-muted-foreground">currently protected</p></div>
-        <div className={`border p-5 ${isClear ? 'border-[#b7ca83] bg-[#f1f4e9]' : 'border-border bg-card'}`}><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Findings</p><p className={`mt-3 text-[30px] font-black tracking-[-0.05em] ${isClear ? 'text-[#66763e]' : ''}`}>{totalFindings}</p><p className="mt-1 text-[12px] text-muted-foreground">{isClear ? 'all checks passed' : selectedScan ? 'from selected scan' : hasProtection ? 'waiting for scan data' : 'from latest scan'}</p></div>
-        <div className="border border-border bg-card p-5"><p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Scans remaining</p><p className="mt-3 text-[30px] font-black tracking-[-0.05em]">{remaining ?? '—'}</p><p className="mt-1 text-[12px] text-muted-foreground">this month · {isPro ? 'Pro' : 'Free'}</p></div>
-      </div>
-
-      <div className="mt-10 border-t border-border pt-8"><div className="flex items-center justify-between gap-4"><div><p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">Security coverage</p><h2 className="mt-2 text-[22px] font-bold tracking-[-0.03em]">50 checks, one clear signal.</h2></div><GitPullRequest size={20} className="hidden text-muted-foreground sm:block" /></div><div className="mt-6 grid gap-3 sm:grid-cols-2">{['Secrets & credentials', 'Database & RLS', 'Authentication', 'Injection & browser APIs'].map((label, index) => <div key={label} className="flex items-center gap-4 border border-border bg-card px-4 py-4"><span className="flex h-7 w-7 shrink-0 items-center justify-center border border-primary/30 bg-primary/[0.06] text-primary"><Check size={13} /></span><div className="min-w-0 flex-1"><p className="text-[12px] font-semibold">{label}</p><div className="mt-2 h-1.5 bg-muted"><div className="h-full bg-primary" style={{ width: `${[100, 96, 92, 88][index]}%` }} /></div></div><span className="font-mono text-[10px] text-muted-foreground">{[100, 96, 92, 88][index]}%</span></div>)}</div></div>
-    </section>
+        </Panel>
+      )}
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiUrl } from '@/lib/api';
 
+export const installerEnabled = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
 export const connectedMode = import.meta.env.VITE_FOXY_ACCOUNT_ENABLED === 'true';
 type Usage = { used: number; limit: number; active: boolean };
 

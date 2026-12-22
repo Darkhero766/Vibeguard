@@ -1,3 +1,4 @@
+import {storageKey} from "@/lib/projectSetup";
 import { useMemo, useState } from "react";
 import { ArrowRight, Check, Globe, Loader2, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
 import { Link } from "wouter";
@@ -70,7 +71,7 @@ export default function AuditPage() {
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data?.error || "Audit failed. Please try again.");
-      sessionStorage.setItem("vibesane:sue-report", JSON.stringify(data));
+      sessionStorage.setItem(storageKey(session.user.id, "", "audit"), JSON.stringify(data));
       await refreshUsage();
       window.location.assign("/audit/report");
     } catch (e) {

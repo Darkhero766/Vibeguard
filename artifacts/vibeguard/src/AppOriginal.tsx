@@ -766,7 +766,6 @@ function Home() {
   const canScan = useMemo(() => githubUrlPattern.test(repoUrl.trim()), [repoUrl]);
 
   const isUnlimited = user?.email === 'nightowlclub72@gmail.com';
-  const isAtLimit = !isUnlimited && !usageLoading && usage != null && usage.scans_used >= usage.scans_limit;
 
   // Load last scan from localStorage when user changes.
   useEffect(() => {
@@ -893,15 +892,15 @@ function Home() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background">
-      <Nav onReset={handleReset} />
+      <Nav onReset={handleReset} dashboard={!!user && showLanding} />
       <main className="flex-1 overflow-x-clip">
-        <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />
-        <div className="relative mx-auto w-full max-w-[1040px] px-5 sm:px-8">
+        {!user && <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />}
+        <div className={user && showLanding ? "relative mx-auto w-full max-w-[1180px] px-5 sm:px-8" : "relative mx-auto w-full max-w-[1040px] px-5 sm:px-8"}>
 
           {/* ── Landing ── */}
           {showLanding && (
-            <section className="vg-rise pb-4 pt-20 sm:pt-28">
-              <div className="relative max-w-[820px]">
+            <section className={user ? "pb-4 pt-8 sm:pt-11" : "vg-rise pb-4 pt-20 sm:pt-28"}>
+              <div className={user ? "relative" : "relative max-w-[820px]"}>
 
                 {/* ── LOGGED-OUT: full marketing hero (unchanged) ── */}
                 {!user && (
@@ -972,14 +971,9 @@ function Home() {
                 {/* ── LOGGED-IN: security command center ── */}
                 {user && (
                   <SecurityDashboard
+                    key={user.id}
                     firstName={firstName}
-                    lastScan={lastScan}
-                    usage={usage}
-                    isAtLimit={isAtLimit}
-                    onViewLastScan={handleViewLastScan}
-                    onProtect={() => {
-                      document.getElementById('repo-url')?.focus();
-                    }}
+                    onLastScan={lastScan && prevUserIdRef.current === user.id ? handleViewLastScan : undefined}
                   />
                 )}
 
@@ -997,8 +991,7 @@ function Home() {
                 )}
               </div>
 
-              <TrustBar />
-              <ChecksGrid />
+              {!user && <><TrustBar /><ChecksGrid /></>}
               <HowItWorks />
               {/* BottomCTA only for logged-out visitors */}
               {!user && <BottomCTA />}
@@ -1031,10 +1024,16 @@ function Home() {
 
 // ─── Router ──────────────────────────────────────────────────────────────────
 
+function AccountHome() {
+  const { user, authLoading } = useAuth();
+  if (authLoading) return <p role="status" className="sr-only">Loading workspace…</p>;
+  return <Home key={user?.id ?? "guest"} />;
+}
+
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Home} />
+      <Route path="/" component={AccountHome} />
       <Route path="/auth" component={AuthPage} />
       <Route path="/pricing" component={PricingPage} />
       <Route path="/terms" component={TermsPage} />
