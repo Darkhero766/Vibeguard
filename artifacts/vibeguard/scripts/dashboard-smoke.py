@@ -85,6 +85,28 @@ def route(r):
 
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+    visitor = browser.new_page(viewport=dict(width=1360,height=960))
+    visitor.route("**/*",route)
+    visitor.on("pageerror",lambda error:errors.append(str(error)))
+    visitor.set_default_timeout(5000)
+    visitor.goto(base)
+    visitor.locator("#report-example").wait_for()
+    assert visitor.locator('header [href="/audit"]').count() >= 1
+    assert visitor.locator('section[aria-labelledby="product-guide"] a').count()==3
+    assert visitor.locator('section[aria-labelledby="home-questions"] details').count()==5
+    visitor.screenshot(path=dist/"VibeSane_Home.png",full_page=True,animations="disabled")
+    for width in [320,390,768,1024,1380]:
+        visitor.set_viewport_size(dict(width=width,height=920))
+        for heading in ["report-example","product-guide","home-questions"]:
+            assert visitor.locator(f'section[aria-labelledby="{heading}"]').evaluate("el=>el.scrollWidth<=el.clientWidth+1"),(heading,width)
+        assert visitor.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+        assert visitor.locator(".vg-block-input").first.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+        assert visitor.locator("h1").first.evaluate("el=>el.clientHeight<=3*parseFloat(getComputedStyle(el).lineHeight)+2"),width
+        if width==390:
+            visitor.screenshot(path=dist/"VibeSane_Home_Mobile.png",full_page=True,animations="disabled")
+    visitor.locator("summary").first.click()
+    assert visitor.locator("details[open]").count()==1 and not posts and not errors
+    visitor.close()
     page = browser.new_page(viewport=dict(width=1380,height=1060))
     page.route("**/*",route)
     page.on("pageerror",lambda error:errors.append(str(error)))
@@ -130,6 +152,9 @@ with sync_playwright() as runtime:
     assert posts[1:]==[("/api/protection",{"repoUrl":"https://github.com/"+name}),("/api/audit",{"url":"https://app.example.test/"})]
     page.reload()
     button("Review findings").wait_for()
+    assert not page.locator("header[data-dashboard]").count()
+    assert page.locator('header [href="/audit"]').count() >= 1
+    assert not page.locator("#report-example").count()
     capture("VibeSane_Dashboard")
     page.set_viewport_size(dict(width=390,height=1540))
     capture("VibeSane_Mobile")
