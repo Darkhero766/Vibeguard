@@ -4,16 +4,19 @@ import {
   Check,
   Copy,
   FileSearch,
+  Github,
   GitPullRequest,
   Globe,
   ListChecks,
+  type LucideIcon,
+  Lock,
   Plus,
   Terminal,
 } from 'lucide-react';
 
 const eyebrow = 'flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary';
 const title =
-  'mt-4 max-w-xl font-sans text-[28px] font-bold leading-tight tracking-normal sm:text-[36px]';
+  'mt-4 max-w-2xl text-balance font-sans text-[28px] font-extrabold leading-tight tracking-normal sm:text-[36px]';
 
 export function ReportExample() {
   return (
@@ -68,9 +71,86 @@ export function ReportExample() {
   );
 }
 
+const steps = [
+  {
+    icon: Github,
+    surface: 'bg-[#f8dfc7]',
+    num: '01',
+    title: 'Paste your public repo URL',
+    desc: 'Drop in any public GitHub repository URL. No installation, no tokens, no permissions needed.',
+  },
+  {
+    icon: FileSearch,
+    surface: 'bg-[#e3def4]',
+    num: '02',
+    title: 'Review the security checks',
+    desc: 'Look for missing access policies, exposed credentials and risky database writes in supported files.',
+  },
+  {
+    icon: Lock,
+    surface: 'bg-[#cfe8dc]',
+    num: '03',
+    title: 'Get a plain-English report',
+    desc: 'Every finding includes a clear explanation, the exact file path, and the line number so you know exactly what to fix.',
+  },
+];
+
+const guideGrid = 'mt-10 grid gap-7 min-[900px]:grid-cols-3';
+const guideCard =
+  'flex min-w-0 flex-col items-start border-2 border-foreground p-6 shadow-[5px_5px_0_hsl(var(--foreground))] sm:p-7';
+const guideTitle = 'mt-6 text-balance font-sans text-xl font-extrabold leading-snug tracking-normal';
+const guideCopy = 'mt-2 text-sm leading-6 text-foreground/80';
+
+function GuideIcon({ icon: Icon }: { icon: LucideIcon }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="grid size-11 place-items-center border-2 border-foreground bg-card shadow-[2px_2px_0_hsl(var(--foreground))]"
+    >
+      <Icon size={22} strokeWidth={1.75} />
+    </span>
+  );
+}
+
+export function HowItWorks() {
+  return (
+    <section
+      id="how-it-works"
+      aria-labelledby="steps-heading"
+      className="mt-24 border-t border-border pt-16 pb-20"
+    >
+      <p className={eyebrow}>
+        <span className="h-px w-8 bg-primary" />
+        How it works
+      </p>
+      <h2 id="steps-heading" className={title}>
+        From a GitHub link to your first report.
+      </h2>
+      <ol className={guideGrid}>
+        {steps.map(({ icon, num, title, desc, surface }) => (
+          <li key={num} className={`${guideCard} ${surface}`}>
+            <div className="flex w-full items-center justify-between">
+              <GuideIcon icon={icon} />
+              <span
+                aria-hidden="true"
+                className="vg-display text-[46px] leading-none text-foreground/65"
+              >
+                {num}
+              </span>
+            </div>
+            <h3 className={guideTitle}>{title}</h3>
+            <p className={guideCopy}>{desc}</p>
+          </li>
+        ))}
+      </ol>
+    </section>
+  );
+}
+
 const products = [
   {
     icon: GitPullRequest,
+    surface: 'bg-[#f6e5af]',
     name: 'Repository Scanner',
     description: 'Scan a public repository once, or connect GitHub to check pushes and pull requests.',
     link: 'Scan a repository',
@@ -78,6 +158,7 @@ const products = [
   },
   {
     icon: Globe,
+    surface: 'bg-[#f4d9d5]',
     name: 'SUE Product Audit',
     description:
       'Review your public website for the privacy, terms and support information visitors need.',
@@ -86,6 +167,7 @@ const products = [
   },
   {
     icon: Terminal,
+    surface: 'bg-[#d5e6f4]',
     name: 'Foxy MCP',
     description:
       'Ask your coding agent to check local edits and review the same finding again after a fix.',
@@ -265,19 +347,17 @@ export function ProductGuide() {
         <h2 className={title} id="product-guide">
           What would you like to check?
         </h2>
-        <div className="mt-9 grid gap-5 lg:grid-cols-3">
-          {products.map(({ icon: Icon, name, description, link, href }) => (
+        <div className={guideGrid}>
+          {products.map(({ icon, name, description, link, href, surface }) => (
             <a
               key={name}
               href={href}
-              className="vg-focus group flex flex-col items-start border border-border bg-card p-6 transition-colors hover:border-primary/50 sm:p-7"
+              className={`${guideCard} ${surface} vg-focus group motion-safe:transition-transform motion-safe:hover:-translate-y-1`}
             >
-              <span className="grid h-11 w-11 place-items-center rounded-[9px] border border-primary/40 bg-primary/[0.06] text-primary">
-                <Icon size={22} strokeWidth={1.6} />
-              </span>
-              <h3 className="mt-5 font-sans text-lg font-bold tracking-normal">{name}</h3>
-              <p className="mb-7 mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
-              <span className="mt-auto inline-flex items-center gap-2 text-[13px] font-bold group-hover:text-primary">
+              <GuideIcon icon={icon} />
+              <h3 className={guideTitle}>{name}</h3>
+              <p className={`${guideCopy} mb-7`}>{description}</p>
+              <span className="mt-auto flex w-full items-center justify-between gap-3 border-t border-foreground/25 pt-4 text-sm font-bold underline-offset-4 group-hover:underline">
                 {link}
                 <ArrowRight size={15} />
               </span>

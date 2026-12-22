@@ -15,7 +15,7 @@ import { Footer } from '@/components/Footer';
 import { ScanProgress } from '@/components/ScanProgress';
 import { RepoPicker } from '@/components/RepoPicker';
 import { ReportEnhancements } from '@/components/ReportEnhancements';
-import { ProductGuide, ReportExample } from '@/components/HomeGuide';
+import { HowItWorks, ProductGuide, ReportExample } from '@/components/HomeGuide';
 import { SecurityDashboard } from '@/components/SecurityDashboard';
 
 // Point the generated API client at the correct API server.
@@ -578,59 +578,6 @@ function BottomCTA() {
         >
           See pricing
         </a>
-      </div>
-    </section>
-  );
-}
-
-// ─── How it works section ────────────────────────────────────────────────────
-
-function HowItWorks() {
-  const steps = [
-    {
-      icon: <Github size={22} strokeWidth={1.6} />,
-      num: '01',
-      title: 'Paste your public repo URL',
-      desc: 'Drop in any public GitHub repository URL. No installation, no tokens, no permissions needed.',
-    },
-    {
-      icon: <FileSearch size={22} strokeWidth={1.6} />,
-      num: '02',
-      title: 'Review the security checks',
-      desc: 'Look for missing access policies, exposed credentials and risky database writes in supported files.',
-    },
-    {
-      icon: <Lock size={22} strokeWidth={1.6} />,
-      num: '03',
-      title: 'Get a plain-English report',
-      desc: 'Every finding includes a clear explanation, the exact file path, and the line number so you know exactly what to fix.',
-    },
-  ];
-
-  return (
-    <section id="how-it-works" className="mt-24 border-t border-border pt-16 pb-20">
-      <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
-        <span className="inline-block h-px w-8 bg-primary" />
-        How it works
-      </div>
-      <h2 className="mt-5 max-w-xl font-sans text-[28px] leading-tight font-bold tracking-normal sm:text-[36px]">
-        From a GitHub link to your first report.
-      </h2>
-      <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
-        {steps.map((step) => (
-          <div key={step.num} className="border border-border bg-card p-7 transition-colors hover:border-primary/30 hover:bg-primary/[0.02]">
-            <div className="flex items-start justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[9px] border border-primary/40 bg-primary/[0.06] text-primary">
-                {step.icon}
-              </div>
-              <span className="text-[32px] font-black text-primary/20 tracking-normal leading-none">
-                {step.num}
-              </span>
-            </div>
-            <h3 className="mt-5 font-sans text-lg leading-snug font-bold tracking-normal">{step.title}</h3>
-            <p className="mt-2 text-[13px] leading-5.5 text-muted-foreground">{step.desc}</p>
-          </div>
-        ))}
       </div>
     </section>
   );
