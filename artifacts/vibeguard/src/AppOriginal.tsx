@@ -15,6 +15,7 @@ import { Footer } from '@/components/Footer';
 import { ScanProgress } from '@/components/ScanProgress';
 import { RepoPicker } from '@/components/RepoPicker';
 import { ReportEnhancements } from '@/components/ReportEnhancements';
+import { ProductGuide, ReportExample } from '@/components/HomeGuide';
 import { SecurityDashboard } from '@/components/SecurityDashboard';
 
 // Point the generated API client at the correct API server.
@@ -447,11 +448,11 @@ function TrustBar() {
     { icon: <Wifi size={12} strokeWidth={2} />, label: 'Results in seconds' },
   ];
   return (
-    <div className="mt-10 flex flex-wrap items-center gap-y-3 border-t border-border pt-7">
+    <div className="mt-10 grid grid-cols-2 items-center gap-y-3 border-t border-border pt-7 lg:flex">
       {items.map((item, i) => (
         <span key={item.label} className="flex items-center">
           {i > 0 && (
-            <span className="mx-4 h-3.5 w-px bg-border/80" aria-hidden="true" />
+            <span className="mx-4 hidden h-3.5 w-px bg-border/80 lg:block" aria-hidden="true" />
           )}
           <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
             <span className="text-primary">{item.icon}</span>
@@ -560,7 +561,7 @@ function BottomCTA() {
         Ship with confidence.<br className="hidden sm:block" /> Catch the bugs before your users do.
       </h2>
       <p className="mt-3 max-w-lg text-[14px] leading-6 text-muted-foreground">
-        No installation. No tokens. Paste a GitHub URL and get a security report in under 30 seconds. Free for your first scan.
+        Start with a public GitHub URL. Connect the GitHub App when you want checks on new pull requests.
       </p>
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <a
@@ -595,8 +596,8 @@ function HowItWorks() {
     {
       icon: <FileSearch size={22} strokeWidth={1.6} />,
       num: '02',
-      title: 'We scan for six security patterns',
-      desc: 'VibeGuard checks for RLS gaps, unauthenticated database writes, client-side service_role keys, unprotected SECURITY DEFINER functions, committed .env secrets, and real credentials hidden in .env.example files.',
+      title: 'Review the security checks',
+      desc: 'Look for missing access policies, exposed credentials and risky database writes in supported files.',
     },
     {
       icon: <Lock size={22} strokeWidth={1.6} />,
@@ -613,7 +614,7 @@ function HowItWorks() {
         How it works
       </div>
       <h2 className="mt-5 max-w-xl font-sans text-[28px] leading-tight font-bold tracking-normal sm:text-[36px]">
-        Security checks in seconds, not sprints.
+        From a GitHub link to your first report.
       </h2>
       <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
         {steps.map((step) => (
@@ -703,7 +704,7 @@ function ScanForm({
                 type="url"
                 value={repoUrl}
                 onChange={(e) => { setRepoUrl(e.target.value); setValidationError(''); }}
-                placeholder="https://github.com/owner/repository"
+                placeholder="https://github.com/org/repo"
                 className={`vg-focus vg-block-input h-14 w-full bg-card pl-11 pr-4 text-[14px] outline-none transition-colors placeholder:text-muted-foreground/60 ${validationError ? 'border-[#b56b5c]' : 'border-foreground focus:border-primary'}`}
               />
             </div>
@@ -892,36 +893,38 @@ function Home() {
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background">
-      <Nav onReset={handleReset} dashboard={!!user && showLanding} />
+      <Nav onReset={handleReset} />
       <main className="flex-1 overflow-x-clip">
-        {!user && <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />}
-        <div className={user && showLanding ? "relative mx-auto w-full max-w-[1180px] px-5 sm:px-8" : "relative mx-auto w-full max-w-[1040px] px-5 sm:px-8"}>
+        <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />
+        <div className="relative mx-auto w-full max-w-[1040px] px-5 sm:px-8">
 
           {/* ── Landing ── */}
           {showLanding && (
             <section className={user ? "pb-4 pt-8 sm:pt-11" : "vg-rise pb-4 pt-20 sm:pt-28"}>
-              <div className={user ? "relative" : "relative max-w-[820px]"}>
+              <div className="relative">
 
-                {/* ── LOGGED-OUT: full marketing hero (unchanged) ── */}
+                {/* ── LOGGED-OUT: public homepage ── */}
                 {!user && (
                   <>
                     <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
                       <span className="inline-block h-1.5 w-1.5 bg-primary" />
                       GitHub · source security
                     </div>
-                    <div className="pointer-events-none absolute -right-28 -top-24 hidden h-[270px] w-[480px] -rotate-[17deg] sm:block" aria-hidden="true">
-                      <div className="absolute right-0 top-8 h-5 w-[430px] bg-primary" />
-                      <div className="absolute right-[-18px] top-24 h-5 w-[430px] bg-accent" />
-                      <div className="absolute right-[-36px] top-40 h-5 w-[430px] bg-foreground" />
+                    <div className="mt-6 grid items-center gap-10 lg:grid-cols-[minmax(0,2.25fr)_1fr]">
+                      <h1 className="vg-display text-[clamp(32px,10.5vw,80px)] leading-[.94] tracking-[0.005em] lg:text-[76px]">
+                        Catch security bugs<br />vibecoding tools miss<br />
+                        <span className="text-primary">before you ship.</span>
+                      </h1>
+                      <div aria-hidden="true" className="pointer-events-none hidden -rotate-[17deg] space-y-8 lg:block">
+                        <div className="h-5 bg-primary" />
+                        <div className="h-5 translate-x-4 bg-accent" />
+                        <div className="h-5 translate-x-8 bg-foreground" />
+                      </div>
                     </div>
-                    <h1 className="vg-display relative mt-6 max-w-[790px] text-[58px] leading-[.84] tracking-[0.005em] sm:text-[104px]">
-                      Catch the security bugs<br className="hidden sm:block" /> vibecoding tools miss —<br className="hidden sm:block" />
-                      <span className="text-primary">before you ship.</span>
-                    </h1>
                     <p className="mt-6 max-w-[560px] text-[16px] leading-7 text-muted-foreground sm:text-[17px]">
-                      Six high-signal checks: missing RLS policies, unauthenticated database writes, client-side service keys, unprotected SECURITY DEFINER functions, committed secrets, and exposed credentials in <code className="font-mono text-[15px] text-foreground">.env.example</code> files — all in seconds.
+                      Check your GitHub repository for exposed keys, missing database policies and unprotected writes. See which files need attention before you merge.
                     </p>
-                    <form 
+                    <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         const val = new FormData(e.currentTarget).get('demo-url')?.toString();
@@ -934,33 +937,34 @@ function Home() {
                         <Github size={20} className="text-foreground/60" />
                         <input
                           name="demo-url"
+                          aria-label="GitHub repository URL"
                           type="url"
-                          placeholder="https://github.com/owner/repository"
-                          className="h-full flex-1 bg-transparent px-3 text-[15px] text-foreground placeholder:text-foreground/40 focus:outline-none"
+                          placeholder="https://github.com/org/repo"
+                          className="h-full min-w-0 flex-1 bg-transparent px-3 text-[15px] text-foreground placeholder:text-foreground/40 focus:outline-none"
                         />
                         <button
                           type="submit"
-                          className="vg-button h-full border-l-2 border-foreground bg-primary px-8 text-[15px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+                          className="vg-button h-full shrink-0 border-l-2 border-foreground bg-primary px-4 sm:px-8 text-[15px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
                         >
                           Scan
                         </button>
                       </div>
                       <p className="mt-2 text-[12px] text-muted-foreground">
-                        Free for logged-out preview · sign up for full results
+                        Sign up to scan this repository and view the report.
                       </p>
                     </form>
                     <div className="mt-8 flex flex-wrap items-center gap-3">
                       <Link
                         href="/auth?mode=signup"
-                        className="vg-button vg-focus inline-flex items-center gap-3 border border-primary bg-primary px-5 py-3.5 text-[13px] font-bold text-primary-foreground hover:bg-primary/90"
+                        className="vg-button vg-focus inline-flex items-center gap-2 border border-primary bg-primary px-3 sm:px-5 py-3.5 text-[13px] font-bold text-primary-foreground hover:bg-primary/90"
                       >
                         <KeyRound size={16} strokeWidth={2} />
-                        Sign up to scan — it's free
+                        Sign up free
                         <ArrowRight size={15} />
                       </Link>
                       <Link
                         href="/auth?mode=signin"
-                        className="vg-button vg-focus border border-border bg-card px-5 py-3.5 text-[13px] font-semibold text-foreground hover:border-primary/50"
+                        className="vg-button vg-focus border border-border bg-card px-3 sm:px-5 py-3.5 text-[13px] font-semibold text-foreground hover:border-primary/50"
                       >
                         Sign in
                       </Link>
@@ -993,8 +997,13 @@ function Home() {
 
               {!user && <><TrustBar /><ChecksGrid /></>}
               <HowItWorks />
-              {/* BottomCTA only for logged-out visitors */}
-              {!user && <BottomCTA />}
+              {!user && (
+                <>
+                  <ReportExample />
+                  <ProductGuide />
+                  <BottomCTA />
+                </>
+              )}
             </section>
           )}
 

@@ -5,7 +5,7 @@ import { useAuth } from '@/contexts/AuthContext';
 
 const ADMIN_EMAIL = 'nightowlclub72@gmail.com';
 
-export function Nav({ onReset, dashboard = false }: { onReset?: () => void; dashboard?: boolean } = {}) {
+export function Nav({ onReset }: { onReset?: () => void } = {}) {
   const { user, usage, signOut, hasGithubToken, disconnectGithub } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -35,18 +35,17 @@ export function Nav({ onReset, dashboard = false }: { onReset?: () => void; dash
   };
 
   return (
-    <header data-dashboard={dashboard || undefined} className="relative z-50 px-3 pt-3 sm:sticky sm:top-0 sm:px-5">
+    <header className="relative z-50 px-3 pt-3 sm:sticky sm:top-0 sm:px-5">
       <div className="mx-auto flex w-full max-w-[1040px] items-center justify-between gap-4 border-2 border-[#101111] bg-[#101111] px-4 py-3 text-[#f4f1ea] shadow-[5px_5px_0_#e34a3b] sm:px-6">
         <a href="/" onClick={(event) => { event.preventDefault(); handleLogoClick(); }} className="flex items-center gap-2.5 shrink-0"><span className="relative flex h-6 w-6 items-center justify-center border border-[#f4c842] text-[#f4c842]"><span className="absolute h-2.5 w-2.5 border border-[#f4c842]" /><span className="h-1 w-1 bg-[#f4c842]" /></span><span className="text-[15px] font-extrabold tracking-[-0.04em]">VibeSane</span></a>
         <nav className="hidden items-center gap-1 md:flex"><a href="/#how-it-works" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">How it works</a><Link href="/foxy" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">Foxy</Link><Link href="/pricing" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">Pricing</Link>{user && <Link href="/settings" className="px-3 py-2 font-mono text-[10px] uppercase tracking-[0.12em] text-[#b8bbb5] transition-colors hover:bg-[#f4c842] hover:text-[#101111]">Settings</Link>}</nav>
         <div className="hidden items-center gap-2 md:flex">
           {user ? <div className="relative">
             <button onClick={() => { setAccountOpen((o) => !o); setShowDisconnectConfirm(false); }} className="vg-button vg-focus flex items-center gap-2 border border-white/15 bg-white/10 px-3 py-2 text-[12px] font-medium text-white hover:border-[#f4c842]">
-              {dashboard && <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-[#f4f1ea] text-base font-extrabold text-[#161616]">{displayName.charAt(0).toUpperCase()}</span>}
-              <span className="max-w-[160px] truncate">{displayName}</span>{dashboard ? null : isUnlimited ? <span className="shrink-0 bg-[#f4c842] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#101111]">∞ unlimited</span> : scansRemaining !== null ? <span className="shrink-0 bg-[#f4c842] px-2 py-0.5 font-mono text-[10px] text-[#101111]">{scansRemaining} scan{scansRemaining !== 1 ? 's' : ''} left</span> : null}<ChevronDown size={13} className={`shrink-0 transition-transform ${accountOpen ? 'rotate-180' : ''}`} />
+              <span className="max-w-[160px] truncate text-muted-foreground">{displayName}</span>{isUnlimited ? <span className="shrink-0 bg-[#f4c842] px-2 py-0.5 font-mono text-[10px] font-semibold text-[#101111]">∞ unlimited</span> : scansRemaining !== null ? <span className="shrink-0 bg-[#f4c842] px-2 py-0.5 font-mono text-[10px] text-[#101111]">{scansRemaining} scan{scansRemaining !== 1 ? 's' : ''} left</span> : null}<ChevronDown size={13} className={`shrink-0 transition-transform ${accountOpen ? 'rotate-180' : ''}`} />
             </button>
             {accountOpen && <><div className="fixed inset-0 z-40" onClick={() => { setAccountOpen(false); setShowDisconnectConfirm(false); }} /><div className="absolute right-0 top-full z-50 mt-1.5 w-64 border border-[#303331] bg-[#171918] text-[#f4f1ea] shadow-lg">
-              <div className="border-b border-border p-3"><p className="truncate text-[11px] font-semibold text-white">{displayName}</p><p className="mt-0.5 font-mono text-[10px] text-[#d0d0ce]">{isUnlimited ? 'Unlimited scans · admin console' : `Scans remaining: ${scansRemaining ?? '—'}`}</p></div>
+              <div className="border-b border-border p-3"><p className="truncate text-[11px] font-semibold text-foreground">{displayName}</p><p className="mt-0.5 font-mono text-[10px] text-muted-foreground">{isUnlimited ? 'Unlimited scans · admin console' : `Scans remaining: ${scansRemaining ?? '—'}`}</p></div>
               {showDisconnectConfirm ? <div className="space-y-2.5 p-3"><p className="text-[11px] leading-5 text-foreground">This will remove VibeSane's access to your GitHub repositories. Continue?</p><div className="flex gap-2"><button onClick={handleDisconnectConfirm} disabled={disconnecting} className="vg-button vg-focus flex flex-1 items-center justify-center gap-1.5 border border-[#b56b5c] bg-[#f6e9e5] px-3 py-1.5 text-[11px] font-semibold text-[#7f3a31] disabled:opacity-50">{disconnecting ? <Loader2 size={11} className="animate-spin" /> : null}{disconnecting ? 'Disconnecting…' : 'Disconnect'}</button><button onClick={handleDisconnectCancel} disabled={disconnecting} className="vg-button vg-focus flex-1 border border-border bg-background px-3 py-1.5 text-[11px] font-medium text-muted-foreground hover:text-foreground">Cancel</button></div></div> : <div className="p-1.5">
                 <Link href="/settings" onClick={() => setAccountOpen(false)} className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"><Settings size={13} />Settings</Link>
                 {hasGithubToken && <button onClick={handleDisconnectClick} className="flex w-full items-center gap-2 px-2.5 py-2 text-left text-[12px] text-muted-foreground hover:bg-muted hover:text-foreground"><Github size={13} />Disconnect GitHub</button>}

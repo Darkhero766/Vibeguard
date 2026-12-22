@@ -268,18 +268,18 @@ export function SecurityDashboard({
           <div className="vd-label">
             Security command center {usage?.plan && <span className="vd-plan">{usage.plan}</span>}
           </div>
-          <h1>
+          <h1 className="vg-display">
             {!loading && !project && !projectError ? 'Welcome' : 'Good to see you'}, {firstName}.
           </h1>
           <p>
             {project
-              ? 'Manage protection for your connected codebase.'
+              ? 'Review your latest scan and manage checks for each repository.'
               : 'Scan your code and check every pull request from one place.'}
           </p>
         </div>
         {project && (
           <button className="vd-btn vd-red vd-lift" disabled={busyOrLoading} onClick={add}>
-            {choices.length ? <Plus /> : <Github />}
+            {choices.length ? <Plus size={16} /> : <Github />}
             {startLabel}
           </button>
         )}
@@ -341,32 +341,35 @@ export function SecurityDashboard({
               </p>
             </>
           )}
-          <button
-            className="vd-btn vd-red vd-lift"
-            disabled={busyOrLoading}
-            onClick={project ? review : projectError ? state.refresh : add}
-          >
-            {project
-              ? full && total
-                ? 'Review findings'
-                : full
-                  ? 'View report'
-                  : 'View summary'
-              : projectError
-                ? 'Retry'
-                : startLabel}
-            <ArrowRight size={21} />
-          </button>
+          <div className="vd-health-footer">
+            <span>{project ? (delta ? 'Changed files' : 'Repository scan') : 'GitHub setup'}</span>
+            <button
+              className="vd-btn vd-red vd-lift"
+              disabled={busyOrLoading}
+              onClick={project ? review : projectError ? state.refresh : add}
+            >
+              {project
+                ? full && total
+                  ? 'Review findings'
+                  : full
+                    ? 'View report'
+                    : 'View summary'
+                : projectError
+                  ? 'Retry'
+                  : startLabel}
+              <ArrowRight size={15} />
+            </button>
+          </div>
         </section>
         <section className="vd-box vd-repo">
           <div className="vd-between">
             <span className="vd-label">{project ? 'Selected repository' : 'How setup works'}</span>
-            <Shield size={26} />
+            <Shield size={18} />
           </div>
           {project ? (
             <>
               <label className="vd-picker">
-                <Github size={28} fill="currentColor" />
+                <Github size={18} />
                 <select
                   disabled={!!busy}
                   value={repo}
@@ -383,7 +386,7 @@ export function SecurityDashboard({
                     </option>
                   ))}
                 </select>
-                <ChevronDown />
+                <ChevronDown size={16} />
               </label>
               <div className="vd-meta">
                 <GitBranch size={18} />
@@ -394,11 +397,8 @@ export function SecurityDashboard({
                 {(['Critical', 'High', 'Medium'] as const).map((name, i) => {
                   const n = [project.criticalCount, project.highCount, project.mediumCount][i];
                   return n > 0 ? (
-                    <span key={name}>
-                      <b style={i === 2 ? { background: '#efb015', color: '#181616' } : undefined}>
-                        {n}
-                      </b>{' '}
-                      {name}
+                    <span key={name} data-level={name}>
+                      {n} {name}
                     </span>
                   ) : null;
                 })}
