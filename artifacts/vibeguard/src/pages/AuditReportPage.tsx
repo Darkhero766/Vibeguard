@@ -1,3 +1,5 @@
+import {storageKey, readTab, validAudit} from "@/lib/projectSetup";
+import {useAuth} from "@/contexts/AuthContext";
 import { useMemo, useState } from "react";
 import { ArrowLeft, Check, Copy, ExternalLink, ShieldAlert, Sparkles, Wand2 } from "lucide-react";
 import { Link } from "wouter";
@@ -175,12 +177,11 @@ export default function AuditReportPage() {
   const [masterCopied, setMasterCopied] = useState(false);
   const [filter, setFilter] = useState<"all" | Status>("all");
   const [showAllChecks, setShowAllChecks] = useState(false);
-  const [report] = useState<Report | null>(() => {
-    try {
-      const raw = sessionStorage.getItem("vibesane:sue-report");
-      return raw ? JSON.parse(raw) as Report : null;
-    } catch { return null; }
-  });
+  const { user, authLoading } = useAuth();
+  const report = useMemo(() => {
+    const saved = user ? readTab<Report>(storageKey(user.id, "", "audit")) : null;
+    return validAudit(saved) ? saved : null;
+  }, [user?.id]);
 
   const coreChecks = report?.coreChecks ?? report?.checks.filter((check) => CORE_CHECK_IDS.includes(check.id)) ?? [];
   const checks = useMemo(
@@ -199,6 +200,7 @@ export default function AuditReportPage() {
     window.setTimeout(() => setMasterCopied(false), 1800);
   };
 
+  if (authLoading) return <p role="status">Loading report…</p>;
   if (!report) {
     return <div className="min-h-[100dvh] bg-[#f3efe4] text-[#171916]"><Nav /><main className="mx-auto max-w-[900px] px-5 py-20"><div className="border-2 border-[#242522] bg-[#fffdf7] p-8 text-center shadow-[8px_8px_0_#e83a2f]"><ShieldAlert className="mx-auto text-[#e83a2f]" size={42} /><h1 className="mt-5 text-4xl font-extrabold">No SUE report found.</h1><p className="mt-3 text-sm text-[#62655d]">Run a new product audit to generate a report.</p><Link href="/audit" className="mt-6 inline-flex items-center gap-2 border-2 border-[#e83a2f] bg-[#e83a2f] px-5 py-3 text-sm font-bold text-white shadow-[4px_4px_0_#242522]"><ArrowLeft size={15} /> Back to SUE</Link></div></main><Footer /></div>;
   }

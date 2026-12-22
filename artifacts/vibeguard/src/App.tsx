@@ -28,7 +28,7 @@ function BrandMigration() {
       const nodes: Text[] = [];
       let node: Node | null;
       while ((node = walker.nextNode())) nodes.push(node as Text);
-      for (const text of nodes) if (text.nodeValue?.includes('VibeGuard')) text.nodeValue = text.nodeValue.replaceAll('VibeGuard', 'VibeSane');
+      for (const text of nodes) if (text.nodeValue?.includes('VibeGuard') && !text.parentElement?.closest('[data-preserve-text]')) text.nodeValue = text.nodeValue.replaceAll('VibeGuard', 'VibeSane');
       if (document.title.includes('VibeGuard')) document.title = document.title.replaceAll('VibeGuard', 'VibeSane');
     };
     replaceBrand();

@@ -1,0 +1,205 @@
+"""Offline Chromium test against the Vite output. Run from artifacts/vibeguard.
+
+VITE_SUPABASE_URL=https://fixture.supabase.co VITE_SUPABASE_ANON_KEY=fixture VITE_FOXY_BETA_INSTALL_ENABLED=true VITE_FOXY_ACCOUNT_ENABLED=true node_modules/.bin/vite build
+python scripts/dashboard-smoke.py
+Requires Python Playwright and Chromium. No production credentials, hosts or scans.
+"""
+import json
+import time
+import os
+from pathlib import Path
+from urllib.parse import urlparse, unquote
+from playwright.sync_api import sync_playwright
+
+dist = Path(__file__).resolve().parents[1] / "dist"
+base = "https://preview.test"
+uid = "00000000-0000-4000-8000-000000000001"
+user = dict(id=uid, email="fixture@example.test", user_metadata={"full_name":"Alex"},
+            app_metadata={"provider":"email"}, identities=[])
+auth = dict(access_token="test-only", refresh_token="test-refresh", expires_at=int(time.time())+3600, token_type="bearer", user=user)
+name = "AcmeLabs/Storefront"
+other = "team/example"
+repos = [{"fullName":name}, {"fullName":other}]
+projects = {}
+posts = []
+errors = []
+audit_error = False
+install_error = False
+failed_projects = False
+
+def protect(repo):
+    project = dict(repo=repo, repoUrl="https://github.com/"+repo, lastSha="fa921bc"+"1"*33, status="protected",
+                   lastScore=86, criticalCount=0, highCount=1, mediumCount=2, lastEvent="baseline",
+                   lastEventAt=time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime(time.time()-120)))
+    projects[repo] = project
+    return project
+
+def route(r):
+    parsed = urlparse(r.request.url)
+    path = unquote(parsed.path)
+    if parsed.hostname == "fixture.supabase.co":
+        if path == "/rest/v1/usage":
+            return r.fulfill(json=[dict(owner=uid,plan="pro",scans_used=1,scans_limit=10)])
+        return r.fulfill(json=user)
+    if parsed.hostname == "github.com" and path == "/apps/vibesane/installations/new":
+        # No request leaves the browser. Simulate returning with a signed state.
+        return r.fulfill(status=200,content_type="text/html",body="<p>Fixture approval</p>")
+    if parsed.hostname != "preview.test":
+        return r.abort()
+    if not path.startswith("/api/"):
+        file = dist/"public"/path.lstrip("/")
+        if file.is_file() and file.resolve().is_relative_to((dist/"public").resolve()):
+            return r.fulfill(path=file)
+        return r.fulfill(path=dist/"public/index.html")
+    if r.request.method == "POST":
+        posts.append((path,r.request.post_data_json))
+    if path == "/api/github/token/status":
+        return r.fulfill(json={"connected":False})
+    if path == "/api/github/app/install-url":
+        return r.fulfill(json=dict(installUrl="https://github.com/apps/vibesane/installations/new?state=fixture"))
+    if path == "/api/github/app/repos":
+        if install_error:
+            return r.fulfill(status=404,json={"error":"No installation"})
+        return r.fulfill(json=repos)
+    if path == "/api/github/app/complete":
+        return r.fulfill(json={"repositories":repos})
+    if path == "/api/foxy/account":
+        return r.fulfill(json=dict(used=1,limit=500,active=False))
+    if path == "/api/protection":
+        if r.request.method == "GET":
+            if failed_projects:
+                return r.fulfill(status=503,json={"error":"offline"})
+            return r.fulfill(json={"repositories":list(projects.values())})
+        p = protect(r.request.post_data_json["repoUrl"].split("github.com/")[1])
+        findings = [dict(id=str(i),filePath="src/test.ts",check="test",title="Sample "+str(i),
+                    line=i+1,severity=s,description="Example") for i,s in enumerate(["High","Medium","Medium"])]
+        return r.fulfill(json=dict(repository=p,baseline=dict(sha=p["lastSha"],filesScanned=32,findings=findings)))
+    if path.endswith("/events"):
+        return r.fulfill(json=dict(repository=projects[path[16:-7]],events=[]))
+    if path == "/api/audit":
+        if audit_error:
+            return r.fulfill(status=429,json={"error":"Audit limit reached."})
+        return r.fulfill(json=dict(url="https://app.example.test/",scannedAt="2026-12-21T18:00:00.000Z",score=100,coreChecks=[],
+                    checks=[dict(id="privacy",title="Privacy",status="pass",evidence=[],category="Privacy",applicability="applicable",confidence=1,severity="low",recommendation="OK",explanation="Example")],passed=1,missing=0,review=0,notApplicable=0))
+    return r.fulfill(status=404,json={})
+
+with sync_playwright() as runtime:
+    browser = runtime.chromium.launch(executable_path=os.environ.get("CHROMIUM_PATH"))
+    page = browser.new_page(viewport=dict(width=1380,height=1060))
+    page.route("**/*",route)
+    page.on("pageerror",lambda error:errors.append(str(error)))
+    page.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(auth))+")")
+    page.add_init_script("Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>{window.__testCopy=text}}})")
+    page.set_default_timeout(5000)
+    def button(label):
+        return page.get_by_role("button",name=label,exact=True)
+    def capture(which):
+        page.screenshot(path=dist/(which+".png"), animations="disabled")
+    install_error=True
+    page.goto(base)
+    button("Connect GitHub").wait_for()
+    assert not posts
+    install_error=False
+    button("Connect GitHub").click()
+    page.get_by_text("Fixture approval",exact=True).wait_for()
+    assert page.url=="https://github.com/apps/vibesane/installations/new?state=fixture"
+    page.goto(base+"/?installation_id=5&state=fixture&setup_action=install&keep=1")
+    page.locator("dialog").wait_for()
+    assert posts==[("/api/github/app/complete",{"installationId":5,"state":"fixture"})] and page.url.endswith("?keep=1")
+    if os.environ.get("TEST_LOCKED")=="1":
+        assert not page.locator("dialog input[type=checkbox]").count()
+        button("Close").click()
+        button("Connect Foxy").click()
+        page.get_by_text("Installation is disabled",exact=False).wait_for()
+        assert not button("Copy command").count() and not errors
+        print("Installer lock check passed.")
+        browser.close()
+        raise SystemExit(0)
+    page.locator("dialog select").select_option(label=name)
+    page.locator("dialog input[type=url]").fill("https://app.example.test")
+    page.locator("dialog input[type=checkbox]").check()
+    capture("VibeSane_Setup")
+    audit_error = True
+    button("Connect tools").click()
+    page.get_by_text("Connect Foxy MCP",exact=True).wait_for()
+    assert "install.sh" in page.locator("dialog code").first.inner_text()
+    assert "curl " in page.evaluate("window.__testCopy")
+    page.locator("dialog [role=alert]").wait_for()
+    assert "Audit limit reached" in page.locator("dialog [role=alert]").inner_text()
+    button("Close").click()
+    assert posts[1:]==[("/api/protection",{"repoUrl":"https://github.com/"+name}),("/api/audit",{"url":"https://app.example.test/"})]
+    page.reload()
+    button("Review findings").wait_for()
+    capture("VibeSane_Dashboard")
+    page.set_viewport_size(dict(width=390,height=1540))
+    capture("VibeSane_Mobile")
+    assert not errors,errors
+    for width in [320,360,390,768,821,1024,1380]:
+        page.set_viewport_size(dict(width=width,height=1024))
+        assert page.locator(".vd-tools").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+        assert page.locator(".vd-repo").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+    button("Review findings").click()
+    page.get_by_text("Repository security",exact=True).wait_for()
+    page.reload()
+    button("Add website").click()
+    page.locator("dialog input[type=url]").fill("https://app.example.test/?secret=data")
+    button("Run audit").click()
+    page.locator("dialog [role=alert]").wait_for()
+    assert len(posts)==3
+    audit_error=False
+    page.locator("dialog input[type=url]").fill("https://app.example.test/")
+    button("Run audit").click()
+    button("View audit").wait_for()
+    assert [path for path,_ in posts].count("/api/protection")==1
+    button("Connect Foxy").click()
+    page.locator("dialog input[type=checkbox]").check()
+    button("Close").click()
+    page.get_by_text("4 of 4 set up",exact=True).wait_for()
+    button("Protect a repository").click()
+    page.locator("dialog select").select_option(label=other)
+    button("Connect tools").click()
+    page.get_by_text("2 of 4 set up",exact=True).wait_for()
+    assert button("View audit").count()==0
+    page.locator(".vd-picker select").select_option(value=name)
+    page.get_by_text("4 of 4 set up",exact=True).wait_for()
+    button("View audit").click()
+    page.wait_for_url("**/audit/report")
+    page.locator("h1").first.wait_for()
+    assert "No SUE report found" not in page.locator("body").inner_text()
+    projects[name]["lastEvent"]="pull_request"
+    page.goto(base)
+    page.get_by_text("Latest change score",exact=True).wait_for()
+    assert not button("Review findings").count()
+    install_error=True
+    page.reload()
+    page.get_by_text("Access needed",exact=True).first.wait_for()
+    assert not page.get_by_text("Configured",exact=True).count()
+    projects.clear()
+    page.reload()
+    page.get_by_text("Start with your code.",exact=True).wait_for()
+    page.get_by_text("0 of 4 set up",exact=True).wait_for()
+    assert not button("View audit").count()
+    capture("VibeSane_First_Login")
+    failed_projects=True
+    page.reload()
+    page.get_by_text("Projects unavailable",exact=True).wait_for()
+    assert not page.locator(".vd-score").count()
+    failed_projects=False
+    install_error=False
+    page.goto(base+"/?setup_action=request")
+    page.get_by_text("GitHub approval is pending",exact=False).wait_for()
+    button("Retry").click()
+    button("Protect a repository").wait_for()
+    assert "setup_action" not in page.url
+    button("Protect a repository").click()
+    page.locator("dialog select").select_option(label=other)
+    page.locator("dialog input[type=url]").fill("https://app.example.test/")
+    page.locator("dialog input[type=checkbox]").check()
+    before=len(posts)
+    page.locator("dialog form").evaluate("(form)=>{form.requestSubmit();form.requestSubmit()}")
+    page.locator("dialog").get_by_text("Connect Foxy MCP",exact=True).wait_for()
+    button("Close").click()
+    button("View audit").wait_for()
+    assert [path for path,_ in posts[before:]]==["/api/protection","/api/audit"]
+    assert not errors,errors
+    print("Dashboard browser checks passed.")

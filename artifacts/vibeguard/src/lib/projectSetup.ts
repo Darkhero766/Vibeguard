@@ -1,0 +1,237 @@
+export type Project = {
+  repo: string;
+  repoUrl: string;
+  status: string;
+  lastScore: number;
+  lastSha: string;
+  criticalCount: number;
+  highCount: number;
+  mediumCount: number;
+  lastEvent?: string | null;
+  lastEventAt?: string | null;
+};
+export type Baseline = {
+  repo: string;
+  repoUrl: string;
+  revision: string;
+  scannedAt: string;
+  filesScanned: number;
+  coverageStatus: 'complete' | 'unconfirmed';
+  findings: Array<{
+    id: string;
+    severity: 'Critical' | 'High' | 'Medium';
+    title: string;
+    description: string;
+    filePath: string;
+    line: number;
+    check: string;
+  }>;
+};
+export const installCommand = 'curl -fsSL https://vibesane.app/install.sh | bash';
+export const repoUrlPattern =
+  /^https:\/\/github\.com\/(?!\.{1,2}\/)[-A-Za-z0-9_.]+\/(?!\.{1,2}$)[-A-Za-z0-9_.]+$/;
+export const storageKey = (uid: string, repo: string, kind: string) =>
+  'vs:project:' + JSON.stringify([uid, repo.toLowerCase(), kind]);
+export function readTab<T>(key: string): T | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) ?? 'null');
+  } catch {
+    return null;
+  }
+}
+export function writeTab(key: string, value: unknown) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+export function publicWebsite(input: string) {
+  let url: URL;
+  try {
+    url = new URL(input.trim());
+  } catch {
+    throw Error('Enter the full website address, including https://.');
+  }
+  if (
+    url.hostname.endsWith('.localhost') ||
+    url.hostname.endsWith('.local') ||
+    /^\d+\.\d+\.\d+\.\d+$/.test(url.hostname) ||
+    url.protocol !== 'https:' ||
+    url.username ||
+    url.password ||
+    url.search ||
+    url.hash ||
+    !url.hostname.includes('.')
+  )
+    throw Error('Use a public HTTPS address without credentials, query parameters or fragments.');
+  return url.href;
+}
+export function isProject(p: Project) {
+  return (
+    !!p &&
+    typeof p.repo === 'string' &&
+    repoUrlPattern.test('https://github.com/' + p.repo) &&
+    p.repoUrl === 'https://github.com/' + p.repo &&
+    typeof p.status === 'string' &&
+    typeof p.lastSha === 'string' &&
+    /^[\da-f]{40}$/i.test(p.lastSha) &&
+    [p.lastScore, p.criticalCount, p.highCount, p.mediumCount].every(
+      (n) => Number.isSafeInteger(n) && n >= 0,
+    ) &&
+    p.lastScore <= 100
+  );
+}
+function consistentFindings(p: Project, findings: Baseline['findings']) {
+  if (!Array.isArray(findings)) return false;
+  const counts = { Critical: 0, High: 0, Medium: 0 };
+  for (const f of findings) {
+    if (
+      !f ||
+      typeof f.title !== 'string' ||
+      typeof f.filePath !== 'string' ||
+      !Object.hasOwn(counts, f.severity)
+    )
+      return false;
+    counts[f.severity]++;
+  }
+  return (
+    counts.Critical === p.criticalCount && counts.High === p.highCount && counts.Medium === p.mediumCount
+  );
+}
+export function baselineResult(
+  repoUrl: string,
+  data: {
+    repository: Project;
+    baseline: Pick<Baseline, 'filesScanned' | 'findings'> & {
+      sha: string;
+      incomplete?: boolean;
+      coverageStatus?: string;
+    };
+  },
+) {
+  const p = data?.repository,
+    scan = data?.baseline;
+  if (
+    !isProject(p) ||
+    p.lastEvent !== 'baseline' ||
+    !p.lastEventAt ||
+    !Number.isFinite(Date.parse(p.lastEventAt)) ||
+    p.repoUrl !== repoUrl ||
+    p.status !== 'protected' ||
+    !scan ||
+    scan.incomplete ||
+    (scan.coverageStatus !== undefined && scan.coverageStatus !== 'complete') ||
+    scan.sha !== p.lastSha ||
+    !Number.isSafeInteger(scan.filesScanned) ||
+    scan.filesScanned <= 0 ||
+    !consistentFindings(p, scan.findings)
+  )
+    throw Error('Could not confirm the baseline. Refresh the project before retrying.');
+  const report: Baseline = {
+    repo: p.repo,
+    repoUrl,
+    revision: p.lastSha,
+    coverageStatus: scan.coverageStatus === 'complete' ? 'complete' : 'unconfirmed',
+    scannedAt: p.lastEventAt,
+    filesScanned: scan.filesScanned,
+    findings: scan.findings,
+  };
+  return { project: p, report };
+}
+export function matchesBaseline(project: Project, report: Baseline | null) {
+  return (
+    !!report &&
+    report.repo === project.repo &&
+    report.repoUrl === project.repoUrl &&
+    report.revision === project.lastSha &&
+    (report.coverageStatus === 'complete' || report.coverageStatus === 'unconfirmed') &&
+    project.lastEvent === 'baseline' &&
+    !!project.lastEventAt &&
+    report.scannedAt === project.lastEventAt &&
+    Number.isSafeInteger(report.filesScanned) &&
+    report.filesScanned > 0 &&
+    consistentFindings(project, report.findings)
+  );
+}
+export function appInstallUrl(raw: string) {
+  const url = new URL(raw);
+  if (
+    url.origin !== 'https://github.com' ||
+    url.username ||
+    url.password ||
+    !/^\/apps\/[\w-]+\/installations\/new$/.test(url.pathname) ||
+    !url.searchParams.get('state')
+  )
+    throw Error('Unexpected GitHub installation URL.');
+  return url.href;
+}
+export async function projectRequest(url: string, token: string, body?: object, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(body ? 150000 : 20000);
+  const response = await fetch(url, {
+    method: body ? 'POST' : 'GET',
+    cache: 'no-store',
+    redirect: 'error',
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    headers: {
+      Authorization: 'Bearer ' + token,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok || !data)
+    throw Object.assign(
+      Error(
+        typeof data?.error === 'string'
+          ? data.error.slice(0, 200)
+          : 'Unable to confirm this request. Refresh and try again.',
+      ),
+      { status: response.status },
+    );
+  return data;
+}
+
+export type Audit = { auditId?: string | null; url: string; scannedAt: string; checks: unknown[] };
+export function githubChoices(data: unknown): string[] {
+  if (
+    !Array.isArray(data) ||
+    !data.every(
+      (item) =>
+        item &&
+        typeof item.fullName === 'string' &&
+        repoUrlPattern.test('https://github.com/' + item.fullName),
+    )
+  )
+    throw Error('Invalid GitHub repository list.');
+  return [...new Set<string>(data.map((item) => item.fullName))];
+}
+export function projectList(data: { repositories: Project[] }) {
+  if (!Array.isArray(data?.repositories) || !data.repositories.every(isProject))
+    throw Error('Unable to confirm protected repositories.');
+  return data.repositories;
+}
+export function githubReturn(url: URL) {
+  const query = url.searchParams;
+  const action = query.get('setup_action');
+  if (action === 'request') return 'pending';
+  if (!query.has('installation_id') && action !== 'install') return null;
+  const installationId = Number(query.get('installation_id')),
+    state = query.get('state');
+  if (!state || !Number.isSafeInteger(installationId) || installationId <= 0)
+    throw Error('GitHub returned an incomplete connection. Reconnect GitHub.');
+  return { installationId, state };
+}
+export function validAudit(report: Audit | null): report is Audit {
+  return (
+    !!report &&
+    typeof report.url === 'string' &&
+    /^https?:\/\//.test(report.url) &&
+    typeof report.scannedAt === 'string' &&
+    Number.isFinite(Date.parse(report.scannedAt)) &&
+    Array.isArray(report.checks) &&
+    report.checks.length > 0 &&
+    report.checks.every((check) => check && typeof check === 'object' && 'id' in check)
+  );
+}
