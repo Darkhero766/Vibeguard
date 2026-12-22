@@ -53,7 +53,7 @@
 }
 .foxy-activity h2 {
   font: 800 clamp(23px, 3vw, 28px)/1.18 var(--app-font-sans, sans-serif);
-  letter-spacing: -.02em;
+  letter-spacing: normal;
   margin: 6px 0 12px;
 }
 .foxy-activity p { margin: 8px 0 16px; color: var(--fh-muted); }

@@ -114,7 +114,7 @@ export default function AffiliatePage() {
         <main className="flex flex-1 items-center justify-center px-5 py-20">
           <div className="w-full max-w-lg border-2 border-foreground bg-card p-8 shadow-[8px_8px_0_hsl(var(--foreground))]">
             <Gift className="text-primary" size={28} />
-            <h1 className="mt-5 text-3xl font-black tracking-[-0.05em]">Refer & Earn</h1>
+            <h1 className="mt-5 text-3xl font-black">Refer & Earn</h1>
             <p className="mt-3 text-sm leading-6 text-muted-foreground">Sign in to get your personal referral link and start earning $5 for every customer who upgrades.</p>
             <Link href="/auth?mode=signin" className="vg-button mt-7 inline-flex items-center gap-2 border border-primary bg-primary px-5 py-3 text-sm font-bold text-primary-foreground">Sign in to continue <ArrowRight size={15} /></Link>
           </div>
@@ -135,7 +135,7 @@ export default function AffiliatePage() {
               <span className="h-1.5 w-1.5 bg-primary" />
               VibeSane partner network
             </div>
-            <h1 className="vg-display mt-6 text-[58px] leading-[.84] tracking-[0.005em] sm:text-[92px]">Share security.<br /><span className="text-primary">Earn $5.</span></h1>
+            <h1 className="vg-display mt-6 text-[58px] leading-[1.06] sm:text-[92px]">Share security.<br /><span className="text-primary">Earn $5.</span></h1>
             <p className="mt-6 max-w-2xl text-[16px] leading-7 text-muted-foreground">Send developers your personal VibeSane link. When a referred customer starts the $10 subscription, you receive a one-time $5 commission.</p>
           </div>
 
@@ -177,7 +177,7 @@ export default function AffiliatePage() {
               <div key={item.label} className="border border-border bg-card p-5 shadow-[4px_4px_0_hsl(var(--foreground)/.08)]">
                 <div className="flex h-8 w-8 items-center justify-center border border-primary/40 bg-primary/[0.07] text-primary">{item.icon}</div>
                 <p className="mt-5 font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{item.label}</p>
-                <p className="mt-1 text-2xl font-black tracking-[-0.04em]">{item.value}</p>
+                <p className="mt-1 text-2xl font-black tracking-normal">{item.value}</p>
               </div>
             ))}
           </div>
@@ -185,7 +185,7 @@ export default function AffiliatePage() {
           <div className="mt-12 grid grid-cols-1 gap-5 lg:grid-cols-[1.2fr_.8fr]">
             <div className="border border-border bg-card">
               <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <div><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Referral activity</p><h2 className="mt-1 text-lg font-bold tracking-[-0.03em]">Your customers</h2></div>
+                <div><p className="font-mono text-[9px] uppercase tracking-[0.15em] text-muted-foreground">Referral activity</p><h2 className="mt-1 text-lg font-bold">Your customers</h2></div>
                 <button onClick={() => void load()} className="font-mono text-[10px] uppercase tracking-[0.1em] text-primary hover:underline">Refresh</button>
               </div>
               {loading ? <div className="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 size={15} className="animate-spin" /> Loading referrals…</div> : referrals.length === 0 ? (

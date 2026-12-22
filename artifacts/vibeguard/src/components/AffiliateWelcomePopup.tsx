@@ -59,7 +59,7 @@ export default function AffiliateWelcomePopup() {
         <div className="p-7 sm:p-8">
           <div className="flex h-12 w-12 items-center justify-center border-2 border-[#101111] bg-[#f4c842] shadow-[4px_4px_0_#101111]"><Gift size={23} strokeWidth={2.5} /></div>
           <div className="mt-6 font-mono text-[10px] font-bold uppercase tracking-[0.18em] text-[#6b6d68]">Welcome to VibeSane</div>
-          <h2 id="affiliate-popup-title" className="mt-2 max-w-[340px] text-[30px] font-black leading-[1.02] tracking-[-0.055em] sm:text-[34px]">Your account can make you money.</h2>
+          <h2 id="affiliate-popup-title" className="mt-2 max-w-[340px] text-[30px] font-black leading-[1.02] sm:text-[34px]">Your account can make you money.</h2>
           <p className="mt-4 max-w-[360px] text-[14px] leading-6 text-[#555853]">Invite friends to VibeSane. When someone you refer becomes a paid customer, you earn <strong className="text-[#101111]">$5</strong>.</p>
           <div className="mt-6 grid grid-cols-3 gap-2">
             <div className="border border-[#101111]/15 bg-white/70 p-3"><div className="font-mono text-[9px] uppercase tracking-[0.1em] text-[#777a74]">Share</div><div className="mt-1 text-[13px] font-bold">Your link</div></div>

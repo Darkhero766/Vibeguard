@@ -7,7 +7,7 @@ export function FoxyCard({ token }: { token: string }) {
   return (
     <section aria-label="Foxy MCP" className="my-7 grid gap-5 border-2 border-foreground bg-card p-5 shadow-[4px_4px_0_hsl(var(--primary))] sm:p-7 lg:grid-cols-[1fr_18rem]">
       <div>
-        <h2 className="flex items-center gap-3 text-2xl font-bold tracking-tight"><Terminal aria-hidden className="text-primary" />Foxy MCP</h2>
+        <h2 className="flex items-center gap-3 text-2xl font-bold"><Terminal aria-hidden className="text-primary" />Foxy MCP</h2>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">Check changed files in your coding agent and recheck the fix before you finish.</p>
         <div className="mt-4 flex flex-wrap gap-5 text-sm font-semibold">
           <a className="vg-focus inline-flex items-center gap-1 underline" href={usage?.active ? "/foxy#activity" : "/foxy"}>{usage?.active ? "View activity" : "Install & setup"} <ArrowUpRight size={15} /></a>

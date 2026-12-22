@@ -67,6 +67,8 @@ export default function FoxyPage() {
   const { session, authLoading } = useAuth();
   const [incoming, setIncoming] = useState<string | null>(null);
   useEffect(() => {
+    // On a direct visit the browser can look for the fragment before React mounts.
+    if (location.hash === '#install') document.getElementById('install')?.scrollIntoView();
     function readLink() {
       if (!location.hash.startsWith(reviewPrefix)) {
         setIncoming(null);
