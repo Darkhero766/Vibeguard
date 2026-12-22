@@ -193,7 +193,7 @@ function FindingCard({ finding, index }: { finding: Finding; index: number }) {
           </button>
         </div>
       </div>
-      <h3 className="mt-5 max-w-2xl text-[18px] font-bold leading-snug tracking-[-0.025em] sm:text-[20px]">
+      <h3 className="mt-5 max-w-2xl text-[18px] font-bold leading-snug sm:text-[20px]">
         {finding.title}
       </h3>
       <p className="mt-2.5 max-w-2xl text-[14px] leading-6 text-muted-foreground">
@@ -218,7 +218,7 @@ function CleanResult({ report }: { report: ScanReport }) {
       <div className="flex h-10 w-10 items-center justify-center rounded-[9px] border border-[#aebe8c] bg-[#66763e]/[0.06] text-[#66763e]">
         <ShieldCheck size={21} strokeWidth={1.6} />
       </div>
-      <h2 className="mt-6 text-[24px] font-bold tracking-[-0.035em]">No high-signal issues found.</h2>
+      <h2 className="mt-6 text-[24px] font-bold">No high-signal issues found.</h2>
       <p className="mt-2.5 max-w-xl text-[14px] leading-6 text-muted-foreground">
         VibeSane returned no findings from the checks completed on {report.filesScanned} files.
       </p>
@@ -239,7 +239,7 @@ function UpgradeWall() {
       <div className="flex h-10 w-10 items-center justify-center rounded-[9px] border border-[#d4a96a] bg-[#a06427]/[0.06] text-[#a06427]">
         <ShieldOff size={20} strokeWidth={1.6} />
       </div>
-      <h2 className="mt-6 text-[22px] font-bold tracking-[-0.03em] text-foreground">
+      <h2 className="mt-6 text-[22px] font-bold text-foreground">
         You've used your free scan.
       </h2>
       <p className="mt-2.5 max-w-lg text-[14px] leading-6 text-muted-foreground">
@@ -331,7 +331,7 @@ function Report({ report, onRescan, onCopy, copied, onBack }: {
               <span className="h-1.5 w-1.5 rounded-full bg-[#66763e]" />
               scan complete
             </div>
-            <h1 className="mt-4 break-all text-[26px] font-bold leading-tight tracking-[-0.04em] sm:text-[34px]">
+            <h1 className="mt-4 break-all text-[26px] font-bold leading-tight sm:text-[34px]">
               {report.repo}
             </h1>
             <a
@@ -418,7 +418,7 @@ function LastScanCard({ scan, onView }: { scan: ScanReport; onView: () => void }
         <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
           Last scan · {formatRelativeTime(scan.scannedAt)}
         </p>
-        <p className="mt-1 truncate text-[15px] font-bold tracking-[-0.02em] text-foreground">
+        <p className="mt-1 truncate text-[15px] font-bold tracking-normal text-foreground">
           {scan.repo}
         </p>
         <p className="mt-0.5 text-[12px] text-muted-foreground">
@@ -518,7 +518,7 @@ function ChecksGrid() {
         <span className="inline-block h-1.5 w-1.5 bg-[#f4c842]" />
         What VibeGuard catches
       </div>
-      <h2 className="vg-display mt-5 max-w-lg text-[42px] leading-[.86] tracking-[0.01em] sm:text-[64px]">
+      <h2 className="vg-display mt-5 max-w-lg text-[42px] leading-[1.06] sm:text-[64px]">
         50 checks. The signals that actually matter.
       </h2>
       <p className="mt-4 max-w-[520px] text-[14px] leading-6 text-[#a4aaa3]">
@@ -557,7 +557,7 @@ function BottomCTA() {
       <div className="mt-5 flex h-11 w-11 items-center justify-center rounded-[10px] border border-primary/40 bg-primary/[0.08] text-primary">
         <ShieldCheck size={22} strokeWidth={1.6} />
       </div>
-      <h2 className="vg-display mt-4 max-w-xl text-[42px] leading-[.86] tracking-[0.01em] sm:text-[64px]">
+      <h2 className="vg-display mt-4 max-w-xl text-[42px] leading-[1.06] sm:text-[64px]">
         Ship with confidence.<br className="hidden sm:block" /> Catch the bugs before your users do.
       </h2>
       <p className="mt-3 max-w-lg text-[14px] leading-6 text-muted-foreground">
@@ -623,7 +623,7 @@ function HowItWorks() {
               <div className="flex h-11 w-11 items-center justify-center rounded-[9px] border border-primary/40 bg-primary/[0.06] text-primary">
                 {step.icon}
               </div>
-              <span className="text-[32px] font-black text-primary/20 tracking-tighter leading-none">
+              <span className="text-[32px] font-black text-primary/20 tracking-normal leading-none">
                 {step.num}
               </span>
             </div>
@@ -911,7 +911,7 @@ function Home() {
                       GitHub · source security
                     </div>
                     <div className="mt-6 grid items-center gap-10 lg:grid-cols-[minmax(0,2.25fr)_1fr]">
-                      <h1 className="vg-display text-[clamp(32px,10.5vw,80px)] leading-[.94] tracking-[0.005em] lg:text-[76px]">
+                      <h1 className="vg-display text-[clamp(32px,10.5vw,80px)] leading-[1.06] lg:text-[76px]">
                         Catch security bugs<br />vibecoding tools miss<br />
                         <span className="text-primary">before you ship.</span>
                       </h1>

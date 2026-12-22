@@ -130,7 +130,7 @@ export default function SEOPage({ path }: { path: string }) {
             <div className="inline-flex items-center gap-2 font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-primary">
               <ShieldCheck size={14} /> {config.eyebrow}
             </div>
-            <h1 className="mt-6 text-4xl font-bold tracking-[-0.045em] sm:text-6xl">{config.heading}</h1>
+            <h1 className="mt-6 text-4xl font-bold sm:text-6xl">{config.heading}</h1>
             <p className="mt-6 max-w-2xl text-base leading-7 text-muted-foreground sm:text-lg">{config.intro}</p>
             <Link href="/auth?mode=signup" className="vg-button mt-8 inline-flex items-center gap-2 border border-primary bg-primary px-5 py-3 text-sm font-bold text-primary-foreground hover:bg-primary/90">
               {path === '/github-protection' ? 'Connect GitHub for PR review' : 'Scan your repository'} <ArrowRight size={16} />
@@ -142,7 +142,7 @@ export default function SEOPage({ path }: { path: string }) {
           <div className="mx-auto grid max-w-6xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-2 md:py-20">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">WHY VIBESANE</p>
-              <h2 className="mt-4 text-2xl font-bold tracking-[-0.035em] sm:text-3xl">Security that fits the way modern developers build.</h2>
+              <h2 className="mt-4 text-2xl font-bold sm:text-3xl">Security that fits the way modern developers build.</h2>
             </div>
             <ul className="space-y-4">
               {config.points.map((point) => (
@@ -158,7 +158,7 @@ export default function SEOPage({ path }: { path: string }) {
         <section className="mx-auto max-w-6xl px-5 py-16 sm:px-8 sm:py-20">
           <div className="border border-border bg-card p-7 sm:p-10">
             <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">READY TO CHECK YOUR CODE?</p>
-            <h2 className="mt-3 text-2xl font-bold tracking-[-0.035em]">Catch the problem while it is still easy to fix.</h2>
+            <h2 className="mt-3 text-2xl font-bold">Catch the problem while it is still easy to fix.</h2>
             <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Connect GitHub and let VibeSane add a security checkpoint to your development workflow.</p>
             <Link href="/auth?mode=signup" className="mt-6 inline-flex items-center gap-2 text-sm font-bold text-primary hover:underline">
               Get started with VibeSane <ArrowRight size={15} />

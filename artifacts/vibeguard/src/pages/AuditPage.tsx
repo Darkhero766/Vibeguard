@@ -89,7 +89,7 @@ export default function AuditPage() {
           <div className="border-2 border-[#242522] bg-[#f8f5ed] p-8 text-center text-[#171916] shadow-[8px_8px_0_#e83a2f]">
             <ShieldCheck className="mx-auto text-[#e83a2f]" size={42} />
             <p className="mt-5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#c92e25]">SUE / Product Audit</p>
-            <h1 className="mt-3 text-5xl font-extrabold tracking-[-0.05em]">Audit your product.</h1>
+            <h1 className="mt-3 text-5xl font-extrabold">Audit your product.</h1>
             <p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-[#50534d]">Sign in to check essential launch-readiness items on your deployed web product. Applicability varies by product, and results are evidence-based signals—not a compliance guarantee.</p>
             <Link href="/auth?mode=signin" className="mt-7 inline-flex items-center gap-2 border-2 border-[#e83a2f] bg-[#e83a2f] px-6 py-3 text-sm font-bold text-white shadow-[4px_4px_0_#242522]">Sign in <ArrowRight size={15} /></Link>
           </div>
@@ -111,7 +111,7 @@ export default function AuditPage() {
           </div>
           <div className="mt-5 grid gap-8 lg:grid-cols-[1fr_300px] lg:items-end">
             <div>
-              <h1 className="text-[clamp(40px,10vw,48px)] font-extrabold leading-[.94] tracking-[-0.05em] sm:text-[72px] sm:leading-[.88]">Is your product<br /><span className="text-[#66763e]">ready to ship?</span></h1>
+              <h1 className="text-[clamp(40px,10vw,48px)] font-extrabold leading-[1.06] sm:text-[72px]">Is your product<br /><span className="text-[#66763e]">ready to ship?</span></h1>
               <p className="mt-6 max-w-2xl text-[14px] leading-6 text-[#555850]">Scan a deployed website or app landing page for legal, privacy, consent, AI, payment and trust signals that are easy to miss before launch.</p>
             </div>
             <div className="border-2 border-[#0a0b0a] bg-[#101211] p-5 shadow-[6px_6px_0_#e83a2f]">
@@ -141,7 +141,7 @@ export default function AuditPage() {
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
               <div className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">What SUE checks</div>
-              <h2 className="mt-1 text-[32px] font-extrabold tracking-[-0.02em]">Six launch surfaces. One scan.</h2>
+              <h2 className="mt-1 text-[32px] font-extrabold">Six launch surfaces. One scan.</h2>
             </div>
             <p className="max-w-md text-[11px] leading-5 text-[#6b6e66]">Built for founders shipping fast, especially AI and vibe-coded products.</p>
           </div>

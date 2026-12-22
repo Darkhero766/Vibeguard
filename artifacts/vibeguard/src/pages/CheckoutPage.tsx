@@ -96,7 +96,7 @@ export default function CheckoutPage() {
               <span className="inline-block h-px w-8 bg-primary" />
               Pro checkout
             </div>
-            <h1 className="mt-5 text-[40px] font-extrabold tracking-[-0.05em] sm:text-[52px]">
+            <h1 className="mt-5 text-[40px] font-extrabold sm:text-[52px]">
               Get VibeSane Pro.
             </h1>
             <p className="mt-3 max-w-xl text-[14px] leading-6 text-muted-foreground">
@@ -108,11 +108,11 @@ export default function CheckoutPage() {
             <div className="flex flex-wrap items-start justify-between gap-5 border-b border-border pb-6">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Plan</p>
-                <h2 className="mt-2 text-[22px] font-bold tracking-[-0.03em]">VibeSane Pro</h2>
+                <h2 className="mt-2 text-[22px] font-bold">VibeSane Pro</h2>
                 <p className="mt-1 text-[13px] text-muted-foreground">10 complete scans/month · 5 repositories · reports · priority features</p>
               </div>
               <div className="text-right">
-                <p className="text-[30px] font-extrabold tracking-[-0.05em]">$12.00</p>
+                <p className="text-[30px] font-extrabold tracking-normal">$12.00</p>
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">per month</p>
               </div>
             </div>
@@ -125,7 +125,7 @@ export default function CheckoutPage() {
               <div className="border-t border-border pt-5">
                 <div className="flex items-end justify-between gap-4">
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Total</span>
-                  <span className="text-[36px] font-black tracking-[-0.05em]">${total.toFixed(2)}</span>
+                  <span className="text-[36px] font-black tracking-normal">${total.toFixed(2)}</span>
                 </div>
               </div>
             </div>

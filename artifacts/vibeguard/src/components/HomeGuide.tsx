@@ -1,4 +1,15 @@
-import { ArrowRight, FileSearch, GitPullRequest, Globe, Plus, Terminal } from 'lucide-react';
+import { useState } from 'react';
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  FileSearch,
+  GitPullRequest,
+  Globe,
+  ListChecks,
+  Plus,
+  Terminal,
+} from 'lucide-react';
 
 const eyebrow = 'flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary';
 const title =
@@ -14,7 +25,7 @@ export function ReportExample() {
         <p className={eyebrow}>
           <FileSearch size={15} /> Sample report
         </p>
-        <h2 id="report-example" className="vg-display mt-5 text-[44px] leading-[.95] sm:text-[62px]">
+        <h2 id="report-example" className="vg-display mt-5 text-[44px] leading-[1.06] sm:text-[62px]">
           What does a finding <span className="text-primary">look like?</span>
         </h2>
         <p className="mt-5 max-w-md text-[15px] leading-7 text-muted-foreground">
@@ -105,6 +116,144 @@ const questions = [
   ],
 ];
 
+const checklist = [
+  'Check which files the scan skipped.',
+  'Test that one account can’t read another’s data.',
+  'Rescan the changed files after your fix.',
+];
+
+const prompts = [
+  {
+    label: 'Review changes',
+    text: 'Use Foxy to scan my changed files. For each finding, show the file, line and evidence. List any files or checks that were skipped.',
+  },
+  {
+    label: 'Recheck a fix',
+    text: 'Use Foxy to recheck the earlier finding. Explain what changed, whether the issue still appears and what I need to test manually.',
+  },
+];
+
+const cardStyle =
+  'flex min-w-0 flex-col border-2 border-foreground p-6 shadow-[5px_5px_0_hsl(var(--foreground))] sm:p-8';
+const cardLabel = 'flex items-center gap-3 font-mono text-[11px] uppercase tracking-[0.15em]';
+const cardHeading = 'vg-display mb-5 mt-5 text-[40px] leading-[1.06] sm:text-[52px]';
+
+function MergeChecklist() {
+  const [checked, setChecked] = useState(() => checklist.map(() => false));
+  const count = checked.filter(Boolean).length;
+  return (
+    <article aria-labelledby="merge-checklist" className={`${cardStyle} bg-[#dce7cd] dark:bg-[#283523]`}>
+      <p className={cardLabel}>
+        <ListChecks size={20} aria-hidden="true" /> Manual checklist
+      </p>
+      <h2 className={cardHeading} id="merge-checklist">
+        Ready to merge?
+      </h2>
+      <div className="mb-6 divide-y divide-foreground/20 border-y border-foreground/20">
+        {checklist.map((item, index) => (
+          <label
+            key={item}
+            className="flex cursor-pointer items-start gap-3 py-4 text-sm font-semibold leading-6"
+          >
+            <input
+              type="checkbox"
+              className="vg-focus mt-0.5 size-5 shrink-0 cursor-pointer accent-foreground"
+              checked={checked[index]}
+              onChange={() =>
+                setChecked((items) => items.map((value, i) => (i === index ? !value : value)))
+              }
+            />
+            {item}
+          </label>
+        ))}
+      </div>
+      <div className="mt-auto flex items-center gap-4">
+        <span role="status" className="font-mono text-xs">
+          {count} of {checklist.length} checked
+        </span>
+        <div className="flex flex-1 gap-1" aria-hidden="true">
+          {checklist.map((item, index) => (
+            <span
+              key={item}
+              className={`h-2 flex-1 ${index < count ? 'bg-foreground' : 'bg-foreground/15'}`}
+            />
+          ))}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function PromptText({ text }: { text: string }) {
+  const [status, setStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('copied');
+    } catch {
+      setStatus('manual');
+    }
+  }
+  return (
+    <>
+      <p className="my-5 select-all border-l-2 border-foreground/40 pl-4 text-sm leading-6">{text}</p>
+      <div className="mt-auto flex flex-wrap items-center gap-x-6 gap-y-4">
+        <button
+          type="button"
+          onClick={copy}
+          className="vg-button vg-focus inline-flex items-center gap-2 border-foreground bg-foreground px-4 py-3 text-[13px] font-bold text-background"
+        >
+          {status === 'copied' ? (
+            <Check size={16} aria-hidden="true" />
+          ) : (
+            <Copy size={16} aria-hidden="true" />
+          )}
+          <span aria-live="polite">{status === 'copied' ? 'Copied' : 'Copy prompt'}</span>
+        </button>
+        <a
+          href="/foxy#install"
+          className="vg-focus inline-flex items-center gap-2 text-[13px] font-bold underline underline-offset-4"
+        >
+          Set up Foxy <ArrowRight size={15} aria-hidden="true" />
+        </a>
+      </div>
+      {status === 'manual' && (
+        <p role="status" className="mt-3 text-sm">
+          Select the prompt above and copy it manually.
+        </p>
+      )}
+    </>
+  );
+}
+
+function FoxyPrompts() {
+  const [prompt, setPrompt] = useState(prompts[0]);
+  return (
+    <article aria-labelledby="foxy-prompts" className={`${cardStyle} bg-[#dce6f2] dark:bg-[#232e40]`}>
+      <p className={cardLabel}>
+        <Terminal size={20} aria-hidden="true" /> Agent prompts
+      </p>
+      <h2 className={cardHeading} id="foxy-prompts">
+        Give Foxy a task
+      </h2>
+      <div role="group" aria-label="Choose a prompt" className="flex flex-wrap gap-2">
+        {prompts.map((option) => (
+          <button
+            key={option.label}
+            type="button"
+            aria-pressed={option === prompt}
+            onClick={() => setPrompt(option)}
+            className="vg-focus border border-foreground/50 px-3 py-2.5 text-[13px] font-bold hover:border-foreground aria-pressed:border-foreground aria-pressed:bg-background aria-pressed:shadow-[2px_2px_0_hsl(var(--foreground))]"
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <PromptText key={prompt.label} text={prompt.text} />
+    </article>
+  );
+}
+
 export function ProductGuide() {
   return (
     <>
@@ -135,6 +284,10 @@ export function ProductGuide() {
             </a>
           ))}
         </div>
+      </section>
+      <section aria-label="Before you merge" className="mb-16 grid gap-7 sm:mb-20 lg:grid-cols-2">
+        <MergeChecklist />
+        <FoxyPrompts />
       </section>
       <section
         aria-labelledby="home-questions"

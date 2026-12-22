@@ -89,14 +89,24 @@ with sync_playwright() as runtime:
     visitor.route("**/*",route)
     visitor.on("pageerror",lambda error:errors.append(str(error)))
     visitor.set_default_timeout(5000)
+    visitor.add_init_script("""Object.defineProperty(navigator, 'clipboard', {value: {writeText: async text => {
+        if (window.__denyCopy) throw new Error('Clipboard access denied')
+        window.__testCopy = text
+    }}})""")
     visitor.goto(base)
     visitor.locator("#report-example").wait_for()
     assert visitor.locator('header [href="/audit"]').count() >= 1
     assert visitor.locator('section[aria-labelledby="product-guide"] a').count()==3
     assert visitor.locator('section[aria-labelledby="home-questions"] details').count()==5
     visitor.screenshot(path=dist/"VibeSane_Home.png",full_page=True,animations="disabled")
+    cards = visitor.get_by_role("region", name="Before you merge")
+    cards.screenshot(path=dist/"VibeSane_Cards.png",animations="disabled")
     for width in [320,390,768,1024,1380]:
         visitor.set_viewport_size(dict(width=width,height=920))
+        assert cards.locator("article").evaluate_all("els=>els.length===2 && els.every(el=>el.scrollWidth<=el.clientWidth+1)"),width
+        assert cards.evaluate("el=>new Set([...el.children].map(child=>child.offsetTop)).size") == (1 if width>=1024 else 2),width
+        if width==390:
+            cards.screenshot(path=dist/"VibeSane_Cards_Mobile.png",animations="disabled")
         for heading in ["report-example","product-guide","home-questions"]:
             assert visitor.locator(f'section[aria-labelledby="{heading}"]').evaluate("el=>el.scrollWidth<=el.clientWidth+1"),(heading,width)
         assert visitor.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
@@ -104,8 +114,44 @@ with sync_playwright() as runtime:
         assert visitor.locator("h1").first.evaluate("el=>el.clientHeight<=3*parseFloat(getComputedStyle(el).lineHeight)+2"),width
         if width==390:
             visitor.screenshot(path=dist/"VibeSane_Home_Mobile.png",full_page=True,animations="disabled")
+    checks = cards.get_by_role("checkbox")
+    for index in range(3):
+        checks.nth(index).check()
+    assert cards.get_by_role("status").inner_text()=="3 of 3 checked"
+    checks.first.uncheck()
+    assert cards.get_by_role("status").inner_text()=="2 of 3 checked"
+    for task in ["Review changes", "Recheck a fix"]:
+        cards.get_by_role("button",name=task).click()
+        assert cards.get_by_role("button",name=task).get_attribute("aria-pressed")=="true"
+        cards.get_by_role("button",name="Copy prompt").click()
+        cards.get_by_role("button",name="Copied").wait_for()
+        assert visitor.evaluate("window.__testCopy")==cards.get_by_text("Use Foxy to").inner_text()
+    visitor.evaluate("window.__denyCopy=true")
+    cards.get_by_role("button",name="Review changes").click()
+    cards.get_by_role("button",name="Copy prompt").click()
+    cards.get_by_text("copy it manually",exact=False).wait_for()
     visitor.locator("summary").first.click()
     assert visitor.locator("details[open]").count()==1 and not posts and not errors
+    cards.get_by_role("link",name="Set up Foxy").click()
+    visitor.wait_for_url(base+"/foxy#install")
+    visitor.locator("#install").wait_for()
+    visitor.wait_for_function("document.getElementById('install').getBoundingClientRect().top < innerHeight")
+    for path in ["/","/pricing","/auth?mode=signin","/audit","/scan-public","/foxy","/refer",
+                 "/privacy","/terms","/accessibility","/contact","/security-disclosure"]:
+        visitor.goto(base+path)
+        visitor.locator("h1").first.wait_for()
+        visitor.evaluate("document.fonts.ready")
+        for width in [320,390,768,1024,1360]:
+            visitor.set_viewport_size(dict(width=width,height=950))
+            assert visitor.evaluate("document.documentElement.scrollWidth<=innerWidth"),(path,width)
+            crowded = visitor.locator("h1,h2,h3").evaluate_all("""headings => headings.filter(el => {
+                const css = getComputedStyle(el)
+                return el.clientWidth > 0 && (parseFloat(css.letterSpacing) < 0 ||
+                    parseFloat(css.lineHeight) < parseFloat(css.fontSize) ||
+                    (el.scrollWidth > el.clientWidth + 1 && !el.classList.contains('truncate')))
+            }).map(el => el.textContent.slice(0, 45))""")
+            assert not crowded,(path,width,crowded)
+    assert not posts and not errors,(posts,errors)
     visitor.close()
     page = browser.new_page(viewport=dict(width=1380,height=1060))
     page.route("**/*",route)
@@ -120,6 +166,7 @@ with sync_playwright() as runtime:
     install_error=True
     page.goto(base)
     button("Connect GitHub").wait_for()
+    assert not page.locator("#foxy-prompts, #merge-checklist").count()
     assert not posts
     install_error=False
     button("Connect GitHub").click()

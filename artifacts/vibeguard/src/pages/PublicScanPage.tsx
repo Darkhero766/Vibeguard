@@ -92,7 +92,7 @@ export default function PublicScanPage() {
 
         <header className="mt-8 max-w-3xl">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">Public repository scan</p>
-          <h1 className="mt-3 text-[34px] font-bold tracking-[-0.045em] sm:text-[48px]">Scan a repository without protecting it.</h1>
+          <h1 className="mt-3 text-[34px] font-bold sm:text-[48px]">Scan a repository without protecting it.</h1>
           <p className="mt-4 max-w-2xl text-[15px] leading-7 text-muted-foreground">Paste a public GitHub URL for a one-time security scan. This result is temporary and is not added to your protected repositories or saved as repository history.</p>
         </header>
 
@@ -138,7 +138,7 @@ export default function PublicScanPage() {
               <div className="flex flex-wrap items-start justify-between gap-5">
                 <div className="min-w-0">
                   <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-primary">Temporary scan result</p>
-                  <h2 className="mt-3 break-all text-[26px] font-bold tracking-[-0.035em]">{report.repo}</h2>
+                  <h2 className="mt-3 break-all text-[26px] font-bold">{report.repo}</h2>
                   <a href={report.repoUrl} target="_blank" rel="noreferrer" className="vg-focus mt-2 inline-flex max-w-full items-center gap-1.5 break-all font-mono text-[10px] text-muted-foreground underline underline-offset-4 hover:text-primary">{report.repoUrl}<ExternalLink size={11} /></a>
                 </div>
                 <div className={`flex h-14 w-14 items-center justify-center border ${clean ? 'border-[#aebe8c] bg-[#eef1e4] text-[#66763e]' : 'border-[#e5c8c1] bg-[#f6e9e5] text-[#963f34]'}`}>{clean ? <ShieldCheck size={24} /> : <ShieldAlert size={24} />}</div>

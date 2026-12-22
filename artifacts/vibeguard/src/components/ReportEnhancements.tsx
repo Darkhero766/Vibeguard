@@ -79,7 +79,7 @@ export function ReportEnhancements({ report }: { report: ReportLike }) {
         <div className="border border-border bg-card p-6">
           <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Security score</p>
           <div className="mt-4 flex items-end gap-2">
-            <span className="text-[54px] font-black leading-none tracking-[-0.07em]">{score}</span>
+            <span className="text-[54px] font-black leading-none tracking-normal">{score}</span>
             <span className="mb-1 font-mono text-[11px] text-muted-foreground">/100</span>
           </div>
           <p className="mt-2 text-[12px] font-semibold text-foreground">{scoreLabel}</p>
@@ -92,7 +92,7 @@ export function ReportEnhancements({ report }: { report: ReportLike }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Security checks</p>
-              <p className="mt-1 text-[18px] font-bold tracking-[-0.025em]">{TOTAL_CHECKS} checks active</p>
+              <p className="mt-1 text-[18px] font-bold tracking-normal">{TOTAL_CHECKS} checks active</p>
             </div>
             <span className="font-mono text-[11px] text-muted-foreground">{report.filesScanned} files analyzed</span>
           </div>
@@ -119,7 +119,7 @@ export function ReportEnhancements({ report }: { report: ReportLike }) {
               <ShieldCheck size={17} className="text-primary" />
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">Fix all findings</p>
             </div>
-            <h3 className="mt-4 text-[24px] font-black tracking-[-0.04em] sm:text-[30px]">One prompt. Every fix.</h3>
+            <h3 className="mt-4 text-[24px] font-black sm:text-[30px]">One prompt. Every fix.</h3>
             <p className="mt-2 max-w-xl text-[13px] leading-5 text-muted-foreground">
               We bundle all {report.findings.length} findings, exact file locations, evidence, and concrete remediation instructions into one prompt you can paste into your coding agent.
             </p>
