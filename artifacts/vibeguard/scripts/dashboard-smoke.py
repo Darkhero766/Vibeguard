@@ -98,11 +98,23 @@ with sync_playwright() as runtime:
     assert visitor.locator('header [href="/audit"]').count() >= 1
     assert visitor.locator('section[aria-labelledby="product-guide"] a').count()==3
     assert visitor.locator('section[aria-labelledby="home-questions"] details').count()==5
+    steps = visitor.locator("#how-it-works li")
+    products = visitor.locator('section[aria-labelledby="product-guide"] a')
+    assert steps.count()==3
+    assert products.evaluate_all("els=>els.map(el=>el.pathname)")==["/scan-public","/audit","/foxy"]
+    surfaces = visitor.locator('#how-it-works li, section[aria-labelledby="product-guide"] a')
+    colors = surfaces.evaluate_all("els=>els.map(el=>getComputedStyle(el).backgroundColor)")
+    assert len(set(colors))==6 and "rgba(0, 0, 0, 0)" not in colors
     visitor.screenshot(path=dist/"VibeSane_Home.png",full_page=True,animations="disabled")
     cards = visitor.get_by_role("region", name="Before you merge")
     cards.screenshot(path=dist/"VibeSane_Cards.png",animations="disabled")
-    for width in [320,390,768,1024,1380]:
+    for width in [320,390,768,899,900,980,1024,1380]:
         visitor.set_viewport_size(dict(width=width,height=920))
+        for group in (steps,products):
+            rows = group.evaluate_all("els=>new Set(els.map(el=>el.offsetTop)).size")
+            assert rows==(1 if width>=900 else 3),(width,rows)
+            assert group.evaluate_all("""els=>els.every(el=>el.scrollWidth<=el.clientWidth+1 &&
+                el.getBoundingClientRect().right+5<=innerWidth && getComputedStyle(el).boxShadow!=='none')"""),width
         assert cards.locator("article").evaluate_all("els=>els.length===2 && els.every(el=>el.scrollWidth<=el.clientWidth+1)"),width
         assert cards.evaluate("el=>new Set([...el.children].map(child=>child.offsetTop)).size") == (1 if width>=1024 else 2),width
         if width==390:
@@ -202,12 +214,21 @@ with sync_playwright() as runtime:
     assert not page.locator("header[data-dashboard]").count()
     assert page.locator('header [href="/audit"]').count() >= 1
     assert not page.locator("#report-example").count()
+    recent = page.get_by_role("heading",name="Recent checks").locator("xpath=ancestor::section[1]")
+    frame = """el=>{const s=getComputedStyle(el);return [s.border,s.boxShadow]}"""
+    expected = recent.evaluate(frame)
+    assert expected[0].startswith("2px solid") and "4px 4px 0px 0px" in expected[1]
+    assert page.locator(".vd-repo").evaluate(frame)==page.locator(".vd-tools").evaluate(frame)==expected
+    assert page.locator(".vd-top h1 bdi").inner_text()=="Alex"
     capture("VibeSane_Dashboard")
     page.set_viewport_size(dict(width=390,height=1540))
     capture("VibeSane_Mobile")
     assert not errors,errors
-    for width in [320,360,390,768,821,1024,1380]:
+    greeting = page.locator(".vd-top h1")
+    greeting.locator("bdi").evaluate("el=>el.textContent='longaccountname0123456789'.repeat(2)")
+    for width in [320,360,390,768,821,980,1024,1380]:
         page.set_viewport_size(dict(width=width,height=1024))
+        assert greeting.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert page.locator(".vd-tools").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert page.locator(".vd-repo").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
     button("Review findings").click()

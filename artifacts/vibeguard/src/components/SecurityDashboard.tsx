@@ -268,8 +268,9 @@ export function SecurityDashboard({
           <div className="vd-label">
             Security command center {usage?.plan && <span className="vd-plan">{usage.plan}</span>}
           </div>
-          <h1 className="vg-display">
-            {!loading && !project && !projectError ? 'Welcome' : 'Good to see you'}, {firstName}.
+          <h1>
+            {!loading && !project && !projectError ? 'Welcome' : 'Good to see you'},{' '}
+            <bdi>{firstName}</bdi>.
           </h1>
           <p>
             {project

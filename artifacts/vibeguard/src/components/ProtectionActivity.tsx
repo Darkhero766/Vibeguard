@@ -196,7 +196,7 @@ export function ProtectionActivity({
         </div>
       )}
 
-      <section className="mt-10 border-2 border-foreground bg-card shadow-[4px_4px_0_hsl(var(--foreground))]">
+      <section className="vd-box mt-10">
         <div className="p-6 sm:p-7">
           <div className="flex items-center justify-between">
             <div>

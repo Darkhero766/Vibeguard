@@ -57,10 +57,16 @@
   overflow-wrap: anywhere;
 }
 .vd-top h1 {
-  font-size: clamp(42px, 6vw, 58px);
   margin: 16px 0 12px;
-  line-height: 1.08;
-  letter-spacing: 0.02em;
+  font: 800 clamp(30px, 4vw, 44px) / 1.2 var(--app-font-sans);
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-wrap: balance;
+}
+.vd-top h1 bdi {
+  background: linear-gradient(hsl(var(--accent) / 0.65) 0 0) left 90% / 100% 0.19em no-repeat;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
 }
 .vd-top p {
   max-width: 510px;
@@ -146,8 +152,8 @@
 }
 .vd-box {
   color: var(--ink);
-  border: 1px solid var(--line);
-  box-shadow: 3px 3px hsl(var(--foreground) / 0.08);
+  border: 2px solid var(--ink);
+  box-shadow: 4px 4px var(--ink);
   background: hsl(var(--card));
   min-width: 0;
 }
@@ -455,7 +461,6 @@
   user-select: all;
 }
 .vd-panel {
-  border: 2px solid var(--ink);
   box-shadow: 5px 5px var(--ink);
 }
 .vd-panel h2 {
