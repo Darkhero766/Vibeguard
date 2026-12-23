@@ -21,8 +21,7 @@ import {
   Terminal,
   Workflow,
 } from 'lucide-react';
-import { Nav } from '@/components/Nav';
-import { Footer } from '@/components/Footer';
+import { HomeLayout } from '@/components/HomeLayout';
 
 const INSTALL_ENABLED = import.meta.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
 
@@ -68,7 +67,9 @@ export default function FoxyPage() {
   const [incoming, setIncoming] = useState<string | null>(null);
   useEffect(() => {
     // On a direct visit the browser can look for the fragment before React mounts.
-    if (location.hash === '#install') document.getElementById('install')?.scrollIntoView();
+    if (location.hash === '#install' || location.hash === '#verification-replay') {
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+    }
     function readLink() {
       if (!location.hash.startsWith(reviewPrefix)) {
         setIncoming(null);
@@ -98,23 +99,17 @@ export default function FoxyPage() {
   };
 
   return (
-    <div className="foxy-page foxy-home min-h-screen">
-      <Nav />
-      <ProductNavigation current="/foxy" />
-      <main>
+    <HomeLayout className="foxy-home">
         <section className="foxy-home-hero">
-          <div className="foxy-home-hero-inner">
+          <div className="home-wrap foxy-home-hero-inner">
             <div className="foxy-home-copy">
-              <div className="foxy-home-kicker"><i /> VIBESANE / FOXY <b>·</b> Beta 0.7.0-beta.13</div>
-              <p className="foxy-home-eyebrow">Security for the code your agent writes</p>
+              <div className="home-label">Foxy MCP <span className="border border-current px-2 py-1 text-[10px] tracking-widest">Beta 0.7.0-beta.13</span></div>
               <h1 className="foxy-home-title">
                 Your agent writes code.<br />
-                <span>Foxy checks the work.</span>
+                <span>Foxy checks the work.</span>
               </h1>
               <p className="foxy-home-description">
-                A local-first security verification layer for AI coding workflows.
-                Inspect generated changes, understand the evidence, and verify
-                remediation before delivery.
+                Review your agent’s edits locally, see where each finding comes from and recheck the code after a fix.
               </p>
               <div className="foxy-home-actions">
                 <a href="#install" className="foxy-home-button foxy-home-button-primary">
@@ -156,13 +151,13 @@ export default function FoxyPage() {
               </>}
             </div>
           </div>
-          <div className="foxy-home-agent-strip">
+          <div className="home-wrap foxy-home-agent-strip">
             <span>BUILT FOR AI-ASSISTED DEVELOPMENT</span>
             <div><b>CODEX CLI</b><i /><b>CLAUDE CODE</b><i /><b>CURSOR</b></div>
           </div>
         </section>
 
-        <section className="foxy-home-intro foxy-home-wrap">
+        <section className="foxy-home-intro home-wrap">
           <div>
             <p className="foxy-home-section-label">01 / THE IDEA</p>
             <h2 className="foxy-home-heading">Move fast.<br /><span>Keep the evidence.</span></h2>
@@ -181,7 +176,7 @@ export default function FoxyPage() {
         </section>
 
         <section className="foxy-home-review-section" aria-labelledby="foxy-review-heading">
-          <div className="foxy-home-review-layout foxy-home-wrap">
+          <div className="foxy-home-review-layout home-wrap">
             <div className="foxy-home-review-copy">
               <p className="foxy-home-section-label">02 / PRODUCT WALKTHROUGH</p>
               <h2 id="foxy-review-heading" className="foxy-home-heading">
@@ -198,8 +193,7 @@ export default function FoxyPage() {
                 <span><Check size={14} /> Review before remediation</span>
               </div>
               <p className="foxy-home-review-footnote">
-                The interface at right is a static example, not a live scan or a claim
-                about measured detection accuracy.
+                This preview uses sample data. It doesn’t measure detection accuracy.
               </p>
             <details id="verification-replay" className="foxy-replay"><summary>Replay a verified beta.9 MCP session</summary>
               <ol><li>The installed MCP scanned a synthetic JavaScript file and reported <code>eval_usage</code>.</li>
@@ -270,10 +264,10 @@ export default function FoxyPage() {
           </div>
         </section>
 
-        <section className="foxy-home-feature-section">
-          <div className="foxy-home-wrap">
-            <div className="foxy-home-section-label foxy-home-section-label-dark"><i /> 03 / THE SECURITY BOUNDARY</div>
-            <h2 className="foxy-home-feature-title">Small surface.<br />Clear responsibility.</h2>
+        <section className="foxy-home-feature-section home-wrap">
+          <div>
+            <div className="foxy-home-section-label">03 / THE SECURITY BOUNDARY</div>
+            <h2 className="foxy-home-feature-title">What Foxy checks</h2>
             <p className="foxy-home-feature-description">
               Keep the verifier independent from the agent that produced the code.
               Foxy reports what it can verify—and keeps incomplete coverage visible.
@@ -282,11 +276,10 @@ export default function FoxyPage() {
               {FEATURES.map((feature) => {
                 const Icon = feature.icon;
                 return (
-                  <article className="foxy-home-feature-card" key={feature.number}>
-                    <div className="foxy-home-feature-card-top"><span>{feature.number}</span><Icon size={19} /></div>
+                  <article className="foxy-home-feature-card home-sheet" key={feature.number}>
+                    <div className="foxy-home-feature-card-top"><span className="home-icon"><Icon size={19} /></span><span aria-hidden="true" className="vg-display text-[40px] leading-none opacity-60">{feature.number}</span></div>
                     <h3>{feature.title}</h3>
                     <p>{feature.text}</p>
-                    <div className="foxy-home-feature-line" />
                   </article>
                 );
               })}
@@ -294,10 +287,10 @@ export default function FoxyPage() {
           </div>
         </section>
 
-        <section id="how-it-works" className="foxy-home-how foxy-home-wrap">
+        <section id="how-it-works" className="foxy-home-how home-wrap">
           <div>
             <p className="foxy-home-section-label">04 / THE LOOP</p>
-            <h2 className="foxy-home-heading">From first draft<br />to verified change.</h2>
+            <h2 className="foxy-home-heading">From first draft<br />to recheck.</h2>
           </div>
           <div className="foxy-home-steps">
             <article><span>01</span><div><h3>Connect</h3><p>Choose your agent and review the project-level configuration plan before approving changes.</p></div></article>
@@ -307,7 +300,7 @@ export default function FoxyPage() {
         </section>
 
         <section className="foxy-home-hosts">
-          <div className="foxy-home-wrap foxy-home-hosts-inner">
+          <div className="home-wrap foxy-home-hosts-inner">
             <div>
               <p className="foxy-home-section-label foxy-home-section-label-dark">05 / AGENT CONNECTIONS</p>
               <h2 className="foxy-home-feature-title">Fits into<br />your workflow.</h2>
@@ -324,8 +317,8 @@ export default function FoxyPage() {
           </div>
         </section>
 
-        <section id="install" className="foxy-home-install-section foxy-home-wrap">
-          <div className="foxy-home-install-shell">
+        <section id="install" className="foxy-home-install-section home-wrap">
+          <div className="foxy-home-install-shell home-sheet">
             <div className="foxy-home-install-copy">
               <p className="foxy-home-section-label">06 / INSTALL FOXY</p>
               <h2 className="foxy-home-heading">One command.<br /><span>Your approval.</span></h2>
@@ -399,8 +392,11 @@ export default function FoxyPage() {
           </p>
         </section>
 
+        <div className="home-wrap mt-[var(--section-gap)]">
+          <ProductNavigation current="/foxy" />
+        </div>
         <section className="foxy-home-final">
-          <div className="foxy-home-wrap foxy-home-final-inner">
+          <div className="home-wrap foxy-home-final-inner">
             <div>
               <p className="foxy-home-section-label">VIBESANE / FOXY</p>
               <h2 className="foxy-home-heading">Build with your agent.<br /><span>Ship with evidence.</span></h2>
@@ -408,8 +404,6 @@ export default function FoxyPage() {
             <a href="#install" className="foxy-home-button foxy-home-button-primary">Choose your agent <ArrowRight size={15} /></a>
           </div>
         </section>
-      </main>
-      <Footer />
-    </div>
+    </HomeLayout>
   );
 }

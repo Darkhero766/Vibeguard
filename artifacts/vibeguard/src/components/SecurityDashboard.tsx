@@ -84,7 +84,15 @@ export function SecurityDashboard({
   const uid = user!.id,
     token = session?.access_token ?? '';
   const state = useProjects(uid, token);
-  const { project, choices, loading, githubError, projectError } = state;
+  const {
+    project,
+    choices,
+    loading,
+    readingProjects,
+    saved: lastCheck,
+    githubError,
+    projectError,
+  } = state;
   const repo = project?.repo ?? '';
   const [mode, setMode] = useState<Mode>(null);
   const foxy = useFoxyUsage(mode === 'foxy' ? token : '', true);
@@ -305,15 +313,37 @@ export function SecurityDashboard({
       )}
     </header>
   );
+  const canRetryRead =
+    state.slow &&
+    !busy &&
+    !mode &&
+    !new URLSearchParams(window.location.search).has('installation_id') &&
+    !new URLSearchParams(window.location.search).has('setup_action');
   const connection = loading ? (
-    <div className="vd-connection vd-box" role="status">
+    <div className="vd-connection vd-refresh" role="status">
       <span className="vd-spinner" aria-hidden="true" />
       <div>
-        <strong>{state.slow ? 'Still connecting…' : 'Loading projects…'}</strong>
+        <strong>
+          {state.slow
+            ? 'Still connecting…'
+            : readingProjects
+              ? 'Refreshing projects…'
+              : 'Checking GitHub access…'}
+        </strong>
         {state.slow && (
-          <p>The first connection can take about a minute. This page will update automatically.</p>
+          <p>
+            {readingProjects
+              ? 'Your projects will update automatically.'
+              : 'Waiting for GitHub access confirmation.'}{' '}
+            You can use the tools below.
+          </p>
         )}
       </div>
+      {canRetryRead && (
+        <button className="vd-link" onClick={state.refresh}>
+          Retry now
+        </button>
+      )}
     </div>
   ) : (
     (projectError || githubError) && (
@@ -337,18 +367,6 @@ export function SecurityDashboard({
     )
   );
   // A pending or failed request is not evidence of a new account.
-  if (!project && unknown && !mode)
-    return (
-      <div id="connected-tools" className="vd scroll-mt-32" data-preserve-text="">
-        {header}
-        {connection}
-        {error && (
-          <div role="alert" className="vd-msg">
-            {error}
-          </div>
-        )}
-      </div>
-    );
   return (
     <div className="vd" data-preserve-text="">
       {header}
@@ -367,7 +385,15 @@ export function SecurityDashboard({
         <section className="vd-health">
           <span className="vd-orbit" aria-hidden="true" />
           <div className="vd-label">
-            {unknown ? 'Last known score' : delta ? 'Latest change score' : 'Security health'}
+            {!project && unknown
+              ? lastCheck
+                ? 'Saved check · this tab'
+                : 'Security overview'
+              : unknown
+                ? 'Last known score'
+                : delta
+                  ? 'Latest change score'
+                  : 'Security health'}
           </div>
           {project ? (
             <>
@@ -383,45 +409,66 @@ export function SecurityDashboard({
                     : 'No findings reported. Check scan coverage.'}
               </p>
             </>
-          ) : (
+          ) : unknown ? (
             <>
-              <h2>
-                {loading
-                  ? 'Loading projects…'
-                  : projectError
-                    ? 'Projects unavailable'
-                    : 'Start with your code.'}
+              <h2 className="vd-wait-title">
+                {lastCheck
+                  ? lastCheck.findings +
+                    (lastCheck.findings === 1 ? ' finding' : ' findings') +
+                    ' reported'
+                  : 'Review your code'}
               </h2>
               <p>
-                {projectError
-                  ? 'Refresh to confirm your last scan.'
-                  : 'Your score appears after your first scan.'}
+                {lastCheck ? (
+                  <>
+                    {lastCheck.changeOnly ? 'Change check' : 'Repository scan'} ·{' '}
+                    {age(lastCheck.checkedAt)}
+                    <br />
+                    Live protection unconfirmed.
+                  </>
+                ) : (
+                  'Check a public repository or review local changes with Foxy.'
+                )}
               </p>
             </>
+          ) : (
+            <>
+              <h2>Start with your code.</h2>
+              <p>Your score appears after your first scan.</p>
+            </>
           )}
-          <div className="vd-health-footer">
-            <span>{project ? (delta ? 'Changed files' : 'Repository scan') : 'GitHub setup'}</span>
-            <button
-              className="vd-btn vd-red vd-lift"
-              disabled={busyOrLoading}
-              onClick={project ? review : projectError ? state.refresh : add}
-            >
-              {project
-                ? full && total
-                  ? 'Review findings'
-                  : full
-                    ? 'View report'
-                    : 'View summary'
-                : projectError
-                  ? 'Retry'
+          {!project && unknown ? (
+            <div className="vd-health-footer">
+              <span className="vd-wrap">{lastCheck?.repo ?? 'Quick start'}</span>
+              <a className="vd-btn vd-red vd-lift" href="/scan-public">
+                Public scanner <ArrowRight size={15} />
+              </a>
+            </div>
+          ) : (
+            <div className="vd-health-footer">
+              <span>{project ? (delta ? 'Changed files' : 'Repository scan') : 'GitHub setup'}</span>
+              <button
+                className="vd-btn vd-red vd-lift"
+                disabled={!!busy}
+                onClick={project ? review : add}
+              >
+                {project
+                  ? full && total
+                    ? 'Review findings'
+                    : full
+                      ? 'View report'
+                      : 'View summary'
                   : startLabel}
-              <ArrowRight size={15} />
-            </button>
-          </div>
+                <ArrowRight size={15} />
+              </button>
+            </div>
+          )}
         </section>
         <section className="vd-box vd-repo">
           <div className="vd-between">
-            <span className="vd-label">{project ? 'Selected repository' : 'How setup works'}</span>
+            <span className="vd-label">
+              {project ? 'Selected repository' : unknown ? 'Available now' : 'How setup works'}
+            </span>
             <Shield size={18} />
           </div>
           {project ? (
@@ -471,6 +518,18 @@ export function SecurityDashboard({
                 </button>
               </div>
             </>
+          ) : unknown ? (
+            <div className="vd-quick">
+              <a href="/foxy#install">
+                <Terminal /> Set up Foxy <ArrowUpRight />
+              </a>
+              <a href="/audit">
+                <Globe /> Open SUE audit <ArrowUpRight />
+              </a>
+              <a href="/settings">
+                <Shield /> Account settings <ArrowUpRight />
+              </a>
+            </div>
           ) : (
             <>
               <ol className="vd-steps">
@@ -616,7 +675,7 @@ export function SecurityDashboard({
         <RepositoryList
           projects={state.projects}
           selected={repo}
-          disabled={busyOrLoading}
+          disabled={!!busy || readingProjects}
           choose={(name) => {
             selectRepository(name);
             overview.current?.focus({ preventScroll: true });

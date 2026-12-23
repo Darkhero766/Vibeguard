@@ -288,3 +288,57 @@ export function validAudit(report: Audit | null): report is Audit {
     report.checks.every((check) => check && typeof check === 'object' && 'id' in check)
   );
 }
+
+// A short-lived display hint only. Do not store permissions, reports or tokens,
+// or use this as a Project to authorize scans or mark a tool active.
+const summaryKey = (uid: string) => storageKey(uid, '', 'recent-check');
+export function rememberCheck(uid: string, project?: Project) {
+  if (
+    !project ||
+    !isProject(project) ||
+    !project.lastEventAt ||
+    !Number.isFinite(Date.parse(project.lastEventAt))
+  ) {
+    try {
+      sessionStorage.removeItem(summaryKey(uid));
+    } catch {
+      // The workspace is usable without browser storage.
+    }
+    return;
+  }
+  writeTab(summaryKey(uid), {
+    savedAt: Date.now(),
+    repo: project.repo,
+    checkedAt: project.lastEventAt,
+    findings: project.criticalCount + project.highCount + project.mediumCount,
+    changeOnly: project.lastEvent !== 'baseline',
+  });
+}
+
+export function recentCheck(uid: string) {
+  const item = readTab<{
+    savedAt: number;
+    repo: string;
+    checkedAt: string;
+    findings: number;
+    changeOnly: boolean;
+  }>(summaryKey(uid));
+  if (!item) return null;
+  const elapsed = Date.now() - item.savedAt;
+  if (
+    !Number.isSafeInteger(item.savedAt) ||
+    elapsed < 0 ||
+    elapsed >= 30 * 60 * 1000 ||
+    typeof item.repo !== 'string' ||
+    !repoUrlPattern.test('https://github.com/' + item.repo) ||
+    typeof item.checkedAt !== 'string' ||
+    !Number.isFinite(Date.parse(item.checkedAt)) ||
+    !Number.isSafeInteger(item.findings) ||
+    item.findings < 0 ||
+    typeof item.changeOnly !== 'boolean'
+  ) {
+    rememberCheck(uid);
+    return null;
+  }
+  return item;
+}

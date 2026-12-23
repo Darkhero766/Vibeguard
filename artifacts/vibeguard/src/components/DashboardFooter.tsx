@@ -130,12 +130,12 @@ export function DashboardGuide({ uid }: { uid: string }) {
   );
 }
 
-const columns = [
+const columns = (onHome: boolean) => [
   {
     title: 'Product',
     links: [
       ['Scanner', '/scan-public'],
-      ['PR Review', '#connected-tools'],
+      ['PR Review', onHome ? '#connected-tools' : '/github-protection'],
       ['Foxy MCP', '/foxy'],
       ['SUE Audit', '/audit'],
     ],
@@ -143,7 +143,7 @@ const columns = [
   {
     title: 'Resources',
     links: [
-      ['How it works', '#how-it-works'],
+      ['How it works', onHome ? '#how-it-works' : '/#how-it-works'],
       ['Foxy setup', '/foxy#install'],
       ['Verification demo', '/foxy#verification-replay'],
     ],
@@ -168,7 +168,7 @@ const columns = [
   },
 ];
 
-export function DashboardFooter() {
+export function DashboardFooter({ onHome = true }: { onHome?: boolean }) {
   return (
     <footer className="border-t-[5px] border-primary bg-[#191614] text-[#faf7ef]">
       <div className="mx-auto max-w-[1040px] px-5 pb-10 pt-14 sm:px-8 sm:pt-20">
@@ -196,7 +196,7 @@ export function DashboardFooter() {
             aria-label="Dashboard footer"
             className="grid grid-cols-2 gap-x-6 gap-y-10 sm:grid-cols-4"
           >
-            {columns.map(({ title, links }) => (
+            {columns(onHome).map(({ title, links }) => (
               <div key={title}>
                 <h2 className="mb-4 font-mono text-[11px] uppercase tracking-[0.16em] text-[#f4c842]">
                   {title}
