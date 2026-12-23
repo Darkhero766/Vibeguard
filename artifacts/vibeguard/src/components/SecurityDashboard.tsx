@@ -231,7 +231,7 @@ export function SecurityDashboard({
     else setError('Enable session storage to open your audit report.');
   };
   const scan = () => connect({ repo, baseline: true, copy: false });
-  const configure = () => (project && access ? open('finish') : add());
+  const configure = () => (unknown ? state.refresh() : project && access ? open('finish') : add());
   const busyOrLoading = !!busy || loading;
   const startLabel = loading
     ? 'Loading…'
@@ -261,43 +261,90 @@ export function SecurityDashboard({
         />
       </div>
     );
-  return (
-    <div className="vd" data-preserve-text="">
-      <header className="vd-top vd-between">
-        <div>
-          <div className="vd-label">
-            Security command center {usage?.plan && <span className="vd-plan">{usage.plan}</span>}
-          </div>
-          <h1>
-            {!loading && !project && !projectError ? 'Welcome' : 'Good to see you'},{' '}
-            <bdi>{firstName}</bdi>.
-          </h1>
-          <p>
-            {project
-              ? 'Review your latest scan and manage checks for each repository.'
-              : 'Scan your code and check every pull request from one place.'}
-          </p>
+  const header = (
+    <header className="vd-top vd-between">
+      <div>
+        <div className="vd-label">
+          <span className="vd-stripes" aria-hidden="true" />
+          Security overview {usage?.plan && <span className="vd-plan">{usage.plan}</span>}
         </div>
+        <h1>
+          {project || unknown ? 'Welcome back' : 'Welcome'}
+          {firstName && (
+            <>
+              , <bdi>{firstName}</bdi>
+            </>
+          )}
+        </h1>
         {project && (
-          <button className="vd-btn vd-red vd-lift" disabled={busyOrLoading} onClick={add}>
-            {choices.length ? <Plus size={16} /> : <Github />}
-            {startLabel}
-          </button>
+          <p>
+            {unknown ? (
+              'Protection unconfirmed'
+            ) : (
+              <>
+                <bdi>{repo}</bdi> ·{' '}
+                <span className="inline-block">Last check · {age(project.lastEventAt)}</span>
+              </>
+            )}
+          </p>
         )}
-      </header>
-      {(githubError || projectError) && (
-        <div className="vd-msg" role="alert">
-          {projectError} {githubError}{' '}
-          <button className="vd-link" disabled={busyOrLoading} onClick={state.refresh}>
+      </div>
+      {project && !unknown && (
+        <button className="vd-btn vd-red vd-lift" disabled={busyOrLoading} onClick={add}>
+          {choices.length ? <Plus size={16} /> : <Github />}
+          {startLabel}
+        </button>
+      )}
+    </header>
+  );
+  const connection = loading ? (
+    <div className="vd-connection vd-box" role="status">
+      <span className="vd-spinner" aria-hidden="true" />
+      <div>
+        <strong>{state.slow ? 'Still connecting…' : 'Loading projects…'}</strong>
+        {state.slow && (
+          <p>The first connection can take about a minute. This page will update automatically.</p>
+        )}
+      </div>
+    </div>
+  ) : (
+    (projectError || githubError) && (
+      <div className="vd-connection vd-box" role="alert">
+        <div>
+          <strong>{projectError ? 'Projects unavailable' : 'GitHub access unconfirmed'}</strong>
+          <p>{projectError || githubError}</p>
+          {projectError && state.reconnect && <p>{githubError}</p>}
+        </div>
+        <div className="vd-inline">
+          <button className="vd-btn" disabled={busyOrLoading} onClick={state.refresh}>
             Retry
-          </button>{' '}
-          {githubError && (
-            <button className="vd-link" disabled={busyOrLoading} onClick={install}>
+          </button>
+          {state.reconnect && (
+            <button className="vd-btn" disabled={busyOrLoading} onClick={install}>
               Reconnect GitHub
             </button>
           )}
         </div>
-      )}
+      </div>
+    )
+  );
+  // A pending or failed request is not evidence of a new account.
+  if (!project && unknown && !mode)
+    return (
+      <div className="vd" data-preserve-text="">
+        {header}
+        {connection}
+        {error && (
+          <div role="alert" className="vd-msg">
+            {error}
+          </div>
+        )}
+      </div>
+    );
+  return (
+    <div className="vd" data-preserve-text="">
+      {header}
+      {connection}
       {(notice || busy) && (
         <div className="vd-msg" role="status">
           {busy || notice}
@@ -311,7 +358,9 @@ export function SecurityDashboard({
       <div className="vd-summary">
         <section className="vd-health">
           <span className="vd-orbit" aria-hidden="true" />
-          <div className="vd-label">{delta ? 'Latest change score' : 'Security health'}</div>
+          <div className="vd-label">
+            {unknown ? 'Last known score' : delta ? 'Latest change score' : 'Security health'}
+          </div>
           {project ? (
             <>
               <div className="vd-score">
@@ -409,8 +458,12 @@ export function SecurityDashboard({
                 <button className="vd-link" onClick={review} disabled={!!busy}>
                   {full ? 'View report' : 'View summary'} <ArrowUpRight size={18} />
                 </button>
-                <button className="vd-btn" disabled={busyOrLoading} onClick={access ? scan : add}>
-                  {access ? 'Scan again' : 'Restore access'}
+                <button
+                  className="vd-btn"
+                  disabled={busyOrLoading || unknown}
+                  onClick={access ? scan : add}
+                >
+                  {unknown ? 'Access unconfirmed' : access ? 'Scan again' : 'Restore access'}
                 </button>
               </div>
             </>
@@ -455,7 +508,8 @@ export function SecurityDashboard({
           done={active}
         >
           <button className="vd-link" disabled={busyOrLoading} onClick={active ? review : configure}>
-            {active ? (full ? 'View scan' : 'View summary') : 'Set up'} <ArrowUpRight size={17} />
+            {active ? (full ? 'View scan' : 'View summary') : unknown ? 'Refresh' : 'Set up'}{' '}
+            <ArrowUpRight size={17} />
           </button>
         </Tool>
         <Tool
@@ -476,7 +530,7 @@ export function SecurityDashboard({
             </a>
           ) : (
             <button className="vd-link" disabled={busyOrLoading} onClick={configure}>
-              Set up <ArrowUpRight size={17} />
+              {unknown ? 'Refresh' : 'Set up'} <ArrowUpRight size={17} />
             </button>
           )}
         </Tool>
@@ -514,7 +568,7 @@ export function SecurityDashboard({
         </Tool>
       </section>
       <div className="vd-foot vd-between">
-        {project && (
+        {project && !unknown && (
           <button className="vd-link" disabled={busyOrLoading} onClick={configure}>
             {active ? 'Manage setup' : 'Connect tools'}
           </button>
@@ -624,7 +678,11 @@ export function SecurityDashboard({
             >
               View on GitHub <ArrowUpRight size={16} />
             </a>
-            <button className="vd-btn vd-red" disabled={busyOrLoading} onClick={access ? scan : add}>
+            <button
+              className="vd-btn vd-red"
+              disabled={busyOrLoading || unknown}
+              onClick={access ? scan : add}
+            >
               {busy || (access ? 'Scan again' : 'Restore access')}
             </button>
             {error && <p role="alert">{error}</p>}
