@@ -8,7 +8,7 @@ import {
   readDashboard,
   projectList,
   readTab,
-  recentCheck,
+  dashboardPreview,
   rememberCheck,
   writeTab,
   storageKey,
@@ -22,7 +22,7 @@ export function useProjects(uid: string, token: string) {
   const [choices, setChoices] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [readingProjects, setReadingProjects] = useState(true);
-  const [saved, setSaved] = useState(() => recentCheck(uid));
+  const [saved, setSaved] = useState(() => dashboardPreview(uid));
   const [slow, setSlow] = useState(false);
   const [reconnect, setReconnect] = useState(false);
   const [githubError, setGithubError] = useState('');
@@ -45,6 +45,8 @@ export function useProjects(uid: string, token: string) {
   const pending = useRef<Promise<string[]> | null>(null);
   useEffect(() => {
     if (!token) {
+      setSaved(null);
+      setProjects([]);
       setLoading(false);
       setReadingProjects(false);
       setProjectError('Your session needs refreshing. Sign in again.');
@@ -54,7 +56,7 @@ export function useProjects(uid: string, token: string) {
     const { signal } = controller;
     setLoading(true);
     setReadingProjects(true);
-    setSaved(recentCheck(uid));
+    setSaved(dashboardPreview(uid));
     setSlow(false);
     setReconnect(false);
     setGithubError('');
@@ -90,7 +92,10 @@ export function useProjects(uid: string, token: string) {
         }
         return repos;
       }
-      return readDashboard(apiUrl('/api/github/app/repos?refresh=true'), token, signal)
+      // Do not mint a GitHub token and enumerate the installation on every visit.
+      // Manual refresh and approval returns still bypass the server's two-minute cache.
+      const query = revision || callback ? '?refresh=true' : '';
+      return readDashboard(apiUrl('/api/github/app/repos' + query), token, signal)
         .then(githubChoices)
         .catch((error) => {
           if (error.status === 404) return [];

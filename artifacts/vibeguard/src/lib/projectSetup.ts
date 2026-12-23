@@ -292,6 +292,22 @@ export function validAudit(report: Audit | null): report is Audit {
 // A short-lived display hint only. Do not store permissions, reports or tokens,
 // or use this as a Project to authorize scans or mark a tool active.
 const summaryKey = (uid: string) => storageKey(uid, '', 'recent-check');
+// Only numeric and timestamp display metrics may outlive the tab. No repo name, SHA,
+// paths, permissions, tokens or finding details are copied to local storage.
+const previewKey = (uid: string) => storageKey(uid, '', 'preview-v1');
+export function forgetCheck(uid: string) {
+  try {
+    sessionStorage.removeItem(summaryKey(uid));
+  } catch {
+    /* storage may be disabled */
+  }
+  try {
+    localStorage.removeItem(previewKey(uid));
+  } catch {
+    /* independent of tab storage */
+  }
+}
+
 export function rememberCheck(uid: string, project?: Project) {
   if (
     !project ||
@@ -299,20 +315,24 @@ export function rememberCheck(uid: string, project?: Project) {
     !project.lastEventAt ||
     !Number.isFinite(Date.parse(project.lastEventAt))
   ) {
-    try {
-      sessionStorage.removeItem(summaryKey(uid));
-    } catch {
-      // The workspace is usable without browser storage.
-    }
+    forgetCheck(uid);
     return;
   }
-  writeTab(summaryKey(uid), {
+  const summary = {
     savedAt: Date.now(),
-    repo: project.repo,
     checkedAt: project.lastEventAt,
     findings: project.criticalCount + project.highCount + project.mediumCount,
     changeOnly: project.lastEvent !== 'baseline',
-  });
+  };
+  writeTab(summaryKey(uid), { ...summary, repo: project.repo });
+  try {
+    localStorage.setItem(
+      previewKey(uid),
+      JSON.stringify({ ...summary, checkedAt: new Date(summary.checkedAt).toISOString() }),
+    );
+  } catch {
+    /* use the tab alone */
+  }
 }
 
 export function recentCheck(uid: string) {
@@ -337,8 +357,38 @@ export function recentCheck(uid: string) {
     item.findings < 0 ||
     typeof item.changeOnly !== 'boolean'
   ) {
-    rememberCheck(uid);
+    try {
+      sessionStorage.removeItem(summaryKey(uid));
+    } catch {
+      /* ignore unavailable tab storage */
+    }
     return null;
   }
   return item;
+}
+
+export function dashboardPreview(uid: string) {
+  const tab = recentCheck(uid);
+  if (tab) return tab;
+  try {
+    const item = JSON.parse(localStorage.getItem(previewKey(uid)) ?? 'null');
+    if (!item) return null;
+    const { savedAt, checkedAt, findings, changeOnly } = item;
+    const age = Date.now() - savedAt;
+    if (
+      Number.isSafeInteger(savedAt) &&
+      age >= 0 &&
+      age < 24 * 60 * 60 * 1000 &&
+      typeof checkedAt === 'string' &&
+      Number.isFinite(Date.parse(checkedAt)) &&
+      Number.isSafeInteger(findings) &&
+      findings >= 0 &&
+      typeof changeOnly === 'boolean'
+    )
+      return { savedAt, checkedAt, findings, changeOnly, repo: null };
+    localStorage.removeItem(previewKey(uid));
+  } catch {
+    /* preview is optional */
+  }
+  return null;
 }

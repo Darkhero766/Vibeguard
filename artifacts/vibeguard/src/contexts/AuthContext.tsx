@@ -1,6 +1,7 @@
 import { Session, User } from '@supabase/supabase-js';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { supabase, type UsageRow } from '@/lib/supabase';
+import { forgetCheck } from '@/lib/projectSetup';
 import { apiUrl } from '@/lib/api';
 
 type AuthContextValue = { user: User | null; session: Session | null; usage: UsageRow | null; authLoading: boolean; usageLoading: boolean; githubTokenVersion: number; hasGithubToken: boolean | null; signOut: () => Promise<void>; refreshUsage: () => Promise<void>; disconnectGithub: () => Promise<void> };
@@ -91,6 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(async (_event, s) => {
       if (!active) return;
       setSession(s); const u = s?.user ?? null; setUser(u); setVibeSaneIdentity(u); setAuthLoading(false);
+      if (lastUserId.current && lastUserId.current !== u?.id) forgetCheck(lastUserId.current);
       if (u && u.id !== lastUserId.current) {
         lastUserId.current = u.id;
         setUsageLoading(true);

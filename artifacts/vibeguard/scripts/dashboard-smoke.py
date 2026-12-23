@@ -32,6 +32,7 @@ install_error = False
 failed_projects = False
 hold_reads = False
 held_reads = []
+repo_queries = []
 dropped = set()
 deny_github = False
 
@@ -65,6 +66,8 @@ def route(r):
     if r.request.method == "POST":
         posts.append((path,r.request.post_data_json))
     if r.request.method == "GET" and path in ("/api/protection", "/api/github/app/repos"):
+        if path == "/api/github/app/repos":
+            repo_queries.append(parsed.query)
         if hold_reads:
             held_reads.append(r)
             return
@@ -246,9 +249,11 @@ with sync_playwright() as runtime:
     assert not button("Connect GitHub").count() and not page.locator(".vd-score").count()
     button("Retry now").wait_for()
     assert len(held_reads)==2
+    assert repo_queries[-1]=="", "Initial load must reuse the GitHub installation cache"
     hold_reads=False
     button("Retry now").click()
     button("Connect GitHub").wait_for()
+    assert repo_queries[-1]=="refresh=true", "Explicit retries must request fresh GitHub access"
     for request in held_reads:
         request.abort("aborted")
     held_reads.clear()
@@ -385,11 +390,29 @@ with sync_playwright() as runtime:
         route(by_path["/api/github/app/repos"])
         page.get_by_text("Active",exact=True).wait_for()
         assert page.locator(".vd-score").count()==1
+    # Emulate reopening the site without the old tab, with the API asleep.
+    page.evaluate("sessionStorage.clear()")
+    held_reads.clear()
+    hold_reads=True
+    page.goto(base)
+    page.get_by_text("Saved check · this device", exact=True).wait_for()
+    assert not page.locator(".vd-score").count()
+    assert not page.get_by_text("Active",exact=True).count()
+    assert name not in page.locator(".vd-health").inner_text()
+    page.wait_for_timeout(200)
+    hold_reads=False
+    assert len(held_reads)==2
+    for request in held_reads:
+        route(request)
+    page.get_by_text("Active",exact=True).wait_for()
+    assert not page.get_by_text("Saved check · this device", exact=True).count()
     # Simulate browsers dropping the first preflight. No setup or scan is replayed.
     dropped.update(["/api/protection","/api/github/app/repos"])
     page.goto(base)
     page.get_by_text("Active",exact=True).wait_for()
     assert not dropped and not page.locator(".vd-connection").count()
+    # An ordinary reload after a manual retry should use the server cache again.
+    assert repo_queries[-1]==""
     deny_github=True
     page.reload()
     page.get_by_text("Your session needs refreshing.",exact=False).wait_for()
