@@ -325,7 +325,9 @@ export function SecurityDashboard({
       <div>
         <strong>
           {state.slow
-            ? 'Still connecting…'
+            ? lastCheck && !lastCheck.repo
+              ? 'Refreshing your saved check…'
+              : 'Still connecting…'
             : readingProjects
               ? 'Refreshing projects…'
               : 'Checking GitHub access…'}
@@ -387,7 +389,9 @@ export function SecurityDashboard({
           <div className="vd-label">
             {!project && unknown
               ? lastCheck
-                ? 'Saved check · this tab'
+                ? lastCheck.repo
+                  ? 'Saved check · this tab'
+                  : 'Saved check · this device'
                 : 'Security overview'
               : unknown
                 ? 'Last known score'
@@ -439,7 +443,9 @@ export function SecurityDashboard({
           )}
           {!project && unknown ? (
             <div className="vd-health-footer">
-              <span className="vd-wrap">{lastCheck?.repo ?? 'Quick start'}</span>
+              <span className="vd-wrap">
+                {lastCheck?.repo ?? (lastCheck ? 'Previous check' : 'Quick start')}
+              </span>
               <a className="vd-btn vd-red vd-lift" href="/scan-public">
                 Public scanner <ArrowRight size={15} />
               </a>

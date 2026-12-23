@@ -11,6 +11,8 @@ import {
   projectRequest,
   readDashboard,
   recentCheck,
+  dashboardPreview,
+  forgetCheck,
   rememberCheck,
   publicWebsite,
   readTab,
@@ -249,4 +251,35 @@ test('saved check is tab and user scoped, minimal, expires and clears on invalid
   rememberCheck('first', p);
   rememberCheck('first');
   assert.equal(recentCheck('first'), null);
+});
+
+test('new tabs get only the last count, check type and timestamps until logout or expiry', (t) => {
+  const storage = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, v),
+    removeItem: (k) => storage.delete(k),
+  };
+  t.after(() => { delete globalThis.localStorage; });
+  let now = Date.parse('2026-01-02T03:04:05Z');
+  t.mock.method(Date, 'now', () => now);
+  rememberCheck('first', p);
+  const key = storageKey('first', '', 'preview-v1');
+  const saved = JSON.parse(storage.get(key));
+  assert.deepEqual(saved, {
+    savedAt: now, checkedAt: new Date(p.lastEventAt).toISOString(), findings: 1, changeOnly: false,
+  });
+  assert.equal(dashboardPreview('other'), null);
+  now += 4 * 3600000;
+  assert.deepEqual(dashboardPreview('first'), { ...saved, repo: null });
+  now += 20 * 3600000;
+  assert.equal(dashboardPreview('first'), null);
+  assert.equal(storage.size, 0);
+  rememberCheck('first', p);
+  forgetCheck('first');
+  assert.equal(dashboardPreview('first'), null);
+  storage.set(key, JSON.stringify({ ...saved, savedAt: now, findings: -1 }));
+  assert.equal(dashboardPreview('first'), null);
+  storage.set(key, 'not json');
+  assert.equal(dashboardPreview('first'), null);
 });
