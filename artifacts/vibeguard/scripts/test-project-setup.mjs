@@ -7,6 +7,8 @@ import {
   githubReturn,
   matchesBaseline,
   projectList,
+  projectRequest,
+  readDashboard,
   publicWebsite,
   readTab,
   storageKey,
@@ -106,4 +108,77 @@ test('account, repository and report kind scope browser state and tolerate block
   assert.notEqual(key, storageKey('a', p.repo, 'baseline'));
   assert.equal(readTab(key), null);
   assert.equal(writeTab(key, {}), false);
+});
+
+test('temporary network and gateway failures recover with GET only', async (t) => {
+  const responses = [
+    new TypeError('Failed to fetch'),
+    new Response('', { status: 503 }),
+    Response.json({ repositories: [p] }),
+  ];
+  const fetch = t.mock.method(globalThis, 'fetch', async (_url, options) => {
+    assert.equal(options.method, 'GET');
+    assert.equal(options.cache, 'no-store');
+    const next = responses.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  });
+  const data = await readDashboard('/api/protection', 'test', new AbortController().signal);
+  assert.deepEqual(projectList(data), [p]);
+  assert.equal(fetch.mock.callCount(), 3);
+});
+
+test('do not replay failed setup, authentication, rate limits or invalid data', async (t) => {
+  const responses = [
+    new TypeError('Failed to fetch'),
+    ...[401, 403, 404, 429, 200].map((status) => new Response('invalid', { status })),
+  ];
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    const next = responses.shift();
+    if (next instanceof Error) throw next;
+    return next;
+  });
+  await assert.rejects(
+    projectRequest('/api/github/app/complete', 'test', { installationId: 1 }),
+    TypeError,
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+  for (const status of [401, 403, 404, 429, 200]) {
+    await assert.rejects(readDashboard('/api/github/app/repos', 'test', new AbortController().signal), {
+      status,
+    });
+  }
+  assert.equal(fetch.mock.callCount(), 6);
+});
+
+test('cancelling during backoff stops reads from the previous session', async (t) => {
+  const owner = new AbortController();
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    throw new TypeError('offline');
+  });
+  const read = readDashboard('/api/protection', 'test', owner.signal);
+  await new Promise((resolve) => setImmediate(resolve));
+  owner.abort();
+  await assert.rejects(read, { name: 'AbortError' });
+  await assert.rejects(readDashboard('/api/protection', 'test', owner.signal), { name: 'AbortError' });
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('an exhausted deadline ends a slow read without more requests', async (t) => {
+  const deadline = new AbortController();
+  t.mock.method(AbortSignal, 'timeout', (ms) =>
+    ms === 90_000 ? deadline.signal : new AbortController().signal,
+  );
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    (_url, { signal }) =>
+      new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(signal.reason), { once: true }),
+      ),
+  );
+  const read = readDashboard('/api/protection', 'test', new AbortController().signal);
+  deadline.abort(new DOMException('deadline', 'TimeoutError'));
+  await assert.rejects(read, { name: 'TimeoutError' });
+  assert.equal(fetch.mock.callCount(), 1);
 });

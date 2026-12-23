@@ -44,7 +44,7 @@
 }
 .vd-top {
   gap: 22px;
-  margin: 14px 0 36px;
+  margin: 10px 0 28px;
   align-items: flex-end;
 }
 .vd-top > div {
@@ -57,19 +57,58 @@
   overflow-wrap: anywhere;
 }
 .vd-top h1 {
-  margin: 16px 0 12px;
-  font: 800 clamp(30px, 4vw, 44px) / 1.2 var(--app-font-sans);
+  margin: 13px 0 8px;
+  font: 800 clamp(28px, 3.7vw, 42px) / 1.2 var(--app-font-sans);
   letter-spacing: normal;
   word-spacing: normal;
   text-wrap: balance;
 }
-.vd-top h1 bdi {
-  background: linear-gradient(hsl(var(--accent) / 0.65) 0 0) left 90% / 100% 0.19em no-repeat;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+.vd-top .vd-label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  color: var(--quiet);
 }
+.vd-stripes {
+  width: 21px;
+  height: 14px;
+  margin: 0 4px 0 2px;
+  transform: skew(-18deg);
+  background: linear-gradient(to right, var(--red) 0 5px, transparent 5px 8px,
+    hsl(var(--accent)) 8px 13px, transparent 13px 16px, var(--ink) 16px);
+}
+.vd-connection {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+  padding: 22px;
+}
+.vd-connection > div:first-of-type {
+  flex: 1 1 240px;
+}
+.vd-connection .vd-inline {
+  flex-wrap: wrap;
+}
+.vd-connection p {
+  color: var(--quiet);
+  margin-top: 4px;
+}
+.vd-spinner {
+  width: 20px;
+  height: 20px;
+  border: 3px solid var(--line);
+  border-top-color: var(--red);
+  border-radius: 50%;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vd-spinner { animation: vd-spin 1s linear infinite; }
+}
+@keyframes vd-spin { to { transform: rotate(360deg); } }
 .vd-top p {
-  max-width: 510px;
+  overflow-wrap: anywhere;
   font-size: 15px;
   line-height: 24px;
   color: var(--quiet);

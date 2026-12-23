@@ -3,7 +3,9 @@ import { apiUrl } from '@/lib/api';
 import {
   githubChoices,
   githubReturn,
+  InvalidGitHubReturn,
   projectRequest,
+  readDashboard,
   projectList,
   readTab,
   writeTab,
@@ -17,6 +19,8 @@ export function useProjects(uid: string, token: string) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [choices, setChoices] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [slow, setSlow] = useState(false);
+  const [reconnect, setReconnect] = useState(false);
   const [githubError, setGithubError] = useState('');
   const [projectError, setProjectError] = useState('');
   const [returned, setReturned] = useState(false);
@@ -36,6 +40,13 @@ export function useProjects(uid: string, token: string) {
     const controller = new AbortController();
     const { signal } = controller;
     setLoading(true);
+    setSlow(false);
+    setReconnect(false);
+    setGithubError('');
+    setProjectError('');
+    const slowTimer = window.setTimeout(() => setSlow(true), 3500);
+    let completing = false;
+    let approvalPending = false;
     async function loadGitHub() {
       const url = new URL(window.location.href);
       const callback = githubReturn(url);
@@ -45,11 +56,14 @@ export function useProjects(uid: string, token: string) {
       };
       if (callback === 'pending') {
         // Leave a pending return visible until the next intentional refresh.
-        if (revision === 0)
+        if (revision === 0) {
+          approvalPending = true;
           throw Error('GitHub approval is pending. Ask your organization owner to approve access.');
+        }
         clearReturn();
       }
       if (callback && callback !== 'pending') {
+        completing = true;
         // Share the signed, one-time exchange across React effect replays.
         pending.current ??= projectRequest(apiUrl('/api/github/app/complete'), token, callback).then(
           (data) => githubChoices(data.repositories),
@@ -61,7 +75,7 @@ export function useProjects(uid: string, token: string) {
         }
         return repos;
       }
-      return projectRequest(apiUrl('/api/github/app/repos?refresh=true'), token, undefined, signal)
+      return readDashboard(apiUrl('/api/github/app/repos?refresh=true'), token, signal)
         .then(githubChoices)
         .catch((error) => {
           if (error.status === 404) return [];
@@ -79,10 +93,22 @@ export function useProjects(uid: string, token: string) {
         if (!signal.aborted) {
           pending.current = null;
           setChoices([]);
-          setGithubError(error.message || 'Cannot confirm GitHub access.');
+          const expired = error instanceof InvalidGitHubReturn || (completing && error.status === 403);
+          setReconnect(expired);
+          setGithubError(
+            approvalPending
+              ? error.message
+              : expired
+                ? 'The GitHub setup link has expired or is incomplete.'
+                : error.status === 401
+                  ? 'Your session needs refreshing. Sign in again.'
+                  : completing
+                    ? 'Could not confirm GitHub setup. Check your connection before retrying.'
+                    : 'GitHub access is unconfirmed. Try refreshing in a moment.',
+          );
         }
       });
-    const protectedRepos = projectRequest(apiUrl('/api/protection'), token, undefined, signal)
+    const protectedRepos = readDashboard(apiUrl('/api/protection'), token, signal)
       .then(projectList)
       .then((rows) => {
         if (!signal.aborted) {
@@ -90,14 +116,25 @@ export function useProjects(uid: string, token: string) {
           setProjectError('');
         }
       })
-      .catch(() => {
+      .catch((error) => {
         if (!signal.aborted)
-          setProjectError('Could not refresh your projects. Protection status is unknown.');
+          setProjectError(
+            error.status === 401
+              ? 'Your session needs refreshing. Sign in again.'
+              : 'Could not refresh your projects. Protection status is unknown.',
+          );
       });
     void Promise.all([github, protectedRepos]).then(() => {
-      if (!signal.aborted) setLoading(false);
+      window.clearTimeout(slowTimer);
+      if (!signal.aborted) {
+        setSlow(false);
+        setLoading(false);
+      }
     });
-    return () => controller.abort();
+    return () => {
+      window.clearTimeout(slowTimer);
+      controller.abort();
+    };
   }, [token, revision]);
   return {
     project,
@@ -106,6 +143,8 @@ export function useProjects(uid: string, token: string) {
     select,
     save,
     loading,
+    slow,
+    reconnect,
     githubError,
     projectError,
     returned,

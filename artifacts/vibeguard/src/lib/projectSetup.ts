@@ -169,18 +169,32 @@ export function appInstallUrl(raw: string) {
 }
 export async function projectRequest(url: string, token: string, body?: object, signal?: AbortSignal) {
   const timeout = AbortSignal.timeout(body ? 150000 : 20000);
+  return sendProjectRequest(url, token, body, signal ? AbortSignal.any([timeout, signal]) : timeout);
+}
+
+async function sendProjectRequest(
+  url: string,
+  token: string,
+  body: object | undefined,
+  signal: AbortSignal,
+) {
   const response = await fetch(url, {
     method: body ? 'POST' : 'GET',
     cache: 'no-store',
     redirect: 'error',
-    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    signal,
     headers: {
       Authorization: 'Bearer ' + token,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
     },
     body: body ? JSON.stringify(body) : undefined,
   });
-  const data = await response.json().catch(() => null);
+  const data = await response.json().catch((error) => {
+    // A dropped response body is a network failure. Invalid JSON is not.
+    if (response.ok && error instanceof TypeError) throw error;
+    return null;
+  });
+  signal.throwIfAborted();
   if (!response.ok || !data)
     throw Object.assign(
       Error(
@@ -191,6 +205,43 @@ export async function projectRequest(url: string, token: string, body?: object, 
       { status: response.status },
     );
   return data;
+}
+
+function waitForRetry(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', cancel);
+      resolve();
+    }, ms);
+    function cancel() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener('abort', cancel, { once: true });
+  });
+}
+
+// The first CORS preflight can wait for the API to start. Give it time to
+// finish, but also recover from browsers that drop that connection early.
+// Only the dashboard's read-only requests use this policy. Never replay setup.
+export async function readDashboard(url: string, token: string, owner: AbortSignal) {
+  const budget = AbortSignal.any([owner, AbortSignal.timeout(90_000)]);
+  const backoff = [750, 1750, 5000, 10000, 15000, 20000, 20000];
+  for (let attempt = 0; ; attempt++) {
+    budget.throwIfAborted();
+    const signal = AbortSignal.any([budget, AbortSignal.timeout(65_000)]);
+    try {
+      return await sendProjectRequest(url, token, undefined, signal);
+    } catch (error) {
+      budget.throwIfAborted();
+      const status = (error as { status?: number })?.status;
+      const network = error instanceof TypeError || signal.aborted;
+      const temporary = status !== undefined && [408, 502, 503, 504].includes(status);
+      if (attempt >= backoff.length || (!network && !(temporary && attempt < 2))) throw error;
+      await waitForRetry(backoff[attempt], budget);
+    }
+  }
 }
 
 export type Audit = { auditId?: string | null; url: string; scannedAt: string; checks: unknown[] };
@@ -212,6 +263,8 @@ export function projectList(data: { repositories: Project[] }) {
     throw Error('Unable to confirm protected repositories.');
   return data.repositories;
 }
+export class InvalidGitHubReturn extends Error {}
+
 export function githubReturn(url: URL) {
   const query = url.searchParams;
   const action = query.get('setup_action');
@@ -220,7 +273,7 @@ export function githubReturn(url: URL) {
   const installationId = Number(query.get('installation_id')),
     state = query.get('state');
   if (!state || !Number.isSafeInteger(installationId) || installationId <= 0)
-    throw Error('GitHub returned an incomplete connection. Reconnect GitHub.');
+    throw new InvalidGitHubReturn('GitHub returned an incomplete connection. Reconnect GitHub.');
   return { installationId, state };
 }
 export function validAudit(report: Audit | null): report is Audit {

@@ -2,6 +2,7 @@
 
 VITE_SUPABASE_URL=https://fixture.supabase.co VITE_SUPABASE_ANON_KEY=fixture VITE_FOXY_BETA_INSTALL_ENABLED=true VITE_FOXY_ACCOUNT_ENABLED=true node_modules/.bin/vite build
 python scripts/dashboard-smoke.py
+Set TEST_COLD_START=1 to include a 45-second startup delay.
 Requires Python Playwright and Chromium. No production credentials, hosts or scans.
 """
 import json
@@ -26,6 +27,10 @@ errors = []
 audit_error = False
 install_error = False
 failed_projects = False
+hold_reads = False
+held_reads = []
+dropped = set()
+deny_github = False
 
 def protect(repo):
     project = dict(repo=repo, repoUrl="https://github.com/"+repo, lastSha="fa921bc"+"1"*33, status="protected",
@@ -53,11 +58,20 @@ def route(r):
         return r.fulfill(path=dist/"public/index.html")
     if r.request.method == "POST":
         posts.append((path,r.request.post_data_json))
+    if r.request.method == "GET" and path in ("/api/protection", "/api/github/app/repos"):
+        if hold_reads:
+            held_reads.append(r)
+            return
+        if path in dropped:
+            dropped.remove(path)
+            return r.abort("failed")
     if path == "/api/github/token/status":
         return r.fulfill(json={"connected":False})
     if path == "/api/github/app/install-url":
         return r.fulfill(json=dict(installUrl="https://github.com/apps/vibesane/installations/new?state=fixture"))
     if path == "/api/github/app/repos":
+        if deny_github:
+            return r.fulfill(status=401,json={"error":"private API error"})
         if install_error:
             return r.fulfill(status=404,json={"error":"No installation"})
         return r.fulfill(json=repos)
@@ -259,6 +273,34 @@ with sync_playwright() as runtime:
     page.wait_for_url("**/audit/report")
     page.locator("h1").first.wait_for()
     assert "No SUE report found" not in page.locator("body").inner_text()
+    before=len(posts)
+    if os.environ.get("TEST_COLD_START")=="1":
+        hold_reads=True
+        page.goto(base)
+        page.get_by_text("Still connecting…",exact=True).wait_for()
+        page.wait_for_timeout(45000)
+        assert len(held_reads)==2 and not page.locator("[role=alert], .vd-score").count()
+        assert not button("Reconnect GitHub").count() and not button("Connect GitHub").count()
+        hold_reads=False
+        for request in held_reads:
+            route(request)
+        page.get_by_text("Active",exact=True).wait_for()
+        assert page.locator(".vd-score").count()==1
+    # Simulate browsers dropping the first preflight. No setup or scan is replayed.
+    dropped.update(["/api/protection","/api/github/app/repos"])
+    page.goto(base)
+    page.get_by_text("Active",exact=True).wait_for()
+    assert not dropped and not page.locator(".vd-connection").count()
+    deny_github=True
+    page.reload()
+    page.get_by_text("Your session needs refreshing.",exact=False).wait_for()
+    assert not button("Reconnect GitHub").count() and "private API error" not in page.locator("body").inner_text()
+    assert not page.get_by_text("Active",exact=True).count()
+    assert page.get_by_text("Last known score",exact=True).count()
+    deny_github=False
+    button("Retry").click()
+    page.get_by_text("Active",exact=True).wait_for()
+    assert len(posts)==before
     projects[name]["lastEvent"]="pull_request"
     page.goto(base)
     page.get_by_text("Latest change score",exact=True).wait_for()
@@ -277,7 +319,13 @@ with sync_playwright() as runtime:
     page.reload()
     page.get_by_text("Projects unavailable",exact=True).wait_for()
     assert not page.locator(".vd-score").count()
+    assert not button("Reconnect GitHub").count() and not button("Connect GitHub").count()
+    assert not page.get_by_text("Start with your code.",exact=True).count()
     failed_projects=False
+    button("Retry").click()
+    page.get_by_text("Start with your code.",exact=True).wait_for()
+    page.goto(base+"/?setup_action=install")
+    button("Reconnect GitHub").wait_for()
     install_error=False
     page.goto(base+"/?setup_action=request")
     page.get_by_text("GitHub approval is pending",exact=False).wait_for()

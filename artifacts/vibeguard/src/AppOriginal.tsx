@@ -828,13 +828,9 @@ function Home() {
     } catch { setCopied(false); }
   };
 
-  // Derive first name from Supabase user metadata.
-  const firstName = (
-    user?.user_metadata?.full_name?.split(' ')[0] ||
-    user?.user_metadata?.name?.split(' ')[0] ||
-    user?.email?.split('@')[0] ||
-    'there'
-  ) as string;
+  // Keep email handles out of the greeting when no display name is set.
+  const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name;
+  const firstName = typeof displayName === 'string' ? displayName.trim().split(/\s+/)[0] : '';
 
   const showLanding = !displayReport && !isScanning && !scanBlocked;
 
