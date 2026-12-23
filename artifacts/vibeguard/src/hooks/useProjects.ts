@@ -8,6 +8,8 @@ import {
   readDashboard,
   projectList,
   readTab,
+  recentCheck,
+  rememberCheck,
   writeTab,
   storageKey,
   type Project,
@@ -19,6 +21,8 @@ export function useProjects(uid: string, token: string) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [choices, setChoices] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [readingProjects, setReadingProjects] = useState(true);
+  const [saved, setSaved] = useState(() => recentCheck(uid));
   const [slow, setSlow] = useState(false);
   const [reconnect, setReconnect] = useState(false);
   const [githubError, setGithubError] = useState('');
@@ -34,12 +38,23 @@ export function useProjects(uid: string, token: string) {
   const save = useCallback((p: Project) => {
     setProjects((prev) => [p, ...prev.filter((other) => other.repo !== p.repo)]);
   }, []);
+  useEffect(() => {
+    if (project && !readingProjects && !projectError) rememberCheck(uid, project);
+  }, [uid, project, readingProjects, projectError]);
+
   const pending = useRef<Promise<string[]> | null>(null);
   useEffect(() => {
-    if (!token) return;
+    if (!token) {
+      setLoading(false);
+      setReadingProjects(false);
+      setProjectError('Your session needs refreshing. Sign in again.');
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     setLoading(true);
+    setReadingProjects(true);
+    setSaved(recentCheck(uid));
     setSlow(false);
     setReconnect(false);
     setGithubError('');
@@ -113,16 +128,24 @@ export function useProjects(uid: string, token: string) {
       .then((rows) => {
         if (!signal.aborted) {
           setProjects(rows);
+          if (!rows.length) rememberCheck(uid);
           setProjectError('');
         }
       })
       .catch((error) => {
-        if (!signal.aborted)
-          setProjectError(
-            error.status === 401
-              ? 'Your session needs refreshing. Sign in again.'
-              : 'Could not refresh your projects. Protection status is unknown.',
-          );
+        if (signal.aborted) return;
+        if (error.status === 401 || error.status === 403) {
+          rememberCheck(uid);
+          setProjects([]);
+        }
+        setProjectError(
+          error.status === 401
+            ? 'Your session needs refreshing. Sign in again.'
+            : 'Could not refresh your projects. Protection status is unknown.',
+        );
+      })
+      .finally(() => {
+        if (!signal.aborted) setReadingProjects(false);
       });
     void Promise.all([github, protectedRepos]).then(() => {
       window.clearTimeout(slowTimer);
@@ -135,9 +158,11 @@ export function useProjects(uid: string, token: string) {
       window.clearTimeout(slowTimer);
       controller.abort();
     };
-  }, [token, revision]);
+  }, [uid, token, revision]);
   return {
     project,
+    readingProjects,
+    saved: readingProjects && !project ? saved : null,
     projects,
     choices,
     select,

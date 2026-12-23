@@ -577,7 +577,7 @@
   .vd-tool :is(.vd-link, .vd-btn) {
     font-size: 12px;
   }
-  .vd-health-footer > span {
+  .vd-health-footer > span:not(.vd-wrap) {
     display: none;
   }
   .vd-health .vd-btn {
@@ -618,4 +618,31 @@
   .vd-btn {
     padding-inline: 10px;
   }
+}
+.vd-refresh {
+  padding: 12px 0;
+  border-block: 1px solid var(--line);
+}
+.vd-health .vd-wait-title {
+  font: 800 clamp(25px, 3vw, 36px)/1.2 var(--app-font-sans);
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+.vd-quick a {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  border-top: 1px solid var(--line);
+  font-weight: 700;
+}
+.vd-quick svg {
+  width: 17px;
+}
+.vd-quick svg:last-child {
+  margin-left: auto;
+}
+.vd-quick a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }

@@ -10,6 +10,8 @@ import {
   projectList,
   projectRequest,
   readDashboard,
+  recentCheck,
+  rememberCheck,
   publicWebsite,
   readTab,
   storageKey,
@@ -217,4 +219,34 @@ test('progress shows measured changes in chronological order within each window'
     { ...changes[0], event: 'baseline' },
   ];
   assert.deepEqual(checkHistory(unavailable, 7, now), { points: [], excluded: 6 });
+});
+
+test('saved check is tab and user scoped, minimal, expires and clears on invalidation', (t) => {
+  const storage = new Map();
+  globalThis.sessionStorage = {
+    getItem: (k) => storage.get(k) ?? null,
+    setItem: (k, v) => storage.set(k, v),
+    removeItem: (k) => storage.delete(k),
+  };
+  t.after(() => { delete globalThis.sessionStorage; });
+  let now = Date.parse('2026-01-02T03:04:05Z');
+  t.mock.method(Date, 'now', () => now);
+  rememberCheck('first', p);
+  assert.deepEqual(recentCheck('first'), {
+    savedAt: now, repo: p.repo, checkedAt: p.lastEventAt, findings: 1, changeOnly: false,
+  });
+  assert.equal(recentCheck('other'), null);
+  const key = storageKey('first', '', 'recent-check');
+  const original = recentCheck('first');
+  for (const altered of [{ repo: 'https://example.test' }, { savedAt: now + 1 }, { findings: -4 }]) {
+    writeTab(key, { ...original, ...altered });
+    assert.equal(recentCheck('first'), null);
+  }
+  rememberCheck('first', p);
+  now += 30 * 60000;
+  assert.equal(recentCheck('first'), null);
+  assert.equal(storage.size, 0);
+  rememberCheck('first', p);
+  rememberCheck('first');
+  assert.equal(recentCheck('first'), null);
 });

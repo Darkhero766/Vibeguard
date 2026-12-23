@@ -21,6 +21,7 @@ auth = dict(access_token="test-only", refresh_token="test-refresh", expires_at=i
 name = "AcmeLabs/Storefront"
 other = "team/example"
 repos = [{"fullName":name}, {"fullName":other}]
+fixture_plan = "pro"
 projects = {}
 history_events = []
 invite_requests = []
@@ -49,7 +50,7 @@ def route(r):
             invite_requests.append(r.request.method)
             return r.fulfill(json=[dict(owner=uid,code="VS-ABCDE")])
         if path == "/rest/v1/usage":
-            return r.fulfill(json=[dict(owner=uid,plan="pro",scans_used=1,scans_limit=10)])
+            return r.fulfill(json=[dict(owner=uid,plan=fixture_plan,scans_used=1,scans_limit=10 if fixture_plan=="pro" else 1)])
         return r.fulfill(json=user)
     if parsed.hostname == "github.com" and path == "/apps/vibesane/installations/new":
         # No request leaves the browser. Simulate returning with a signed state.
@@ -167,7 +168,17 @@ with sync_playwright() as runtime:
     visitor.wait_for_url(base+"/foxy#install")
     visitor.locator("#install").wait_for()
     visitor.wait_for_function("document.getElementById('install').getBoundingClientRect().top < innerHeight")
-    for path in ["/","/pricing","/auth?mode=signin","/audit","/scan-public","/foxy","/refer",
+    visitor.locator("#foxy-agent-target").get_by_role("button",name="Cursor").click()
+    assert "--agent cursor" in visitor.locator(".foxy-home-command").inner_text()
+    visitor.goto(base+"/settings#foxy-account")
+    visitor.locator('main a[href="/auth?mode=signin&destination=foxy"]').wait_for()
+    assert not visitor.locator("#foxy-code").count()
+    visitor.goto(base+"/pricing")
+    visitor.locator('main a[href="/checkout"]').wait_for()
+    assert visitor.locator('main a[href="/auth?mode=signup"]').count()==1
+    assert visitor.locator("main .home-sheet").count()==3
+    assert visitor.locator("main .home-sheet").last.get_by_text("Planned",exact=True).count()==1
+    for path in ["/","/pricing","/settings","/auth?mode=signin","/audit","/scan-public","/foxy","/refer",
                  "/privacy","/terms","/accessibility","/contact","/security-disclosure"]:
         visitor.goto(base+path)
         visitor.locator("h1").first.wait_for()
@@ -195,9 +206,52 @@ with sync_playwright() as runtime:
         return page.get_by_role("button",name=label,exact=True)
     def capture(which):
         page.screenshot(path=dist/(which+".png"), animations="disabled")
+    for path in ["/foxy", "/pricing", "/settings#foxy-account"]:
+        page.goto(base+path)
+        page.locator("main.home-layout h1").first.wait_for()
+        page.locator('footer nav[aria-label="Dashboard footer"]').wait_for()
+        assert page.locator('footer a[href="/github-protection"]').count()==1
+        for width in [320,390,768,900,1360]:
+            page.set_viewport_size(dict(width=width,height=960))
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),(path,width)
+            assert page.locator("main .home-sheet").evaluate_all("""cards=>cards.every(
+                c=>c.scrollWidth<=c.clientWidth+1 && getComputedStyle(c).boxShadow!=='none'
+            )"""),(path,width)
+        if path=="/pricing":
+            page.get_by_text("Pro active",exact=True).wait_for()
+            assert not page.locator('a[href="/checkout"]').count()
+            assert page.get_by_role("link",name="Open security dashboard").get_attribute("href")=="/"
+    page.locator("#foxy-code").wait_for()
+    assert page.locator("#foxy-code").evaluate("e=>e.getBoundingClientRect().top<innerHeight")
+    assert button("Connect terminal").is_disabled()
+    page.locator("#foxy-code").fill("abcdef123456")
+    assert button("Connect terminal").is_enabled()
+    button("Dark").click()
+    assert page.evaluate("document.documentElement.classList.contains('dark')")
+    button("Light").click()
+    assert not page.evaluate("document.documentElement.classList.contains('dark')")
+    fixture_plan="free"
+    page.goto(base+"/pricing")
+    page.get_by_text("Current plan",exact=True).wait_for()
+    assert page.locator('main a[href="/checkout"]').count()==1
+    fixture_plan="pro"
+    page.set_viewport_size(dict(width=1380,height=1060))
+    # A new tab has no saved project. Keep tools usable without inventing access.
+    hold_reads=True
     install_error=True
     page.goto(base)
+    page.get_by_role("heading",name="Connected tools").wait_for()
+    page.locator('.vd-quick a[href="/foxy#install"]').wait_for()
+    page.locator('.vd-health a[href="/scan-public"]').wait_for()
+    assert not button("Connect GitHub").count() and not page.locator(".vd-score").count()
+    button("Retry now").wait_for()
+    assert len(held_reads)==2
+    hold_reads=False
+    button("Retry now").click()
     button("Connect GitHub").wait_for()
+    for request in held_reads:
+        request.abort("aborted")
+    held_reads.clear()
     assert not page.locator("#foxy-prompts, #merge-checklist").count()
     assert not posts
     install_error=False
@@ -312,12 +366,23 @@ with sync_playwright() as runtime:
         hold_reads=True
         page.goto(base)
         page.get_by_text("Still connecting…",exact=True).wait_for()
+        page.get_by_text("Saved check · this tab",exact=True).wait_for()
+        page.get_by_text("Live protection unconfirmed.",exact=False).wait_for()
+        page.get_by_role("heading",name="Connected tools").wait_for()
+        assert not page.get_by_text("Active",exact=True).count()
+        assert not button("Scan again").count() and len(posts)==before
         page.wait_for_timeout(45000)
         assert len(held_reads)==2 and not page.locator("[role=alert], .vd-score").count()
         assert not button("Reconnect GitHub").count() and not button("Connect GitHub").count()
         hold_reads=False
-        for request in held_reads:
-            route(request)
+        # A fresh read-only report is usable even if GitHub is still pending.
+        by_path={urlparse(request.request.url).path:request for request in held_reads}
+        route(by_path["/api/protection"])
+        page.locator(".vd-score").wait_for()
+        assert not page.get_by_text("Saved check · this tab",exact=True).count()
+        assert not page.get_by_text("Active",exact=True).count()
+        assert button("Review findings").is_enabled()
+        route(by_path["/api/github/app/repos"])
         page.get_by_text("Active",exact=True).wait_for()
         assert page.locator(".vd-score").count()==1
     # Simulate browsers dropping the first preflight. No setup or scan is replayed.
@@ -355,6 +420,8 @@ with sync_playwright() as runtime:
     assert not page.locator(".vd-score").count()
     assert not button("Reconnect GitHub").count() and not button("Connect GitHub").count()
     assert not page.get_by_text("Start with your code.",exact=True).count()
+    page.locator('.vd-quick a[href="/foxy#install"]').wait_for()
+    page.locator('.vd-health a[href="/scan-public"]').wait_for()
     failed_projects=False
     button("Retry").click()
     page.get_by_text("Start with your code.",exact=True).wait_for()

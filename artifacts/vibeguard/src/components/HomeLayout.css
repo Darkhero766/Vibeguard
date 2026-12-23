@@ -1,0 +1,114 @@
+.home-layout {
+  --ink: #211a17;
+  --paper: #faf8f2;
+  --mint: #d6eae0;
+  --peach: #f9e2d2;
+  --lemon: #f8ebbb;
+  --lilac: #e6e2f5;
+  --section-gap: clamp(56px, 7vw, 84px);
+  --card-gap: clamp(24px, 3vw, 32px);
+  --card-shadow: 4px 4px 0 var(--ink);
+  overflow-wrap: anywhere;
+}
+.home-wrap {
+  width: min(976px, calc(100% - 40px));
+  margin-inline: auto;
+}
+.home-body {
+  padding-block: clamp(40px, 6vw, 76px) var(--section-gap);
+}
+.home-layout :is(h1, h2, h3) {
+  text-wrap: balance;
+}
+.home-heading {
+  font: 800 clamp(32px, 4vw, 46px)/1.2 var(--app-font-sans);
+  letter-spacing: normal;
+  word-spacing: normal;
+  margin-top: 18px;
+}
+.home-label {
+  color: #aa3428;
+  font: 500 11px/1.6 var(--app-font-mono);
+  text-transform: uppercase;
+  letter-spacing: 0.17em;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.home-label::before {
+  content: '';
+  width: 18px;
+  height: 13px;
+  transform: skew(-18deg);
+  background: linear-gradient(
+    90deg,
+    #e43d2c 27%,
+    transparent 27% 36%,
+    #f4c842 36% 64%,
+    transparent 64% 73%,
+    hsl(var(--foreground)) 73%
+  );
+}
+.dark .home-label {
+  color: #ff998e;
+}
+.home-sheet {
+  color: var(--ink);
+  border: 2px solid var(--ink);
+  box-shadow: var(--card-shadow);
+  padding: clamp(20px, 2.6vw, 30px);
+  min-width: 0;
+}
+.home-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: none;
+  color: var(--ink);
+  background: var(--paper);
+  border: 2px solid var(--ink);
+  box-shadow: 2px 2px var(--ink);
+}
+.home-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 16px;
+  font: 800 14px/1.45 var(--app-font-sans);
+  border: 2px solid var(--ink);
+  color: var(--ink);
+  background: var(--paper);
+  box-shadow: 3px 3px var(--ink);
+  min-height: 46px;
+}
+.home-button.primary {
+  background: #c63326;
+  color: white;
+}
+.home-button:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: var(--card-shadow);
+}
+.home-button:active {
+  transform: translate(2px, 2px);
+  box-shadow: none;
+}
+.home-layout :is(a, button, input, summary):focus-visible {
+  outline: 3px solid #1173ae;
+  outline-offset: 3px;
+}
+.home-layout [id] {
+  scroll-margin-top: 130px;
+}
+@media (min-width: 640px) {
+  .home-wrap {
+    width: min(976px, calc(100% - 64px));
+  }
+}
+@media (max-width: 755px) {
+  .home-layout {
+    --card-gap: 36px;
+  }
+}
