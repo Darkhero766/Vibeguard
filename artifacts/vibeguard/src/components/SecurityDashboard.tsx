@@ -32,7 +32,9 @@ import {
 import { RepositorySecurityCenter } from './RepositorySecurityCenter';
 import { FoxyInstructions, Panel, ProtectRepositoryPanel, type Setup } from './ProtectRepositoryPanel';
 import { ProtectionActivity } from './ProtectionActivity';
+import { FixNext, LaunchTools, RepositoryList } from './DashboardInsights';
 import './SecurityDashboard.css';
+import './DashboardInsights.css';
 
 type Mode = 'new' | 'finish' | 'site' | 'foxy' | 'summary' | 'report' | null;
 function Tool({
@@ -130,6 +132,12 @@ export function SecurityDashboard({
   const count = (active ? 2 : 0) + (marked ? 1 : 0) + (audit ? 1 : 0);
   const total = project ? project.criticalCount + project.highCount + project.mediumCount : 0;
   const delta = !!project && project.lastEvent !== 'baseline';
+  const selectRepository = (name: string) => {
+    state.select(name);
+    setError('');
+    setNotice('');
+  };
+  const overview = useRef<HTMLDivElement>(null);
   const open = (next: Mode) => {
     setError('');
     setCopied('');
@@ -247,7 +255,7 @@ export function SecurityDashboard({
         : 'Setup needed';
   if (mode === 'report' && project && full && report)
     return (
-      <div data-preserve-text="">
+      <div id="connected-tools" className="scroll-mt-32" data-preserve-text="">
         {report.coverageStatus !== 'complete' && (
           <p role="status" className="border border-border p-3">
             Full scan coverage is unconfirmed. Review the files scanned before relying on this report.
@@ -331,7 +339,7 @@ export function SecurityDashboard({
   // A pending or failed request is not evidence of a new account.
   if (!project && unknown && !mode)
     return (
-      <div className="vd" data-preserve-text="">
+      <div id="connected-tools" className="vd scroll-mt-32" data-preserve-text="">
         {header}
         {connection}
         {error && (
@@ -355,7 +363,7 @@ export function SecurityDashboard({
           {error}
         </div>
       )}
-      <div className="vd-summary">
+      <div className="vd-summary" ref={overview} tabIndex={-1}>
         <section className="vd-health">
           <span className="vd-orbit" aria-hidden="true" />
           <div className="vd-label">
@@ -424,11 +432,7 @@ export function SecurityDashboard({
                   disabled={!!busy}
                   value={repo}
                   aria-label="Selected repository"
-                  onChange={(e) => {
-                    state.select(e.target.value);
-                    setError('');
-                    setNotice('');
-                  }}
+                  onChange={(e) => selectRepository(e.target.value)}
                 >
                   {state.projects.map((p) => (
                     <option key={p.repo} value={p.repo}>
@@ -485,7 +489,7 @@ export function SecurityDashboard({
           )}
         </section>
       </div>
-      <section className="vd-box vd-tools">
+      <section id="connected-tools" className="vd-box vd-tools scroll-mt-32">
         <div className="vd-between vd-tools-heading">
           <div>
             <div className="vd-label">Project setup</div>
@@ -591,14 +595,50 @@ export function SecurityDashboard({
       </div>
       {project && (
         <ProtectionActivity
-          key={repo}
+          key={`activity:${repo}`}
           session={session}
           repository={project}
           onUpdate={state.save}
           onReview={() => open('summary')}
-          paused={!!busy}
+          paused={!!busy || !!projectError}
+          nextReview={
+            <FixNext
+              key={project.lastSha}
+              project={project}
+              report={full ? report : null}
+              onReview={review}
+              disabled={!!busy}
+            />
+          }
         />
       )}
+      {project && !projectError && (
+        <RepositoryList
+          projects={state.projects}
+          selected={repo}
+          disabled={busyOrLoading}
+          choose={(name) => {
+            selectRepository(name);
+            overview.current?.focus({ preventScroll: true });
+            overview.current?.scrollIntoView({ block: 'start' });
+          }}
+        />
+      )}
+      <LaunchTools
+        key={`tools:${repo}`}
+        active={active}
+        marked={marked}
+        audited={!!audit}
+        complete={
+          !!(
+            active &&
+            full &&
+            report?.coverageStatus === 'complete' &&
+            !project.criticalCount &&
+            !project.highCount
+          )
+        }
+      />
       {(mode === 'new' || mode === 'finish' || mode === 'site') && (
         <ProtectRepositoryPanel
           key={mode === 'new' ? 'new' : repo}

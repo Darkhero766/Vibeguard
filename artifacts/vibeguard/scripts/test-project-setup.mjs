@@ -1,3 +1,4 @@
+import { checkHistory, nextReview } from '../src/lib/dashboardInsights.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -181,4 +182,39 @@ test('an exhausted deadline ends a slow read without more requests', async (t) =
   deadline.abort(new DOMException('deadline', 'TimeoutError'));
   await assert.rejects(read, { name: 'TimeoutError' });
   assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('the next review prioritizes severity and only uses available evidence', () => {
+  const { report } = result();
+  assert.equal(nextReview(p, report).finding.title, 'Sample');
+  assert.deepEqual(nextReview({ ...p, criticalCount: 2 }, null), {
+    severity: 'Critical', count: 2, finding: undefined,
+  });
+  assert.equal(nextReview({ ...p, highCount: 0, mediumCount: 3 }, null).severity, 'Medium');
+  assert.equal(nextReview({ ...p, highCount: 0 }, null).severity, null);
+});
+
+test('progress shows measured changes in chronological order within each window', () => {
+  const now = Date.parse('2026-02-01T00:00:00Z');
+  const event = (age, status, findingsCount) => ({
+    event: 'push', createdAt: new Date(now - age * 86400000).toISOString(), status, findingsCount,
+  });
+  const changes = [
+    event(0, 'success', 0),
+    event(10, 'neutral', 1),
+    event(7, 'failure', 2),
+    event(31, 'failure', 9),
+    { ...event(2, 'neutral', 1), event: 'pull_request' },
+  ];
+  assert.deepEqual(checkHistory(changes, 7, now).points.map(p => p.count), [2, 1, 0]);
+  assert.deepEqual(checkHistory(changes, 30, now).points.map(p => p.count), [1, 2, 1, 0]);
+  const unavailable = [
+    event(0, 'failure', 0),
+    event(0, 'pending', 0),
+    event(-1, 'success', 0),
+    event(0, 'success', -1),
+    { ...changes[0], createdAt: 'invalid' },
+    { ...changes[0], event: 'baseline' },
+  ];
+  assert.deepEqual(checkHistory(unavailable, 7, now), { points: [], excluded: 6 });
 });

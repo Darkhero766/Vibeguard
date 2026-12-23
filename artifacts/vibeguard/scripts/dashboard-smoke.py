@@ -22,6 +22,8 @@ name = "AcmeLabs/Storefront"
 other = "team/example"
 repos = [{"fullName":name}, {"fullName":other}]
 projects = {}
+history_events = []
+invite_requests = []
 posts = []
 errors = []
 audit_error = False
@@ -43,6 +45,9 @@ def route(r):
     parsed = urlparse(r.request.url)
     path = unquote(parsed.path)
     if parsed.hostname == "fixture.supabase.co":
+        if path == "/rest/v1/affiliate_profiles":
+            invite_requests.append(r.request.method)
+            return r.fulfill(json=[dict(owner=uid,code="VS-ABCDE")])
         if path == "/rest/v1/usage":
             return r.fulfill(json=[dict(owner=uid,plan="pro",scans_used=1,scans_limit=10)])
         return r.fulfill(json=user)
@@ -89,7 +94,7 @@ def route(r):
                     line=i+1,severity=s,description="Example") for i,s in enumerate(["High","Medium","Medium"])]
         return r.fulfill(json=dict(repository=p,baseline=dict(sha=p["lastSha"],filesScanned=32,findings=findings)))
     if path.endswith("/events"):
-        return r.fulfill(json=dict(repository=projects[path[16:-7]],events=[]))
+        return r.fulfill(json=dict(repository=projects[path[16:-7]],events=history_events))
     if path == "/api/audit":
         if audit_error:
             return r.fulfill(status=429,json={"error":"Audit limit reached."})
@@ -179,6 +184,7 @@ with sync_playwright() as runtime:
             assert not crowded,(path,width,crowded)
     assert not posts and not errors,(posts,errors)
     visitor.close()
+    invite_requests.clear()
     page = browser.new_page(viewport=dict(width=1380,height=1060))
     page.route("**/*",route)
     page.on("pageerror",lambda error:errors.append(str(error)))
@@ -238,6 +244,21 @@ with sync_playwright() as runtime:
     page.set_viewport_size(dict(width=390,height=1540))
     capture("VibeSane_Mobile")
     assert not errors,errors
+    assert not page.locator(".vd-progress polyline").count()
+    page.locator(".vd-next").get_by_text("Sample 0",exact=True).wait_for()
+    button("Copy Foxy prompt").click()
+    prompt = page.evaluate("window.__testCopy")
+    assert "high severity" in prompt and "Sample 0" not in prompt
+    button("Recheck a fix").click()
+    button("Copy prompt").click()
+    assert "recheck the earlier finding" in page.evaluate("window.__testCopy")
+    assert not invite_requests
+    button("Copy invite link").click()
+    button("Link copied").wait_for()
+    assert page.evaluate("window.__testCopy")==base+"/auth?mode=signup&ref=VS-ABCDE"
+    assert invite_requests==["GET"] and len(posts)==3
+    page.locator('footer a[href="#connected-tools"]').click()
+    assert page.url.endswith("#connected-tools")
     greeting = page.locator(".vd-top h1")
     greeting.locator("bdi").evaluate("el=>el.textContent='longaccountname0123456789'.repeat(2)")
     for width in [320,360,390,768,821,980,1024,1380]:
@@ -245,6 +266,14 @@ with sync_playwright() as runtime:
         assert greeting.evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert page.locator(".vd-tools").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
         assert page.locator(".vd-repo").evaluate("el=>el.scrollWidth<=el.clientWidth+1"),width
+        assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),width
+        assert page.locator(".vd-space").evaluate_all("""els=>els.length===4 && els.every(
+            el=>parseFloat(getComputedStyle(el).marginTop)>=56 && el.scrollWidth<=el.clientWidth+1
+        )"""),width
+        if width<=390:
+            assert page.locator(".vd-pair").evaluate_all("""rows=>rows.every(row=>
+                row.lastElementChild.getBoundingClientRect().top -
+                row.firstElementChild.getBoundingClientRect().bottom >= 36)"""),width
     button("Review findings").click()
     page.get_by_text("Repository security",exact=True).wait_for()
     page.reload()
@@ -267,6 +296,11 @@ with sync_playwright() as runtime:
     button("Connect tools").click()
     page.get_by_text("2 of 4 set up",exact=True).wait_for()
     assert button("View audit").count()==0
+    page.locator(".vd-directory").filter(has_text=name).click()
+    page.get_by_text("4 of 4 set up",exact=True).wait_for()
+    assert page.locator(".vd-picker select").input_value()==name
+    page.locator(".vd-directory").filter(has_text=other).click()
+    page.get_by_text("2 of 4 set up",exact=True).wait_for()
     page.locator(".vd-picker select").select_option(value=name)
     page.get_by_text("4 of 4 set up",exact=True).wait_for()
     button("View audit").click()
@@ -342,5 +376,22 @@ with sync_playwright() as runtime:
     button("Close").click()
     button("View audit").wait_for()
     assert [path for path,_ in posts[before:]]==["/api/protection","/api/audit"]
+    assert not errors,errors
+    for i,(age,status,count) in enumerate([(1,"failure",0),(2,"failure",2),(4,"success",0),(10,"neutral",1)]):
+        history_events.append(dict(id=str(i),sha=str(i)*40,event="push",status=status,findingsCount=count,
+            criticalCount=0,highCount=count if status=="failure" else 0,mediumCount=int(status=="neutral"),
+            createdAt=time.strftime("%Y-%m-%dT%H:%M:%S.000Z",time.gmtime(time.time()-age*86400))))
+    page.reload()
+    chart=page.locator(".vd-progress")
+    chart.locator("polyline").wait_for()
+    assert chart.locator("circle").count()==2 and "1 unavailable" in chart.inner_text()
+    button("30D").click()
+    assert chart.locator("circle").count()==3
+    history_events.pop()
+    with page.expect_response("**/events"):
+        page.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+    page.wait_for_function("document.querySelectorAll('.vd-progress circle').length===2")
+    page.get_by_text("No result · failure",exact=False).wait_for()
+    assert page.locator(".vd-next").count()==page.locator(".vd-progress").count()==1
     assert not errors,errors
     print("Dashboard browser checks passed.")
