@@ -12,6 +12,7 @@ import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
+import { DashboardFooter, DashboardGuide } from '@/components/DashboardFooter';
 import { ScanProgress } from '@/components/ScanProgress';
 import { RepoPicker } from '@/components/RepoPicker';
 import { ReportEnhancements } from '@/components/ReportEnhancements';
@@ -939,7 +940,7 @@ function Home() {
               </div>
 
               {!user && <><TrustBar /><ChecksGrid /></>}
-              <HowItWorks />
+              {user ? <DashboardGuide key={user.id} uid={user.id} /> : <HowItWorks />}
               {!user && (
                 <>
                   <ReportExample />
@@ -969,7 +970,7 @@ function Home() {
           )}
         </div>
       </main>
-      <Footer />
+      {user && showLanding ? <DashboardFooter /> : <Footer />}
     </div>
   );
 }

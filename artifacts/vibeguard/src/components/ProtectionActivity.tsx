@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -14,17 +14,8 @@ import type { Session } from '@supabase/supabase-js';
 import { apiUrl } from '@/lib/api';
 import { isProject, projectRequest, type Project } from '@/lib/projectSetup';
 
-type Event = {
-  id: string;
-  event: string;
-  sha: string;
-  status: string;
-  findingsCount: number;
-  criticalCount: number;
-  highCount: number;
-  mediumCount: number;
-  createdAt: string;
-};
+import { Progress } from './DashboardInsights';
+import type { ChangeCheck } from '@/lib/dashboardInsights';
 
 const INITIAL_EVENT_LIMIT = 7;
 const EVENT_PAGE_SIZE = 7;
@@ -35,18 +26,20 @@ export function ProtectionActivity({
   onReview,
   onUpdate,
   paused,
+  nextReview,
 }: {
   session: Session | null;
   repository: Project;
   onReview: () => void;
   onUpdate: (p: Project) => void;
   paused: boolean;
+  nextReview: ReactNode;
 }) {
   const [failed, setFailed] = useState(false);
-  const [events, setEvents] = useState<Event[]>([]);
+  const [events, setEvents] = useState<ChangeCheck[]>([]);
   const [visibleCount, setVisibleCount] = useState(INITIAL_EVENT_LIMIT);
   const [loading, setLoading] = useState(true);
-  const [alertEvent, setAlertEvent] = useState<Event | null>(null);
+  const [alertEvent, setAlertEvent] = useState<ChangeCheck | null>(null);
   const initialized = useRef(false);
   const latestEventId = useRef<string | null>(null);
   useEffect(() => {
@@ -70,19 +63,24 @@ export function ProtectionActivity({
           data.repository.repo !== repo ||
           !Array.isArray(data.events) ||
           !data.events.every(
-            (e: Event) =>
+            (e: ChangeCheck) =>
               e &&
+              typeof e.id === 'string' &&
+              e.id.length > 0 &&
+              typeof e.createdAt === 'string' &&
               typeof e.sha === 'string' &&
               typeof e.event === 'string' &&
               typeof e.status === 'string' &&
-              Number.isInteger(e.findingsCount),
+              [e.findingsCount, e.criticalCount, e.highCount, e.mediumCount].every(
+                (n) => Number.isSafeInteger(n) && n >= 0,
+              ),
           )
         )
           throw Error();
         if (!controller.signal.aborted) {
           setFailed(false);
           onUpdate(data.repository);
-          const nextEvents: Event[] = data.events;
+          const nextEvents: ChangeCheck[] = data.events;
           setEvents(nextEvents);
 
           const newest = nextEvents[0] ?? null;
@@ -110,13 +108,19 @@ export function ProtectionActivity({
     };
   }, [session?.access_token, repository.repo, onUpdate, paused]);
 
-  if (loading) return null;
-  if (failed)
-    return (
-      <p role="status" className="vd-msg">
-        Activity unavailable. Showing the last known scan.
-      </p>
-    );
+  const overview = (
+    <div className="vd-space vd-pair">
+      {nextReview}
+      {loading ? (
+        <div className="vd-box vd-feature vd-progress" role="status">
+          Loading check history…
+        </div>
+      ) : (
+        <Progress events={events} failed={failed} />
+      )}
+    </div>
+  );
+  if (loading || failed) return overview;
   const visibleEvents = events.slice(0, visibleCount);
   const hasMoreEvents = visibleCount < events.length;
   const blocking = alertEvent ? alertEvent.criticalCount > 0 || alertEvent.highCount > 0 : false;
@@ -196,18 +200,19 @@ export function ProtectionActivity({
         </div>
       )}
 
-      <section className="vd-box mt-10">
+      {overview}
+      <section className="vd-box vd-space">
         <div className="p-6 sm:p-7">
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">Activity</p>
-              <h3 className="mt-2 text-[18px] font-bold">Recent checks</h3>
+              <h3 className="mt-2 vd-title">Recent checks</h3>
             </div>
             <GitCommitHorizontal size={19} className="text-muted-foreground" />
           </div>
-          <div className="mt-5 space-y-2">
+          <div className="mt-5 divide-y divide-border border-t border-border">
             {events.length === 0 ? (
-              <div className="border border-border bg-muted/30 p-5">
+              <div className="pt-5">
                 <p className="text-[13px] font-semibold">Waiting for the first change.</p>
                 <p className="mt-1 text-[12px] text-muted-foreground">
                   Push a commit or open a pull request after GitHub App protection is installed.
@@ -215,7 +220,7 @@ export function ProtectionActivity({
               </div>
             ) : (
               visibleEvents.map((event) => (
-                <div key={event.id} className="flex items-center gap-4 border border-border p-4">
+                <div key={event.id} className="flex items-center gap-2 py-4 sm:gap-4">
                   <div
                     className={`flex h-8 w-8 shrink-0 items-center justify-center border ${event.status !== 'success' ? 'border-[#e5c8c1] bg-[#f6e9e5] text-[#963f34]' : 'border-[#d2dbc1] bg-[#eef1e4] text-[#66763e]'}`}
                   >
@@ -228,15 +233,36 @@ export function ProtectionActivity({
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="text-[12px] font-semibold capitalize">
+                    <p className="text-sm font-semibold capitalize">
                       {event.event.replace('_', ' ')}{' '}
                       <span className="font-mono text-muted-foreground">{event.sha.slice(0, 7)}</span>
                     </p>
-                    <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.08em] text-muted-foreground">
-                      {event.findingsCount} findings · {event.status}
+                    <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.08em] text-muted-foreground">
+                      {event.findingsCount === 0 && event.status !== 'success'
+                        ? 'No result'
+                        : `${event.findingsCount} finding${event.findingsCount === 1 ? '' : 's'}`}{' '}
+                      · {event.status}
                     </p>
                   </div>
-                  <ArrowRight size={13} className="text-muted-foreground" />
+                  {Number.isFinite(Date.parse(event.createdAt)) && (
+                    <time dateTime={event.createdAt} className="text-xs text-muted-foreground">
+                      {new Date(event.createdAt).toLocaleDateString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </time>
+                  )}
+                  {/^[a-f0-9]{40}$/i.test(event.sha) && (
+                    <a
+                      className="vd-link"
+                      href={repository.repoUrl + '/commit/' + event.sha}
+                      aria-label={'View commit ' + event.sha.slice(0, 7) + ' on GitHub'}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <ArrowRight size={17} />
+                    </a>
+                  )}
                 </div>
               ))
             )}

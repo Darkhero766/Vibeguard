@@ -5,6 +5,7 @@ import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 import { useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
+import { getReferralProfile, makeFallbackCode, referralUrl, type AffiliateProfile } from '@/lib/referrals';
 
 type Referral = {
   id: string;
@@ -15,14 +16,8 @@ type Referral = {
   converted_at: string | null;
 };
 
-type AffiliateProfile = { owner: string; code: string };
-
 const COMMISSION_CENTS = 500;
 const SUBSCRIPTION_CENTS = 1000;
-
-function makeFallbackCode(userId: string) {
-  return `VS-${userId.replace(/-/g, '').slice(0, 7).toUpperCase()}`;
-}
 
 export default function AffiliatePage() {
   const { user, authLoading } = useAuth();
@@ -38,24 +33,7 @@ export default function AffiliatePage() {
     setLoading(true);
     setError('');
     try {
-      const { data: existing, error: profileError } = await supabase
-        .from('affiliate_profiles')
-        .select('owner, code')
-        .eq('owner', user.id)
-        .maybeSingle();
-      if (profileError) throw profileError;
-
-      let current = existing as AffiliateProfile | null;
-      if (!current) {
-        const code = makeFallbackCode(user.id);
-        const { data: created, error: createError } = await supabase
-          .from('affiliate_profiles')
-          .insert({ owner: user.id, code })
-          .select('owner, code')
-          .single();
-        if (createError) throw createError;
-        current = created as AffiliateProfile;
-      }
+      const current = await getReferralProfile(user.id);
       setProfile(current);
 
       const { data: rows, error: referralsError } = await supabase
@@ -75,7 +53,7 @@ export default function AffiliatePage() {
   useEffect(() => { if (user) void load(); }, [user?.id]);
 
   const code = profile?.code ?? (user ? makeFallbackCode(user.id) : 'VS-YOURCODE');
-  const referralLink = useMemo(() => `${window.location.origin}/auth?mode=signup&ref=${encodeURIComponent(code)}`, [code]);
+  const referralLink = useMemo(() => referralUrl(code), [code]);
   const paid = referrals.filter((r) => r.status === 'paid');
   const pending = referrals.filter((r) => r.status === 'signed_up');
   const earnedCents = paid.reduce((sum, r) => sum + (r.commission_cents || COMMISSION_CENTS), 0);
