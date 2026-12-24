@@ -86,7 +86,7 @@ with sync_playwright() as runtime:
         assert page.locator('.ws-card,main h1').evaluate_all("els=>els.every(el=>getComputedStyle(el).animationName==='none')")
         for width in [1920,1440,1024,870,768,590,390,320]:
             page.set_viewport_size(dict(width=width,height=1040))
-            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,width,page.evaluate('document.documentElement.scrollWidth'))
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,width,page.evaluate("""[...document.querySelectorAll('.ws *')].filter(el=>el.getBoundingClientRect().right>innerWidth+1).map(el=>[el.tagName,el.className,el.getBoundingClientRect().width,el.getBoundingClientRect().right]).slice(0,12)"""))
             if width in [1440,390]:page.screenshot(path=root/('workspace-'+slug+str(width)+'.png'),animations='disabled',full_page=True)
         print('Layout OK',slug,flush=True)
     page.set_viewport_size(dict(width=812,height=375))

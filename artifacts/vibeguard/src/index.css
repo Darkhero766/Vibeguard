@@ -1402,3 +1402,14 @@ main:has(#repo-url) section.vg-rise > div.flex.flex-wrap.items-center.gap-y-3.bo
 .foxy-replay ol { list-style: decimal; padding-inline-start: 1.4rem; margin-block: 1rem; }
 .foxy-replay li { margin-block: .65rem; line-height: 1.55; }
 .foxy-replay a { text-decoration: underline; text-underline-offset: .2em; }
+
+/* Match the width of the condensed landing display when the remote face
+   is blocked. The signed-in dashboard and loaded brand type are unchanged. */
+@font-face {
+  font-family: 'Landing fallback';
+  src: local('Liberation Sans Bold'), local('Arial Bold'), local('Roboto Bold'), local('DejaVu Sans Bold');
+  size-adjust: 65%;
+}
+h1.vg-display {
+  font-family: 'Bebas Neue', Impact, 'Landing fallback', sans-serif;
+}

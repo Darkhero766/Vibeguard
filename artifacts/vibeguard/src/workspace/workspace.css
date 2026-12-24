@@ -865,3 +865,29 @@
 .ws .ws-choices button:focus-visible {
   outline-offset: -4px;
 }
+
+/* Native WebKit selects can take the width of the longest option in a
+   wrapping flex row. Give the row a definite constraint at phone widths. */
+.ws main select {
+  text-overflow: ellipsis;
+}
+.ws main .ws-row, .ws main .ws-tabs, .ws main .ws-actions {
+  max-width: 100%;
+}
+.ws .ws-code, .ws .ws-code code, .ws .ws-choices button {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+@media (max-width: 590px) {
+  .ws main :is(.ws-row, .ws-actions) > select {
+    width: 100%;
+    flex: 0 1 100%;
+  }
+  .ws .ws-pair, .ws .ws-pair.inbox {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ws main .ws-actions > :is(button, a) {
+    max-width: 100%;
+    white-space: normal;
+  }
+}
