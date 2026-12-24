@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 16
     services:
       postgres:
@@ -51,6 +51,7 @@ jobs:
           PGPASSWORD: local_fixture_only
         run: node --test scripts/test-security-workspace.mjs
       - name: Build isolated browser fixtures
+        id: fixture
         working-directory: artifacts/vibeguard
         env:
           VITE_SUPABASE_URL: https://fixture.supabase.co
@@ -72,6 +73,6 @@ jobs:
           done
           exit "$result"
       - name: Test existing home
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.fixture.outcome == 'success' }}
         working-directory: artifacts/vibeguard
         run: '"$RUNNER_TEMP/ui/bin/python" scripts/dashboard-smoke.py'
