@@ -39,7 +39,7 @@ const bundle = await build({
   bundle: true,
   write: false,
   format: 'cjs',
-  define: { 'import.meta.env': '{"VITE_FOXY_ACCOUNT_ENABLED":"true"}' },
+  define: { 'import.meta.env': '{"VITE_FOXY_ACCOUNT_ENABLED":"true","VITE_SUPABASE_URL":"https://fixture.supabase.co","VITE_SUPABASE_ANON_KEY":"fixture"}' },
   alias: { '@': resolve('src') },
   plugins: [
     {
@@ -134,6 +134,9 @@ for (const [slug, expected] of Object.entries({
   test('Render ' + (slug || 'overview'), () => {
     const html = render(slug);
     assert.ok(html.includes(expected), html.slice(-1000));
+    assert.match(html,/aria-label="Dashboard footer"/);
+    assert.match(html,/aria-label="Hide sidebar"/);
+    if (slug) assert.match(html,/Back to overview/);
     assert.ok(!html.includes('<img src=x'));
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
   });
@@ -163,4 +166,32 @@ test('PDF offsets and spreadsheet escaping', () => {
     .split('\n')
     .slice(3, 8)
     .forEach((line, i) => assert.ok(doc.slice(Number(line.slice(0, 10))).startsWith(i + 1 + ' 0 obj')));
+});
+
+test('overview links the other seven views and separates score scope from archive activity', () => {
+  const html = render('', {...data,'metrics?days=7':data['metrics?days=30']}).split('<main')[1].split('</main>')[0];
+  for (const route of ['inbox','repositories','analytics','rules','pulls','reports','foxy']) {
+    assert.ok(html.includes('href="/workspace/'+route+'"'),route);
+  }
+  assert.match(html,/1 archived check/);
+  assert.match(html,/1 PR check/);
+  assert.match(html,/Findings by severity/);
+  assert.match(html,/Changed files only/);
+  assert.match(html,/Review check/);
+  assert.equal((html.match(/<time dateTime=/gi)??[]).length,8);
+});
+test('older scores with no archive, mismatched revisions and incomplete checks never open the wrong report', () => {
+  for (const runs of [[],[{...run,sha:'0'.repeat(40)}],[{...run,outcome:'incomplete'}],[{...run,recorded:0}]]) {
+    const html=render('',{summary:{...data.summary,runs}});
+    assert.doesNotMatch(html,/Review check/);
+    assert.match(html,/Run a new scan/);
+    assert.match(html,/No matching archived report|latest check was incomplete/);
+    assert.doesNotMatch(html,/No checks saved in the past seven days/);
+  }
+});
+test('weekly totals use the current UTC window and label incomplete checks',()=>{
+  const value={...data['metrics?days=30'],daily:[
+    {day:'2000-01-01',checks:10,observations:1,incomplete:0,resolved:0},
+    {day:now.slice(0,10),checks:4,observations:1,incomplete:2,resolved:0}]};
+  assert.match(render('',{summary:data.summary,'metrics?days=7':value}),/4 archived checks · 2 incomplete or unconfirmed/);
 });

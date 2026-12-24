@@ -23,6 +23,7 @@ config=dict(policy=dict(block=[],memory='default',exceptions=[]),version=0,caden
 activity=[dict(items[0],action='recheck',created=now,run=run['id'],pr=124,sha=sha)]
 errors=[]
 broken=False
+missing_history=False
 def route(r):
     global config
     u=urlparse(r.request.url)
@@ -41,7 +42,7 @@ def route(r):
     view=u.path.split('/')[-1]
     repo=q['repo'][0]
     assert repo in repos
-    if view=='summary':return r.fulfill(json=dict(repo=repo,config=config,catalog=catalog,runs=runs if repo==repos[0] else [],more=False))
+    if view=='summary':return r.fulfill(json=dict(repo=repo,config=config,catalog=catalog,runs=runs if repo==repos[0] and not missing_history else [],more=False))
     if view=='items':return r.fulfill(json=dict(run=q['run'][0],items=[] if broken else items))
     if view=='pulls':return r.fulfill(json=dict(pulls=[dict(number=124,title='Update checkout',branch='feature/checkout',sha=sha,state='open',run=run)],more=False))
     if view=='activity':return r.fulfill(json=dict(activity=activity))
@@ -78,17 +79,53 @@ with sync_playwright() as runtime:
         page.locator('.ws-card').first.wait_for()
         page.wait_for_load_state('networkidle')
     def click(text):page.get_by_role('button',name=text,exact=True).click()
+    # The 980px layout is common when a phone requests a desktop site.
+    page.set_viewport_size(dict(width=980,height=1080))
+    missing_history=True
+    visit('')
+    page.get_by_text('No matching archived report',exact=False).wait_for()
+    assert not page.locator('aside').is_visible()
+    assert page.locator('.ws-tiles a').count()==6
+    click('Run a new scan')
+    page.get_by_role('dialog').wait_for()
+    page.keyboard.press('Escape')
+    page.get_by_role('dialog').wait_for(state='hidden')
+    click('Show sidebar')
+    page.get_by_role('navigation',name='Workspace',exact=True).wait_for()
+    page.locator('aside nav a[href="/workspace/reports"]').click()
+    page.get_by_role('button',name='Download PDF').wait_for()
+    click('Hide sidebar')
+    assert not page.locator('aside nav').is_visible()
+    page.set_viewport_size(dict(width=1440,height=1040))
+    missing_history=False
+    visit('')
+    assert not page.locator('aside').is_visible()
+    page.locator('.ws-week-bars').wait_for()
+    assert page.locator('.ws-week-bars li').count()==7
+    page.locator('main a[href="/workspace/analytics"]').click()
+    page.get_by_role('heading',name='Findings over time').wait_for()
+    assert not page.locator('aside').is_visible()
+    page.locator('.ws-return').click()
+    page.locator('.ws-tiles').first.wait_for()
+    click('Show sidebar')
     for slug in ['', 'repositories','inbox','pulls','foxy','analytics','rules','reports']:
         visit(slug)
         page.emulate_media(reduced_motion='no-preference')
         assert page.locator('main h1').evaluate("el=>getComputedStyle(el).animationName")=='vg-rise'
         page.emulate_media(reduced_motion='reduce')
         assert page.locator('.ws-card,main h1').evaluate_all("els=>els.every(el=>getComputedStyle(el).animationName==='none')")
-        for width in [1920,1440,1024,870,768,590,390,320]:
+        page.get_by_role('navigation',name='Dashboard footer').wait_for()
+        for width in [1920,1440,1100,1024,980,870,851,850,768,590,390,320]:
             page.set_viewport_size(dict(width=width,height=1040))
             page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,width,page.evaluate('document.documentElement.scrollWidth'),page.evaluate("""[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right+scrollX>innerWidth || el.scrollWidth>el.clientWidth+1).map(el=>[el.tagName,el.className,el.clientWidth,el.scrollWidth,el.getBoundingClientRect().right]).slice(0,12)"""))
             if width in [1440,390]:page.screenshot(path=root/('workspace-'+slug+str(width)+'.png'),animations='disabled',full_page=True)
+        page.set_viewport_size(dict(width=980,height=900))
+        click('Hide sidebar')
+        assert not page.locator('aside').is_visible()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,'folded')
+        click('Show sidebar')
+        page.set_viewport_size(dict(width=320,height=1040))
         if slug=='inbox':
             picker=page.get_by_label('Check to review')
             picker.select_option(runs[1]['id'])
