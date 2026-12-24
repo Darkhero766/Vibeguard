@@ -89,6 +89,13 @@ with sync_playwright() as runtime:
             page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,width,page.evaluate('document.documentElement.scrollWidth'),page.evaluate("""[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right+scrollX>innerWidth || el.scrollWidth>el.clientWidth+1).map(el=>[el.tagName,el.className,el.clientWidth,el.scrollWidth,el.getBoundingClientRect().right]).slice(0,12)"""))
             if width in [1440,390]:page.screenshot(path=root/('workspace-'+slug+str(width)+'.png'),animations='disabled',full_page=True)
+        if slug=='inbox':
+            picker=page.get_by_label('Check to review')
+            picker.select_option(runs[1]['id'])
+            page.get_by_text('Coverage unconfirmed',exact=False).first.wait_for()
+            assert picker.input_value()==runs[1]['id']
+            picker.select_option(run['id'])
+            page.get_by_text('New observations in changed files only',exact=False).first.wait_for()
         print('Layout OK',slug,flush=True)
     page.set_viewport_size(dict(width=812,height=375))
     page.locator('.ws-mobile').click()

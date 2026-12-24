@@ -126,8 +126,8 @@ export function Inbox({ ctx, focus }: { ctx: Context; focus?: { run?: Run; id?: 
             onChange={(e) => choose(list.find((x) => x.id === e.target.value))}
           >
             {[run, ...list.filter((x) => x.id !== run.id)].map((r) => (
-              <option key={r.id} value={r.id}>
-                {label(r)} · {r.sha.slice(0, 7)} · {date(r.created)}
+              <option key={r.id} value={r.id} title={date(r.created)}>
+                {label(r)} · {r.sha.slice(0, 7)} · {r.created.slice(5, 10)}
               </option>
             ))}
           </select>
@@ -222,7 +222,7 @@ function Check({ ctx, run, start }: { ctx: Context; run: Run; start?: number }) 
   return (
     <>
       <p>
-        {label(run)} · {date(run.created)} ·{' '}
+        {label(run)} · {run.sha.slice(0, 7)} · {date(run.created)} ·{' '}
         {run.kind === 'baseline'
           ? run.outcome === 'scanned'
             ? 'Supported files at this revision'

@@ -868,7 +868,9 @@
 
 /* Native WebKit selects can take the width of the longest option in a
    wrapping flex row. Give the row a definite constraint at phone widths. */
-.ws main select {
+.ws select {
+  overflow: hidden;
+  white-space: nowrap;
   text-overflow: ellipsis;
 }
 .ws main .ws-row, .ws main .ws-tabs, .ws main .ws-actions {

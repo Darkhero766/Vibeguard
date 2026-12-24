@@ -235,7 +235,10 @@ export function Body({
             className="ws-mobile"
             aria-controls="ws-navigation"
             aria-expanded={expanded}
-            onClick={() => toggle(!expanded)}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              toggle(!expanded);
+            }}
           >
             <Menu size={20} />
             {page?.[1] || "Workspace"}
