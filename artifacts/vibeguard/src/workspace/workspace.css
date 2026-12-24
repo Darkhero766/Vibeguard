@@ -882,6 +882,15 @@
   .ws main :is(.ws-row, .ws-actions) > select {
     width: 100%;
     flex: 0 1 100%;
+    contain: inline-size;
+    -webkit-appearance: none;
+    appearance: none;
+    padding-right: 32px;
+    background-image: linear-gradient(45deg, transparent 50%, currentColor 50%),
+      linear-gradient(135deg, currentColor 50%, transparent 50%);
+    background-position: right 17px center, right 11px center;
+    background-size: 6px 6px;
+    background-repeat: no-repeat;
   }
   .ws .ws-pair, .ws .ws-pair.inbox {
     grid-template-columns: minmax(0, 1fr);
@@ -889,5 +898,21 @@
   .ws main .ws-actions > :is(button, a) {
     max-width: 100%;
     white-space: normal;
+  }
+}
+
+@media (max-width: 590px) {
+  .ws main input[type="search"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 100%;
+  }
+  .ws main :is(p, h1, h2, h3, button, .ws-code) {
+    overflow-wrap: break-word;
+    word-break: break-word;
+  }
+  .ws .ws-code {
+    font-size: 13px;
+    line-height: 1.6;
   }
 }
