@@ -39,7 +39,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Verify contracts and application types
         run: |
-          pnpm exec tsc -b lib/db lib/api-zod
+          pnpm exec tsc -b lib/db lib/api-zod lib/api-client-react
           pnpm exec tsc --noEmit -p artifacts/api-server
           pnpm exec tsc --noEmit -p artifacts/vibeguard
           cd artifacts/vibeguard
@@ -66,9 +66,12 @@ jobs:
       - name: Test mobile, desktop, keyboard and motion settings
         working-directory: artifacts/vibeguard
         run: |
+          result=0
           for engine in chromium webkit firefox; do
-            WORKSPACE_BROWSER="$engine" "$RUNNER_TEMP/ui/bin/python" scripts/workspace-smoke.py
+            WORKSPACE_BROWSER="$engine" "$RUNNER_TEMP/ui/bin/python" scripts/workspace-smoke.py || result=1
           done
+          exit "$result"
       - name: Test existing home
+        if: ${{ !cancelled() }}
         working-directory: artifacts/vibeguard
         run: '"$RUNNER_TEMP/ui/bin/python" scripts/dashboard-smoke.py'

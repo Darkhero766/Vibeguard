@@ -25,7 +25,7 @@ The workspace was checked with Node 24 and the project's installed dependencies.
 
 ```bash
 pnpm install --frozen-lockfile
-node_modules/.bin/tsc -b lib/db lib/api-zod
+node_modules/.bin/tsc -b lib/db lib/api-zod lib/api-client-react
 node_modules/.bin/tsc --noEmit -p artifacts/api-server
 node_modules/.bin/tsc --noEmit -p artifacts/vibeguard
 (
