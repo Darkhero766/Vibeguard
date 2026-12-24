@@ -29,6 +29,7 @@ app.use(
 // Cache the browser's preflight permission only. The authenticated responses
 // still go through requireAuth on every read and the client uses no-store.
 app.options(["/api/protection", "/api/github/app/repos"], cors({ maxAge: 300 }));
+app.options("/api/workspace/:view", cors({ maxAge: 300 }));
 app.use(cors());
 app.use(
   express.json({

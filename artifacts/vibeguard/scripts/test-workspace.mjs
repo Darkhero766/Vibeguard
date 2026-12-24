@@ -1,0 +1,166 @@
+// Exercise real route components with a prefilled, per-user React Query client.
+// No Supabase credentials, GitHub requests or browser storage.
+
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import { resolve } from 'node:path';
+import { csv, pdf } from '../src/workspace/exports.ts';
+
+const fromWeb = createRequire(import.meta.url);
+const { build } = createRequire(new URL('../../api-server/package.json', import.meta.url))('esbuild');
+const bundle = await build({
+  stdin: {
+    contents: `
+ import React from 'react';
+ import {renderToStaticMarkup} from 'react-dom/server';
+ import {Router} from 'wouter';
+ import {Body} from './src/workspace/Workspace';
+ import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
+ import {summary,items,activity,metrics,pulls} from './src/workspace/data';
+ export function render(path,project,values){
+  const client=new QueryClient();
+  for(const [view,value] of Object.entries(values)){
+   const schema={summary,items,activity,metrics,pulls}[view.split('?')[0]];
+   client.setQueryData(['workspace',project.repo,view,0],schema.parse(value));
+  }
+  const state={project,projects:[project],choices:[project.repo],loading:false,readingProjects:false};
+  return renderToStaticMarkup(<Router ssrPath={path}><QueryClientProvider client={client}>
+   <Body state={state} token="fixture" uid="test" path={path} repo={project.repo}/>
+  </QueryClientProvider></Router>);
+ }
+ `,
+    resolveDir: process.cwd(),
+    loader: 'tsx',
+  },
+  jsx: 'automatic',
+  loader: { '.css': 'empty' },
+  platform: 'node',
+  bundle: true,
+  write: false,
+  format: 'cjs',
+  define: { 'import.meta.env': '{"VITE_FOXY_ACCOUNT_ENABLED":"true"}' },
+  alias: { '@': resolve('src') },
+  plugins: [
+    {
+      name: 'fixture-auth',
+      setup(b) {
+        b.onResolve({ filter: /contexts\/AuthContext$/ }, () => ({
+          namespace: 'fixture',
+          path: 'auth',
+        }));
+        b.onLoad({ filter: /.*/, namespace: 'fixture' }, () => ({
+          contents:
+            'export const useAuth=()=>({user:{user_metadata:{full_name:"Test User"}},usage:{owner:"test",plan:"free",scans_used:0,scans_limit:1}})',
+        }));
+      },
+    },
+  ],
+});
+const mod = { exports: {} };
+new Function('module', 'exports', 'require', bundle.outputFiles[0].text)(mod, mod.exports, fromWeb);
+const id = 'aaaa0000-0000-4000-8000-000000000001',
+  sha = '1'.repeat(40),
+  now = new Date().toISOString();
+const project = {
+  repo: 'Demo/Shop',
+  lastSha: sha,
+  lastScore: 90,
+  criticalCount: 0,
+  highCount: 1,
+  mediumCount: 0,
+  lastEvent: 'pull_request',
+  status: 'protected',
+};
+const run = {
+  id,
+  sha,
+  kind: 'pull_request',
+  pr: 124,
+  outcome: 'failure',
+  total: 1,
+  recorded: 1,
+  created: now,
+};
+const config = {
+  version: 0,
+  policy: { memory: 'default', block: [], exceptions: [] },
+  cadence: 'off',
+  due: null,
+};
+const finding = {
+  n: 0,
+  path: '<img src=x onerror=alert(1)>',
+  line: 42,
+  version: 0,
+  severity: 'High',
+  state: 'open',
+  updated: now,
+  rule: 'unauthenticated_write',
+};
+const data = {
+  summary: {
+    repo: project.repo,
+    config,
+    runs: [run],
+    more: false,
+    catalog: [{ name: 'Unauthenticated write', id: finding.rule }],
+  },
+  ['items?run=' + id]: { run: id, items: [finding] },
+  activity: { activity: [{ ...finding, action: 'recheck', run: id, created: now, sha, pr: 124 }] },
+  'metrics?days=30': {
+    daily: [{ day: now.slice(0, 10), checks: 1, resolved: 0, observations: 1, incomplete: 0 }],
+    states: [{ state: 'open', severity: 'High', amount: 1 }],
+    median: null,
+    reports: [],
+  },
+  'pulls?tab=open&page=1': {
+    pulls: [{ number: 124, title: 'Checkout <script>', branch: 'changes', sha, state: 'open', run }],
+    more: false,
+  },
+};
+const render = (slug, values = data) =>
+  mod.exports.render('/workspace' + (slug ? '/' + slug : ''), project, values);
+for (const [slug, expected] of Object.entries({
+  '': 'Recent checks',
+  repositories: 'Demo/Shop',
+  inbox: 'Suggested fix',
+  pulls: 'Checkout &lt;script&gt;',
+  foxy: 'Recheck requested',
+  analytics: 'Findings over time',
+  rules: 'Repository rules',
+  reports: 'Download PDF',
+})) {
+  test('Render ' + (slug || 'overview'), () => {
+    const html = render(slug);
+    assert.ok(html.includes(expected), html.slice(-1000));
+    assert.ok(!html.includes('<img src=x'));
+    assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+  });
+}
+test('mismatched owner scope and truncated result list cannot appear clean', () => {
+  assert.match(
+    render('inbox', { ...data, summary: { ...data.summary, repo: 'Other/Project' } }),
+    /Cannot confirm the selected repository/,
+  );
+  assert.match(
+    render('inbox', { ...data, ['items?run=' + id]: { run: id, items: [] } }),
+    /Cannot confirm the finding list/,
+  );
+  assert.match(
+    render('inbox', { ...data, summary: { ...data.summary, runs: [{ ...run, total: 25 }] } }),
+    /Partial list/,
+  );
+});
+test('PDF offsets and spreadsheet escaping', () => {
+  const r = { period: '2026-12', checks: 2, observations: 4, incomplete: 1 };
+  assert.ok(csv('-demo/a', r).includes("'-demo/a"));
+  const doc = pdf('org/a(b)', r);
+  const offset = Number(doc.split('startxref\n')[1].split('\n')[0]);
+  assert.equal(doc.slice(offset, offset + 4), 'xref');
+  doc
+    .slice(offset)
+    .split('\n')
+    .slice(3, 8)
+    .forEach((line, i) => assert.ok(doc.slice(Number(line.slice(0, 10))).startsWith(i + 1 + ' 0 obj')));
+});

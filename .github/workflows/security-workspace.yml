@@ -1,0 +1,74 @@
+name: Security workspace
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'artifacts/vibeguard/src/workspace/**'
+      - 'artifacts/vibeguard/scripts/*workspace*'
+      - 'artifacts/api-server/src/**/workspace.ts'
+      - 'artifacts/api-server/scripts/test-security-workspace.mjs'
+      - 'supabase/migrations/*workspace*.sql'
+      - '.github/workflows/security-workspace.yml'
+permissions:
+  contents: read
+concurrency:
+  group: security-workspace-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: local_fixture_only
+          POSTGRES_DB: workspace_test
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10.34.9
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24
+      - run: pnpm install --frozen-lockfile
+      - name: Verify contracts and application types
+        run: |
+          pnpm exec tsc -b lib/db lib/api-zod
+          pnpm exec tsc --noEmit -p artifacts/api-server
+          pnpm exec tsc --noEmit -p artifacts/vibeguard
+          cd artifacts/vibeguard
+          node --test scripts/test-workspace.mjs scripts/test-project-setup.mjs scripts/test-foxy-activity.mjs
+      - name: Exercise disposable PostgreSQL and authenticated HTTP fixtures
+        working-directory: artifacts/api-server
+        env:
+          WORKSPACE_TEST_POSTGRES: '1'
+          PGPASSWORD: local_fixture_only
+        run: node --test scripts/test-security-workspace.mjs
+      - name: Build isolated browser fixtures
+        working-directory: artifacts/vibeguard
+        env:
+          VITE_SUPABASE_URL: https://fixture.supabase.co
+          VITE_SUPABASE_ANON_KEY: fixture
+          VITE_SENTRY_DSN: ''
+          VITE_FOXY_BETA_INSTALL_ENABLED: 'true'
+          VITE_FOXY_ACCOUNT_ENABLED: 'true'
+        run: |
+          pnpm exec vite build
+          python3 -m venv "$RUNNER_TEMP/ui"
+          "$RUNNER_TEMP/ui/bin/pip" install playwright==1.55.0
+          "$RUNNER_TEMP/ui/bin/playwright" install --with-deps chromium webkit firefox
+      - name: Test mobile, desktop, keyboard and motion settings
+        working-directory: artifacts/vibeguard
+        run: |
+          for engine in chromium webkit firefox; do
+            WORKSPACE_BROWSER="$engine" "$RUNNER_TEMP/ui/bin/python" scripts/workspace-smoke.py
+          done
+      - name: Test existing home
+        working-directory: artifacts/vibeguard
+        run: '"$RUNNER_TEMP/ui/bin/python" scripts/dashboard-smoke.py'
