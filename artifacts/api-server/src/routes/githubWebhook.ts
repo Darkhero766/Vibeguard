@@ -1,3 +1,5 @@
+import { conclusion as evaluate, readSettings, saveRun } from "../lib/workspace";
+import { getInstallationIdForUser, getInstallationToken } from "../lib/githubApp";
 import { Router } from "express";
 import crypto from "node:crypto";
 import { scanDelta } from "../lib/prScanDelta";
@@ -8,44 +10,192 @@ const router = Router();
 type RawRequest = { rawBody?: Buffer };
 type GitHubRepo = { full_name: string; html_url: string };
 type PullRequestData = { number?: number; html_url?: string; head?: { sha?: string }; base?: { sha?: string } };
-type WebhookPayload = { action?: string; installation?: { id?: number }; repository?: GitHubRepo; ref?: string; before?: string; after?: string; pull_request?: PullRequestData };
+type WebhookPayload = {
+  action?: string;
+  installation?: { id?: number };
+  repository?: GitHubRepo;
+  ref?: string;
+  before?: string;
+  after?: string;
+  pull_request?: PullRequestData;
+};
 
-function verifySignature(rawBody: Buffer, signature: string | undefined): boolean { const secret = process.env.GITHUB_APP_WEBHOOK_SECRET; if (!secret || !signature?.startsWith("sha256=")) return false; const expected = `sha256=${crypto.createHmac("sha256", secret).update(rawBody).digest("hex")}`; const expectedBuffer = Buffer.from(expected, "utf8"); const receivedBuffer = Buffer.from(signature, "utf8"); return expectedBuffer.length === receivedBuffer.length && crypto.timingSafeEqual(expectedBuffer, receivedBuffer); }
-function base64Url(value: string): string { return Buffer.from(value).toString("base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_"); }
-function normalizePem(raw: string): string { return raw.trim().replace(/^['"]|['"]$/g, "").replace(/\\n/g, "\n").replace(/\\r/g, "").replace(/\r\n/g, "\n").replace(/^\uFEFF/, "").trim(); }
-function decodeBase64ToPem(value: string): string | null { const compact = value.replace(/\s+/g, ""); if (!compact || !/^[A-Za-z0-9+/]+={0,2}$/.test(compact) || compact.length % 4 === 1) return null; try { const pem = normalizePem(Buffer.from(compact, "base64").toString("utf8")); return pem.includes("-----BEGIN") && pem.includes("PRIVATE KEY-----") ? pem : null; } catch { return null; } }
-function getPrivateKey(): string { const encoded = process.env.GITHUB_APP_PRIVATE_KEY_BASE64?.trim(); if (encoded) { const decoded = decodeBase64ToPem(encoded); if (!decoded) throw new Error("GITHUB_APP_PRIVATE_KEY_BASE64 is not valid base64 PEM"); return decoded; } const raw = process.env.GITHUB_APP_PRIVATE_KEY; if (!raw) throw new Error("GITHUB_APP_PRIVATE_KEY is required"); const normalized = normalizePem(raw); if (normalized.includes("-----BEGIN") && normalized.includes("PRIVATE KEY-----")) return normalized; const decoded = decodeBase64ToPem(normalized); if (decoded) return decoded; throw new Error("GitHub App private key is invalid"); }
-function createAppJwt(): string { const appId = process.env.GITHUB_APP_ID?.trim(); if (!appId) throw new Error("GITHUB_APP_ID is required"); const now = Math.floor(Date.now() / 1000); const unsigned = `${base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }))}.${base64Url(JSON.stringify({ iat: now - 60, exp: now + 540, iss: appId }))}`; const signer = crypto.createSign("RSA-SHA256"); signer.update(unsigned); signer.end(); const signature = signer.sign(crypto.createPrivateKey({ key: getPrivateKey(), format: "pem" }), "base64").replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_"); return `${unsigned}.${signature}`; }
-function githubHeaders(token: string): Record<string, string> { return { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json" }; }
-async function getInstallationToken(installationId: number): Promise<string> { const response = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, { method: "POST", headers: githubHeaders(createAppJwt()) }); if (!response.ok) throw new Error(`GitHub installation token failed: ${response.status} ${await response.text()}`); const data = (await response.json()) as { token?: string }; if (!data.token) throw new Error("GitHub did not return an installation token"); return data.token; }
-async function createCheckRun(token: string, repo: string, sha: string, status: "queued" | "in_progress") { const [owner, name] = repo.split("/"); const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/check-runs`, { method: "POST", headers: githubHeaders(token), body: JSON.stringify({ name: "VibeSane Security", head_sha: sha, status }) }); if (!response.ok) throw new Error(`GitHub check creation failed: ${response.status} ${await response.text()}`); return (await response.json()) as { id: number; html_url?: string }; }
-async function completeCheckRun(token: string, repo: string, checkId: number, conclusion: "success" | "failure" | "neutral", report: any) { const [owner, name] = repo.split("/"); const findings = Array.isArray(report?.findings) ? report.findings : []; const critical = findings.filter((f: any) => f.severity === "Critical").length; const high = findings.filter((f: any) => f.severity === "High").length; const medium = findings.filter((f: any) => f.severity === "Medium").length;
-  const title = report.incomplete ? "VibeSane Security — incomplete" : `VibeSane Security — ${findings.length} new findings`;
+function verifySignature(rawBody: Buffer, signature: string | undefined): boolean {
+  const secret = process.env.GITHUB_APP_WEBHOOK_SECRET;
+  if (!secret || !signature?.startsWith("sha256=")) return false;
+  const expected = `sha256=${crypto.createHmac("sha256", secret).update(rawBody).digest("hex")}`;
+  const expectedBuffer = Buffer.from(expected, "utf8");
+  const receivedBuffer = Buffer.from(signature, "utf8");
+  return expectedBuffer.length === receivedBuffer.length && crypto.timingSafeEqual(expectedBuffer, receivedBuffer);
+}
+function githubHeaders(token: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
+    Accept: "application/vnd.github+json",
+    "X-GitHub-Api-Version": "2022-11-28",
+    "Content-Type": "application/json",
+  };
+}
+async function createCheckRun(token: string, repo: string, sha: string, status: "queued" | "in_progress") {
+  const [owner, name] = repo.split("/");
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/check-runs`,
+    {
+      method: "POST",
+      headers: githubHeaders(token),
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ name: "VibeSane Security", head_sha: sha, status }),
+    },
+  );
+  if (!response.ok) throw new Error(`GitHub check creation failed: ${response.status} ${await response.text()}`);
+  return (await response.json()) as { id: number; html_url?: string };
+}
+async function completeCheckRun(
+  token: string,
+  repo: string,
+  checkId: number,
+  conclusion: "success" | "failure" | "neutral",
+  report: any,
+) {
+  const [owner, name] = repo.split("/");
+  const findings = Array.isArray(report?.findings) ? report.findings : [];
+  const critical = findings.filter((f: any) => f.severity === "Critical").length;
+  const high = findings.filter((f: any) => f.severity === "High").length;
+  const medium = findings.filter((f: any) => f.severity === "Medium").length;
+  const title = report.incomplete
+    ? "VibeSane Security — incomplete"
+    : `VibeSane Security — ${findings.length} new findings`;
   const summary = report.incomplete
     ? "The comparison could not be fully assessed. Review the changes and retry the check."
     : [
         `Compared \`${report.baseSha}\` with \`${report.headSha}\`.`,
         `${report.changedFiles} changed paths; ${report.filesScanned} head files scanned.`,
         `${critical} critical, ${high} high, ${medium} medium new findings under static checks.`,
-        ...findings.slice(0, 20).map((item: { severity: string; title: string; line: number }) =>
-          `- ${item.severity}: ${item.title} (line ${item.line})`),
+        ...findings
+          .slice(0, 20)
+          .map(
+            (item: { severity: string; title: string; line: number }) =>
+              `- ${item.severity}: ${item.title} (line ${item.line})`,
+          ),
       ].join("\n");
- const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/check-runs/${checkId}`, { method: "PATCH", headers: githubHeaders(token), body: JSON.stringify({ status: "completed", conclusion, output: { title, summary } }) }); if (!response.ok) throw new Error(`GitHub check completion failed: ${response.status} ${await response.text()}`); }
-async function scanEvent(payload: WebhookPayload, event: "push" | "pull_request"): Promise<void> {
-  const repo = payload.repository?.full_name; const installationId = payload.installation?.id; const sha = event === "pull_request" ? payload.pull_request?.head?.sha : payload.after;
-  logger.info({ event, action: payload.action, repo, installationId, sha, before: payload.before }, "GitHub protection webhook received for scan processing");
-  if (!repo || !installationId || !sha) { logger.error({ event, repo, hasInstallationId: Boolean(installationId), hasSha: Boolean(sha) }, "GitHub protection webhook missing required scan fields"); return; }
+  const response = await fetch(
+    `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}/check-runs/${checkId}`,
+    {
+      method: "PATCH",
+      headers: githubHeaders(token),
+      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ status: "completed", conclusion, output: { title, summary } }),
+    },
+  );
+  if (!response.ok) throw new Error(`GitHub check completion failed: ${response.status} ${await response.text()}`);
+}
+async function scanEvent(
+  payload: WebhookPayload,
+  event: "push" | "pull_request",
+  delivery: string,
+): Promise<void> {
+  const repo = payload.repository?.full_name;
+  const installationId = payload.installation?.id;
+  const sha = event === "pull_request" ? payload.pull_request?.head?.sha : payload.after;
+  logger.info(
+    { event, action: payload.action, repo, installationId, sha, before: payload.before },
+    "GitHub protection webhook received for scan processing",
+  );
+  if (!repo || !installationId || !sha) {
+    logger.error(
+      { event, repo, hasInstallationId: Boolean(installationId), hasSha: Boolean(sha) },
+      "GitHub protection webhook missing required scan fields",
+    );
+    return;
+  }
   const protectedRepo = await getProtectedRepository(repo);
-  logger.info({ repo, found: Boolean(protectedRepo), status: protectedRepo?.status }, "GitHub protection repository lookup completed");
-  if (!protectedRepo || protectedRepo.status !== "protected") { logger.info({ repo, event, sha }, "Ignoring event for unprotected repository"); return; }
-  const pushBase = payload.before && !/^0+$/.test(payload.before) ? payload.before : protectedRepo.lastSha; const baseSha = event === "pull_request" ? payload.pull_request?.base?.sha : pushBase;
+  logger.info(
+    { repo, found: Boolean(protectedRepo), status: protectedRepo?.status },
+    "GitHub protection repository lookup completed",
+  );
+  if (!protectedRepo || protectedRepo.status !== "protected") {
+    logger.info({ repo, event, sha }, "Ignoring event for unprotected repository");
+    return;
+  }
+  const pushBase = payload.before && !/^0+$/.test(payload.before) ? payload.before : protectedRepo.lastSha;
+  const baseSha = event === "pull_request" ? payload.pull_request?.base?.sha : pushBase;
   logger.info({ repo, event, sha, baseSha }, "GitHub protection comparison range resolved");
-  if (!baseSha || baseSha === sha) { logger.info({ repo, event, sha, baseSha }, "Ignoring event without a new comparison range"); return; }
-  const token = await getInstallationToken(installationId); logger.info({ repo, event, sha }, "GitHub installation token created"); const check = await createCheckRun(token, repo, sha, "in_progress"); logger.info({ repo, event, sha, checkId: check.id }, "GitHub security check created");
-  try { const report = await scanDelta(repo, token, sha, baseSha);  const hasBlocking = report.findings.some((f: any) => f.severity === "Critical" || f.severity === "High"); const conclusion = hasBlocking ? "failure" : report.findings.length ? "neutral" : "success"; await completeCheckRun(token, repo, check.id, conclusion, report); await recordProtectionEvent({ repo, event, sha, status: conclusion, report, advanceHead: event === "push" }); logger.info({ repo, event, sha, baseSha, changedFiles: report.changedFiles, findings: report.findings.length }, "Active protection delta scan completed"); }
-  catch (error) { logger.error({ err: error, repo, event, sha }, "Active protection delta scan failed"); try { await completeCheckRun(token, repo, check.id, "failure", { findings: [], incomplete: true, changedFiles: 0, checksRun: 0 }); } catch (completionError) { logger.error({ err: completionError, repo, event, sha }, "Failed to mark active protection check as failed"); } await recordProtectionEvent({ repo, event, sha, status: "failure", report: { findings: [], incomplete: true }, advanceHead: false }).catch(() => undefined); }
+  if (!baseSha || baseSha === sha) {
+    logger.info({ repo, event, sha, baseSha }, "Ignoring event without a new comparison range");
+    return;
+  }
+  if ((await getInstallationIdForUser(protectedRepo.owner)) !== installationId) {
+    logger.warn({ repo, event }, "Unlinked repository installation. Check skipped.");
+    return;
+  }
+  const token = await getInstallationToken(installationId);
+  logger.info({ repo, event, sha }, "GitHub installation token created");
+  const check = await createCheckRun(token, repo, sha, "in_progress");
+  logger.info({ repo, event, sha, checkId: check.id }, "GitHub security check created");
+  const context = {
+    kind: event,
+    sha,
+    base: baseSha,
+    pr: payload.pull_request?.number,
+    delivery: delivery === "unknown" ? undefined : delivery.slice(0, 128),
+  };
+  try {
+    const report = await scanDelta(repo, token, sha, baseSha);
+    const settings = await readSettings(protectedRepo);
+    const conclusion = evaluate(report.findings, settings.policy);
+    await completeCheckRun(token, repo, check.id, conclusion, report);
+    await recordProtectionEvent({ repo, event, sha, status: conclusion, report, advanceHead: event === "push" });
+    await saveRun(protectedRepo, { ...context, outcome: conclusion, findings: report.findings }).catch(() =>
+      logger.error({ repo, sha }, "Could not archive workspace check"),
+    );
+    logger.info(
+      { repo, event, sha, baseSha, changedFiles: report.changedFiles, findings: report.findings.length },
+      "Active protection delta scan completed",
+    );
+  } catch (error) {
+    logger.error({ err: error, repo, event, sha }, "Active protection delta scan failed");
+    try {
+      await completeCheckRun(token, repo, check.id, "failure", {
+        findings: [],
+        incomplete: true,
+        changedFiles: 0,
+        checksRun: 0,
+      });
+    } catch (completionError) {
+      logger.error({ err: completionError, repo, event, sha }, "Failed to mark active protection check as failed");
+    }
+    await saveRun(protectedRepo, { ...context, outcome: "incomplete", findings: [] }).catch(() =>
+      logger.error({ repo, sha }, "Could not archive failed check"),
+    );
+    await recordProtectionEvent({
+      repo,
+      event,
+      sha,
+      status: "failure",
+      report: { findings: [], incomplete: true },
+      advanceHead: false,
+    }).catch(() => logger.error({ repo, sha }, "Could not record failed check"));
+  }
 }
 
-router.post("/github/webhook", async (req, res): Promise<void> => { const rawBody = (req as typeof req & RawRequest).rawBody; const signature = req.header("x-hub-signature-256"); if (!rawBody || !verifySignature(rawBody, signature)) { res.status(401).json({ error: "Invalid GitHub webhook signature" }); return; } const event = req.header("x-github-event") ?? "unknown"; const delivery = req.header("x-github-delivery") ?? "unknown"; const payload = req.body as WebhookPayload; res.status(202).json({ accepted: true, event, delivery }); if (event === "push" || (event === "pull_request" && ["opened", "reopened", "synchronize"].includes(payload.action ?? ""))) void scanEvent(payload, event as "push" | "pull_request").catch((error) => logger.error({ err: error, event, delivery }, "Unhandled active protection job failure")); });
+router.post("/github/webhook", async (req, res): Promise<void> => {
+  const rawBody = (req as typeof req & RawRequest).rawBody;
+  const signature = req.header("x-hub-signature-256");
+  if (!rawBody || !verifySignature(rawBody, signature)) {
+    res.status(401).json({ error: "Invalid GitHub webhook signature" });
+    return;
+  }
+  const event = req.header("x-github-event") ?? "unknown";
+  const delivery = req.header("x-github-delivery") ?? "unknown";
+  const payload = req.body as WebhookPayload;
+  res.status(202).json({ accepted: true, event, delivery });
+  if (
+    event === "push" ||
+    (event === "pull_request" && ["opened", "reopened", "synchronize"].includes(payload.action ?? ""))
+  )
+    void scanEvent(payload, event as "push" | "pull_request", delivery).catch((error) =>
+      logger.error({ err: error, event, delivery }, "Unhandled active protection job failure"),
+    );
+});
 
 export default router;

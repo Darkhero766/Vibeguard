@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
 import { useLocation } from 'wouter';
 import OriginalApp from './AppOriginal';
 import AffiliatePage from './pages/AffiliatePage';
@@ -18,6 +18,7 @@ import FoxyPage from './pages/FoxyPage';
 import { AuthProvider } from './contexts/AuthContext';
 import { supabase } from './lib/supabase';
 
+const Workspace = lazy(() => import('./workspace/Workspace'));
 const REFERRAL_STORAGE_KEY = 'vs_referral_code';
 const SEO_PATHS = new Set(['/github-security-scanner','/github-protection','/vibe-coding-security','/supabase-security','/nextjs-security']);
 
@@ -115,6 +116,7 @@ export default function App() {
   const isAccessibilityPage = path === '/accessibility';
   const isFoxyPage = path === '/foxy';
 
+  if (path === '/workspace' || path.startsWith('/workspace/')) return <AuthProvider><Suspense fallback={<p role="status">Opening workspace…</p>}><Workspace path={path} /></Suspense></AuthProvider>;
   if (isAdminPage) return <><BrandMigration /><AuthProvider><AdminPage /></AuthProvider></>;
   if (isCheckoutPage) return <><BrandMigration /><AuthProvider><CheckoutPage /></AuthProvider></>;
   if (isPublicScanPage) return <><BrandMigration /><AuthProvider><PublicScanPage /></AuthProvider></>;

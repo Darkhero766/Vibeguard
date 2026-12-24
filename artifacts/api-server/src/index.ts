@@ -1,3 +1,4 @@
+import { runReportWorker } from "./lib/workspace";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { ensureTables, pool } from "@workspace/db";
@@ -26,6 +27,7 @@ const server = app.listen(port, () => {
 
   void ensureTables().then(() => {
     logger.info("Database initialization completed");
+    void runReportWorker();
   }).catch((error) => {
     // ensureTables is intentionally non-fatal. Individual API operations
     // will surface database errors if the database is unavailable.

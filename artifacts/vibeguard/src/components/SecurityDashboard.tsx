@@ -94,7 +94,7 @@ export function SecurityDashboard({
     projectError,
   } = state;
   const repo = project?.repo ?? '';
-  const [mode, setMode] = useState<Mode>(null);
+  const [mode, setMode] = useState<Mode>(() => location.hash === '#connect-repo' ? 'new' : null);
   const foxy = useFoxyUsage(mode === 'foxy' ? token : '', true);
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
@@ -210,6 +210,8 @@ export function SecurityDashboard({
         if (signal.aborted) return;
         const result = baselineResult(repoUrl, data);
         state.save(result.project);
+        if (data.extendedFailed) messages.push('Extended checks incomplete. Run a fresh workspace scan.');
+        if (data.archived === false) messages.push('Workspace history unavailable. Keep this report open.');
         setLast(result.report);
         messages.push('Baseline saved. Push and PR checks configured.');
         if (!writeTab(key(name, 'baseline'), result.report))
