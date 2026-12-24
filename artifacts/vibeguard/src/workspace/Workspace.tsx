@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import {
+  PanelLeftClose,
+  PanelLeftOpen,
   House,
   Layers,
   ShieldAlert,
@@ -37,7 +39,20 @@ import { summary, useRead, type Context, type Run, type Scope } from "./data";
 import { Inbox, Foxy, PullRequests } from "./Reviews";
 import { Insights } from "./Insights";
 import Rules from "./Rules";
+import { Overview, ToolCards } from "./Overview";
+import { DashboardFooter } from "@/components/DashboardFooter";
 import "./workspace.css";
+
+const sidebarKey = "vibesane.workspace.sidebar";
+function sidebarPreference() {
+  try {
+    const saved = localStorage.getItem(sidebarKey);
+    if (saved === "closed" || saved === "open") return saved === "closed";
+    return window.matchMedia("(max-width: 1100px)").matches;
+  } catch {
+    return false;
+  }
+}
 
 const pages = [
   ["", "Overview", House],
@@ -101,6 +116,16 @@ export function Body({
   const [, go] = useLocation();
   const [scan, showScan] = useState(false);
   const [expanded, toggle] = useState(false);
+  const [folded, fold] = useState(sidebarPreference);
+  const sidebarSwitch = useRef<HTMLButtonElement>(null);
+  function changeSidebar(closed: boolean) {
+    fold(closed);
+    try {
+      localStorage.setItem(sidebarKey, closed ? "closed" : "open");
+    } catch {
+      /* usable without storage */
+    }
+  }
   const menu = useRef<HTMLButtonElement>(null);
   const [focus, choose] = useState<{ run?: Run; id?: string; n?: number }>();
   const {
@@ -158,280 +183,239 @@ export function Body({
       : "");
   const waiting = state.readingProjects || (!ctx && repo && !data);
   return (
-    <div className="ws" data-preserve-text="">
-      <header className="ws-header">
-        <a className="ws-brand" href="/" aria-label="VibeSane home">
-          <i />
-          VibeSane
-        </a>
-        <label className="ws-picker">
-          <GitBranch size={18} />
-          {repo ? (
-            <select
-              aria-label="Selected repository"
-              value={repo}
-              onChange={(e) => state.select(e.target.value)}
-            >
-              {state.projects.map((p) => (
-                <option key={p.repo} value={p.repo}>
-                  {p.repo}
-                </option>
-              ))}
-            </select>
-          ) : (
-            <span>Workspace</span>
-          )}
-        </label>
-        <div className="ws-products">
-          <Link href="/workspace" onClick={open}>
-            Security
-          </Link>
-          <a href="/audit">SUE</a>
-          <a href="/foxy">Foxy</a>
-        </div>
-        <button className="ws-btn yellow" onClick={() => showScan(true)}>
-          <Plus />
-          New scan
-        </button>
-        <details className="ws-account">
-          <summary aria-label="Account menu">
-            {display.charAt(0).toUpperCase() || "•"}
-          </summary>
-          <div>
-            <a href="/">Home</a>
-            <a href="/settings">Settings</a>
-            <button onClick={() => void signOut().then(() => go("/"))}>
-              Log out
-            </button>
-          </div>
-        </details>
-      </header>
-      {scan && (
-        <Scan
-          state={state}
-          uid={uid}
-          token={token}
-          close={() => showScan(false)}
-          done={(id) => {
-            showScan(false);
-            choose({ id });
-            retry();
-            go("/workspace/inbox");
-          }}
-        />
-      )}
-      <div className="ws-grid">
-        <aside
-          className={expanded ? "expanded" : ""}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && expanded) {
-              toggle(false);
-              menu.current?.focus();
-            }
-          }}
-        >
+    <>
+      <div id="top" className="ws" data-preserve-text="">
+        <header className="ws-header">
           <button
-            ref={menu}
-            className="ws-mobile"
+            className="ws-fold"
+            ref={sidebarSwitch}
+            aria-expanded={!folded}
             aria-controls="ws-navigation"
-            aria-expanded={expanded}
-            onClick={(event) => {
-              event.currentTarget.focus({ preventScroll: true });
-              toggle(!expanded);
+            aria-label={folded ? "Show sidebar" : "Hide sidebar"}
+            title={folded ? "Show sidebar" : "Hide sidebar"}
+            onClick={() => changeSidebar(!folded)}
+          >
+            {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
+          </button>
+          <a className="ws-brand" href="/" aria-label="VibeSane home">
+            <i />
+            VibeSane
+          </a>
+          <label className="ws-picker">
+            <GitBranch size={18} />
+            {repo ? (
+              <select
+                aria-label="Selected repository"
+                value={repo}
+                onChange={(e) => state.select(e.target.value)}
+              >
+                {state.projects.map((p) => (
+                  <option key={p.repo} value={p.repo}>
+                    {p.repo}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>Workspace</span>
+            )}
+          </label>
+          <div className="ws-products">
+            <Link href="/workspace" onClick={open}>
+              Security
+            </Link>
+            <a href="/audit">SUE</a>
+            <a href="/foxy">Foxy</a>
+          </div>
+          <button className="ws-btn yellow" onClick={() => showScan(true)}>
+            <Plus />
+            New scan
+          </button>
+          <details className="ws-account">
+            <summary aria-label="Account menu">
+              {display.charAt(0).toUpperCase() || "•"}
+            </summary>
+            <div>
+              {usage?.owner === uid && (
+                <small>
+                  {usage.plan === "pro" ? "Pro" : "Free"} · {usage.scans_used}{" "}
+                  scans used
+                </small>
+              )}
+              <a href="/">Home</a>
+              <a href="/settings">Settings</a>
+              <button onClick={() => void signOut().then(() => go("/"))}>
+                Log out
+              </button>
+            </div>
+          </details>
+        </header>
+        {scan && (
+          <Scan
+            state={state}
+            uid={uid}
+            token={token}
+            close={() => showScan(false)}
+            done={(id) => {
+              showScan(false);
+              choose({ id });
+              retry();
+              go("/workspace/inbox");
+            }}
+          />
+        )}
+        <div className={folded ? "ws-grid folded" : "ws-grid"}>
+          <aside
+            className={expanded ? "expanded" : ""}
+            onKeyDown={(event) => {
+              if (event.key !== "Escape") return;
+              if (window.matchMedia("(min-width: 851px)").matches) {
+                changeSidebar(true);
+                sidebarSwitch.current?.focus();
+              } else if (expanded) {
+                toggle(false);
+                menu.current?.focus();
+              }
             }}
           >
-            <Menu size={20} />
-            {page?.[1] || "Workspace"}
-          </button>
-          <nav id="ws-navigation" aria-label="Workspace">
-            <small>Workspace</small>
-            {pages.map(([id, title, Icon]) => (
-              <Link
-                href={route(id)}
-                aria-current={slug === id ? "page" : undefined}
-                key={id}
-                onClick={open}
-              >
-                <Icon />
-                {title}
-                {id === "inbox" && ctx && ctx.data.runs[0]?.total > 0 && (
-                  <span title="Latest check observations" className="ws-badge">
-                    {ctx.data.runs[0].total}
-                  </span>
-                )}
-              </Link>
-            ))}
-            <a href="/settings">
-              <Settings />
-              Settings
-            </a>
-          </nav>
-          {usage && usage.owner === uid && (
-            <div className="ws-usage">
-              <small>{usage.plan === "pro" ? "Pro" : "Free"} plan</small>
-              <small>
-                Scans · {usage.scans_used} / {usage.scans_limit}
-              </small>
-              <progress
-                max={Math.max(1, usage.scans_limit)}
-                value={usage.scans_used}
-              />
-            </div>
-          )}
-        </aside>
-        <main key={slug}>
-          <div className="ws-row">
-            <small className="ws-kicker">
-              <i />
-              {slug && project
-                ? repo.split("/")[1] + " / " + page?.[1]
-                : "Security overview"}
-            </small>
             <button
-              aria-label="Refresh workspace"
-              className="ws-inline"
-              onClick={refresh}
+              ref={menu}
+              className="ws-mobile"
+              aria-controls="ws-navigation"
+              aria-expanded={expanded}
+              onClick={(event) => {
+                event.currentTarget.focus({ preventScroll: true });
+                toggle(!expanded);
+              }}
             >
-              <RefreshCw />
-              Refresh
+              <Menu size={20} />
+              {page?.[1] || "Workspace"}
             </button>
-          </div>
-          <h1 tabIndex={-1} ref={title}>
-            {page ? (
-              slug ? (
-                page[1]
-              ) : (
-                <>
-                  Welcome back{display ? ", " : ""}
-                  <u>{display}</u>
-                </>
-              )
-            ) : (
-              "Page unavailable"
-            )}
-          </h1>
-          {!page ? (
-            <Link href="/workspace">Back to overview</Link>
-          ) : slug === "repositories" ? (
-            <Repositories state={state} />
-          ) : failed ? (
-            <p role="alert">
-              {failed}{" "}
-              <button className="ws-inline" onClick={refresh}>
-                Retry
-              </button>
-            </p>
-          ) : waiting ? (
-            <p role="status">Loading checks…</p>
-          ) : !project || !ctx ? (
-            <div className="ws-card">
-              <h2>Start with a repository</h2>
-              <p>Choose a GitHub repository to start your security history.</p>
-              <a className="ws-btn yellow" href="/#connect-repo">
-                Connect repository <ArrowRight />
+            <nav id="ws-navigation" aria-label="Workspace">
+              <small>Workspace</small>
+              {pages.map(([id, title, Icon]) => (
+                <Link
+                  href={route(id)}
+                  aria-current={slug === id ? "page" : undefined}
+                  key={id}
+                  onClick={open}
+                >
+                  <Icon />
+                  {title}
+                  {id === "inbox" && ctx && ctx.data.runs[0]?.total > 0 && (
+                    <span
+                      title="Latest check observations"
+                      className="ws-badge"
+                    >
+                      {ctx.data.runs[0].total}
+                    </span>
+                  )}
+                </Link>
+              ))}
+              <a href="/settings">
+                <Settings />
+                Settings
               </a>
-            </div>
-          ) : slug === "inbox" ? (
-            <Inbox
-              key={focus?.id ?? focus?.run?.id ?? "latest"}
-              ctx={ctx}
-              focus={focus}
-            />
-          ) : slug === "pulls" ? (
-            <PullRequests ctx={ctx} />
-          ) : slug === "foxy" ? (
-            <Foxy ctx={ctx} uid={uid} />
-          ) : slug === "rules" ? (
-            <Rules ctx={ctx} />
-          ) : slug === "analytics" || slug === "reports" ? (
-            <Insights ctx={ctx} reports={slug === "reports"} />
-          ) : (
-            <Overview ctx={ctx} state={state} />
-          )}
-        </main>
-      </div>
-    </div>
-  );
-}
-
-function Overview({ ctx, state }: { ctx: Context; state: Projects }) {
-  const { project } = state;
-  const run = ctx.data.runs[0];
-  const full = project.lastEvent === "baseline";
-  const complete = run?.sha === project.lastSha && run.outcome === "scanned";
-  return (
-    <>
-      <div className="ws-pair">
-        <section className="ws-card ws-score">
-          <i className="vd-orbit" />
-          <small>{full ? "Repository score" : "Latest change score"}</small>
-          <div>
-            {project.lastScore}
-            <span> / 100</span>
-          </div>
-          <p>
-            {project.criticalCount + project.highCount + project.mediumCount}{" "}
-            findings ·{" "}
-            {full
-              ? complete
-                ? "Supported files"
-                : "Coverage unconfirmed"
-              : "Changed files only"}
-          </p>
-          <Link className="ws-btn" href="/workspace/inbox">
-            Review findings <ArrowRight />
-          </Link>
-        </section>
-        <section className="ws-card">
-          <h2>Up next</h2>
-          {run ? (
-            <>
-              <span className="ws-tag">
-                {run.kind === "baseline"
-                  ? "Baseline"
-                  : run.pr
-                    ? "PR #" + run.pr
-                    : "Push"}
-              </span>
-              <h3>
-                {run.outcome === "incomplete"
-                  ? "Retry the incomplete check"
-                  : run.total
-                    ? run.total + " findings to review"
-                    : "Review scan coverage"}
-              </h3>
-              <p>
-                {run.sha.slice(0, 8)} ·{" "}
-                {new Date(run.created).toLocaleDateString()}
-              </p>
-              <button className="ws-inline" onClick={() => ctx.select(run)}>
-                Open check <ArrowRight />
+            </nav>
+            {usage && usage.owner === uid && (
+              <div className="ws-usage">
+                <small>{usage.plan === "pro" ? "Pro" : "Free"} plan</small>
+                <small>
+                  {usage.scans_used} {usage.scans_used === 1 ? "scan" : "scans"}{" "}
+                  used
+                </small>
+                <a className="ws-inline" href="/settings">
+                  Plan details <ArrowUpRight />
+                </a>
+              </div>
+            )}
+          </aside>
+          <main key={slug}>
+            <div className="ws-row">
+              <small className="ws-kicker">
+                <i />
+                {slug && project
+                  ? repo.split("/")[1] + " / " + page?.[1]
+                  : "Security overview"}
+              </small>
+              <button
+                aria-label="Refresh workspace"
+                className="ws-inline"
+                onClick={refresh}
+              >
+                <RefreshCw />
+                Refresh
               </button>
-            </>
-          ) : (
-            <p>
-              Run a scan to start saving details. Older scores have no archived
-              findings.
-            </p>
-          )}
-        </section>
+            </div>
+            <h1 tabIndex={-1} ref={title}>
+              {page ? (
+                slug ? (
+                  page[1]
+                ) : (
+                  <>
+                    Welcome back{display ? ", " : ""}
+                    <u>{display}</u>
+                  </>
+                )
+              ) : (
+                "Page unavailable"
+              )}
+            </h1>
+            {!page ? (
+              <Link href="/workspace">Back to overview</Link>
+            ) : slug === "repositories" ? (
+              <Repositories state={state} />
+            ) : failed ? (
+              <p role="alert">
+                {failed}{" "}
+                <button className="ws-inline" onClick={refresh}>
+                  Retry
+                </button>
+              </p>
+            ) : waiting ? (
+              <p role="status">Loading checks…</p>
+            ) : !project || !ctx ? (
+              <>
+                <div className="ws-card">
+                  <h2>Start with a repository</h2>
+                  <p>
+                    Choose a GitHub repository to start your security history.
+                  </p>
+                  <a className="ws-btn yellow" href="/#connect-repo">
+                    Connect repository <ArrowRight />
+                  </a>
+                </div>
+                {!slug && <ToolCards />}
+              </>
+            ) : slug === "inbox" ? (
+              <Inbox
+                key={focus?.id ?? focus?.run?.id ?? "latest"}
+                ctx={ctx}
+                focus={focus}
+              />
+            ) : slug === "pulls" ? (
+              <PullRequests ctx={ctx} />
+            ) : slug === "foxy" ? (
+              <Foxy ctx={ctx} uid={uid} />
+            ) : slug === "rules" ? (
+              <Rules ctx={ctx} />
+            ) : slug === "analytics" || slug === "reports" ? (
+              <Insights ctx={ctx} reports={slug === "reports"} />
+            ) : (
+              <Overview ctx={ctx} project={project} projects={state.projects} />
+            )}
+            {slug && (
+              <Link
+                href="/workspace"
+                onClick={open}
+                className="ws-inline ws-return"
+              >
+                <House /> Back to overview
+              </Link>
+            )}
+          </main>
+        </div>
       </div>
-      <section className="ws-card">
-        <h2>Recent checks</h2>
-        {ctx.data.runs.slice(0, 5).map((r) => (
-          <button key={r.id} className="ws-list" onClick={() => ctx.select(r)}>
-            <b>
-              {r.pr ? "PR #" + r.pr : r.kind} · {r.sha.slice(0, 8)}
-            </b>
-            <span className="ws-tag" data-tone={r.outcome}>
-              {r.outcome}
-            </span>
-            <span>{new Date(r.created).toLocaleDateString()}</span>
-            <ArrowUpRight />
-          </button>
-        ))}
-        {!run && <p>New checks will appear here.</p>}
-      </section>
+      <DashboardFooter onHome={false} />
     </>
   );
 }
