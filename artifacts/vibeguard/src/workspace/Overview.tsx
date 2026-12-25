@@ -181,14 +181,10 @@ export function Overview({
   const extra = config.policy.block.length;
   return (
     <div className="ws-overview">
-      <div className="ws-pair ws-highlight">
-        <section className="ws-card ws-score">
-          <i className="vd-orbit" aria-hidden="true" />
-          <small>{full ? "Repository score" : "Latest change score"}</small>
-          <div>
-            {project.lastScore}
-            <span> / 100</span>
-          </div>
+      <div className="ws-section ws-pair ws-highlight">
+        <section className="ws-card ws-review">
+          <small>Security Inbox</small>
+          <h2>Review the latest check</h2>
           <p>
             {plural(total, "finding")} ·{" "}
             {full
@@ -283,10 +279,10 @@ export function Overview({
         <Week ctx={ctx} />
       </div>
       <section
-        className="ws-section ws-history-panel"
+        className="ws-section ws-history-panel vd-box"
         aria-labelledby="ws-history-title"
       >
-        <small>Security Inbox</small>
+        <small>Scan history</small>
         <div className="ws-row">
           <h2 id="ws-history-title">Recent checks</h2>
           {latest && (

@@ -38,6 +38,8 @@ def route(r):
         return r.fulfill(json=dict(repositories=[dict(repo=p,repoUrl='https://github.com/'+p,status='protected',lastScore=86,criticalCount=0,highCount=1,mediumCount=1,lastSha=sha,lastEvent='pull_request',lastEventAt=now) for p in repos]))
     if u.path=='/api/github/app/repos':return r.fulfill(json=[dict(fullName=p) for p in repos])
     if u.path=='/api/foxy/account':return r.fulfill(json=dict(active=True,used=18,limit=50))
+    if u.path.endswith('/events'):
+        return r.fulfill(json=dict(repository=dict(repo=repos[0],repoUrl='https://github.com/'+repos[0],status='protected',lastScore=86,criticalCount=0,highCount=1,mediumCount=1,lastSha=sha,lastEvent='pull_request',lastEventAt=now),events=[]))
     q=parse_qs(u.query)
     view=u.path.split('/')[-1]
     repo=q['repo'][0]
@@ -104,6 +106,13 @@ with sync_playwright() as runtime:
         assert layout['target'] >= 44 and layout['selectWidth'] >= 90 and not layout['overflow'], (label,layout)
     # The 980px layout is common when a phone requests a desktop site.
     page.set_viewport_size(dict(width=980,height=1080))
+    page.goto(site+'/')
+    page.locator('.ws-overview').wait_for()
+    page.get_by_role('heading',name='Connected tools').wait_for()
+    assert page.locator('main h1').count()==1
+    check_header('home')
+    click('Review check')
+    page.get_by_text('Suggested fix',exact=True).first.wait_for()
     missing_history=True
     visit('')
     page.get_by_text('No matching archived report',exact=False).wait_for()

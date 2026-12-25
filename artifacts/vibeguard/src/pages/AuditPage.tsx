@@ -83,12 +83,12 @@ export default function AuditPage() {
 
   if (!user) {
     return (
-      <div className="min-h-[100dvh] bg-[#f3efe4] text-[#171916]">
+      <div className="min-h-[100dvh] bg-background text-foreground">
         <Nav />
         <main className="mx-auto max-w-[1040px] px-5 py-20 sm:px-8">
           <div className="border-2 border-[#242522] bg-[#f8f5ed] p-8 text-center text-[#171916] shadow-[8px_8px_0_#e83a2f]">
             <ShieldCheck className="mx-auto text-[#e83a2f]" size={42} />
-            <p className="mt-5 font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[#c92e25]">SUE / Product Audit</p>
+            <p className="mt-5 font-mono text-[11px] font-bold uppercase tracking-[0.2em] text-[#c92e25]">SUE / Product Audit</p>
             <h1 className="mt-3 text-5xl font-extrabold">Audit your product.</h1>
             <p className="mx-auto mt-4 max-w-lg text-sm leading-6 text-[#50534d]">Sign in to check essential launch-readiness items on your deployed web product. Applicability varies by product, and results are evidence-based signals—not a compliance guarantee.</p>
             <Link href="/auth?mode=signin" className="mt-7 inline-flex items-center gap-2 border-2 border-[#e83a2f] bg-[#e83a2f] px-6 py-3 text-sm font-bold text-white shadow-[4px_4px_0_#242522]">Sign in <ArrowRight size={15} /></Link>
@@ -100,10 +100,9 @@ export default function AuditPage() {
   }
 
   return (
-    <div className="min-h-[100dvh] bg-[#f3efe4] text-[#171916]">
+    <div className="min-h-[100dvh] bg-background text-foreground">
       <Nav />
-      <main className="relative mx-auto w-full max-w-[1160px] px-5 pb-24 pt-10 sm:px-8 sm:pt-14 font-sans">
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-[620px] opacity-40" style={{ backgroundImage: "linear-gradient(rgba(102,118,62,.08) 1px, transparent 1px), linear-gradient(90deg, rgba(102,118,62,.08) 1px, transparent 1px)", backgroundSize: "36px 36px" }} />
+      <main className="sue-page relative mx-auto w-full max-w-[1160px] px-5 pb-24 pt-10 sm:px-8 sm:pt-14 font-sans">
 
         <header className="relative z-10">
           <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] font-bold uppercase tracking-[0.2em] text-[#f04a3f]">
@@ -111,13 +110,13 @@ export default function AuditPage() {
           </div>
           <div className="mt-5 grid gap-8 lg:grid-cols-[1fr_300px] lg:items-end">
             <div>
-              <h1 className="text-[clamp(40px,10vw,48px)] font-extrabold leading-[1.06] sm:text-[72px]">Is your product<br /><span className="text-[#66763e]">ready to ship?</span></h1>
+              <h1 className="text-[clamp(40px,10vw,48px)] font-extrabold leading-[1.06] sm:text-[72px]">Is your product <span className="underline decoration-[#f4c842] decoration-[0.15em] underline-offset-4">ready to ship?</span></h1>
               <p className="mt-6 max-w-2xl text-[14px] leading-6 text-[#555850]">Scan a deployed website or app landing page for legal, privacy, consent, AI, payment and trust signals that are easy to miss before launch.</p>
             </div>
-            <div className="border-2 border-[#0a0b0a] bg-[#101211] p-5 shadow-[6px_6px_0_#e83a2f]">
-              <div className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-[#66763e]">Audit perimeter</div>
+            <div className="border-2 border-[#0a0b0a] sue-topline p-6">
+              <div className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#f4c842]">Audit scope</div>
               <div className="mt-3 flex items-center gap-2 text-[13px] font-extrabold"><span className="h-2.5 w-2.5 rounded-full bg-[#8fae63] shadow-[0_0_12px_#8fae63]" />LIVE WEB AUDIT</div>
-              <div className="mt-2 font-mono text-[9px] text-[#8e928b]">SCANS REMAINING · {remaining}</div>
+              <div className="mt-2 font-mono text-[11px] text-[#d4cdc0]">SCANS REMAINING · {remaining}</div>
             </div>
           </div>
         </header>
@@ -125,27 +124,27 @@ export default function AuditPage() {
         <section className="relative z-10 mt-10 border-2 border-[#242522] bg-[#fffdf7] p-5 text-[#171916] shadow-[8px_8px_0_#242522] sm:p-7">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 items-center justify-center border-2 border-[#e83a2f]/40 bg-[#e83a2f]/10 text-[#c92e25] shadow-[3px_3px_0_#242522]"><Globe size={18} /></div>
-            <div><div className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">Public endpoint</div><h2 className="mt-1 text-[22px] font-extrabold">Enter your deployed URL</h2></div>
+            <div><div className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">Public endpoint</div><h2 className="mt-1 text-[22px] font-extrabold">Enter your deployed URL</h2></div>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void runAudit(); }} placeholder="https://yourapp.com" className="h-14 min-w-0 flex-1 border-2 border-[#242522] bg-white px-4 font-mono text-[13px] outline-none focus:border-[#e83a2f]" />
-            <button onClick={() => void runAudit()} disabled={scanning || usageLoading} className="flex h-14 items-center justify-center gap-2 border-2 border-[#e83a2f] bg-[#e83a2f] px-7 text-[12px] font-bold text-white shadow-[4px_4px_0_#242522] disabled:cursor-not-allowed disabled:opacity-60">
+            <input value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void runAudit(); }} placeholder="https://yourapp.com" aria-label="Website URL" className="h-14 min-w-0 sm:flex-1 border-2 border-[#242522] bg-white px-4 font-mono text-[13px] outline-none focus:border-[#e83a2f]" />
+            <button onClick={() => void runAudit()} disabled={scanning || usageLoading} className="flex h-14 items-center justify-center gap-2 border-2 border-[#e83a2f] bg-[#c63326] px-7 text-[12px] font-bold text-white shadow-[4px_4px_0_#242522] disabled:cursor-not-allowed disabled:opacity-60">
               {scanning ? <><Loader2 size={16} className="animate-spin" /> Scanning…</> : <>Run SUE <ArrowRight size={16} /></>}
             </button>
           </div>
-          <p className="mt-4 border-t border-[#242522]/10 pt-4 font-mono text-[9px] uppercase tracking-[0.1em] text-[#6a6d65]">Public page only · no source code is stored · one scan from your monthly quota</p>
+          <p className="mt-4 border-t border-[#242522]/10 pt-4 font-mono text-[11px] uppercase tracking-[0.1em] text-[#6a6d65]">Public page only · no source code is stored · one scan from your monthly quota</p>
           {error && <div className="mt-4 border-2 border-[#b52b23]/30 bg-[#fbedeb] px-4 py-3 text-[12px] font-semibold text-[#8d211b]">{error}</div>}
         </section>
 
         <section className="relative z-10 mt-12">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
             <div>
-              <div className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">What SUE checks</div>
-              <h2 className="mt-1 text-[32px] font-extrabold">Six launch surfaces. One scan.</h2>
+              <div className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">What SUE checks</div>
+              <h2 className="mt-1 text-[32px] font-extrabold">Six areas to review</h2>
             </div>
-            <p className="max-w-md text-[11px] leading-5 text-[#6b6e66]">Built for founders shipping fast, especially AI and vibe-coded products.</p>
+            <p className="max-w-md text-[13px] leading-6 text-[#6b6e66]">See what visitors can find on your public site.</p>
           </div>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="sue-categories mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
             {[
               ["01","LEGAL","Terms, privacy, refunds, cancellation and business identity."],
               ["02","PRIVACY","Collection, retention, deletion, sharing and user rights."],
@@ -155,9 +154,9 @@ export default function AuditPage() {
               ["06","TRUST","Security contact, accessibility and legal-page discoverability."],
             ].map(([code, title, text]) => (
               <article key={code} className="min-h-[142px] border-2 border-[#242522] bg-[#fffdf7] p-5 text-[#171916] shadow-[5px_5px_0_#d6d0c3] transition-transform hover:-translate-y-0.5">
-                <div className="font-mono text-[9px] font-bold tracking-[0.15em] text-[#e83a2f]">{code}</div>
-                <h3 className="mt-4 text-[21px] font-extrabold">{title}</h3>
-                <p className="mt-2 text-[11px] leading-5 text-[#62655d]">{text}</p>
+                <div className="font-mono text-[11px] font-bold tracking-[0.15em] text-[#e83a2f]">{code}</div>
+                <h3 className="mt-4 text-[21px] font-extrabold">{title[0] + title.slice(1).toLowerCase()}</h3>
+                <p className="mt-2 text-[13px] leading-6 text-[#62655d]">{text}</p>
               </article>
             ))}
           </div>
@@ -167,27 +166,27 @@ export default function AuditPage() {
           <>
             <section className="relative z-10 mt-8 grid gap-5 lg:grid-cols-[320px_1fr]">
               <div className="border-2 border-[#0b0c0b] bg-[#101211] p-6 shadow-[8px_8px_0_#66763e]">
-                <div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#66763e]">{showAllChecks ? "Full-engine beta score" : "Core launch signal"}</div>
+                <div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#f4c842]">{showAllChecks ? "Full-engine beta score" : "Core launch signal"}</div>
                 <div className="mt-4 flex items-end gap-3"><span className="text-[76px] font-extrabold leading-none text-[#fffdf7]">{displayedScore ?? "—"}</span><span className="mb-2 text-sm text-[#9fa39a]">{displayedScore === null ? "not scored" : "/ 100"}</span></div>
-                <div className="mt-4 inline-flex items-center gap-2 border border-[#8fae63]/30 bg-[#8fae63]/10 px-3 py-2 font-mono text-[9px] font-bold tracking-[0.12em] text-[#b8ce91]"><span className="h-2 w-2 rounded-full bg-[#8fae63]" />{displayedScore === null ? "NOT SCORED" : scoreLabel(displayedScore)}</div>
-                <p className="mt-5 text-[11px] leading-5 text-[#a9aca4]">This is a product signal, not a legal-compliance guarantee. N/A checks are excluded from the score.</p>
+                <div className="mt-4 inline-flex items-center gap-2 border border-[#8fae63]/30 bg-[#8fae63]/10 px-3 py-2 font-mono text-[11px] font-bold tracking-[0.12em] text-[#b8ce91]"><span className="h-2 w-2 rounded-full bg-[#8fae63]" />{displayedScore === null ? "NOT SCORED" : scoreLabel(displayedScore)}</div>
+                <p className="mt-5 text-[13px] leading-6 text-[#a9aca4]">This is a product signal, not a legal-compliance guarantee. N/A checks are excluded from the score.</p>
               </div>
-              <div className="grid grid-cols-4 border-2 border-[#242522] bg-[#f8f5ed] text-[#171916] shadow-[8px_8px_0_#242522]">
-                <button onClick={() => setFilter("pass")} className="border-r border-[#242522]/15 p-5 text-left hover:bg-[#edf4df]"><div className="font-mono text-[9px] text-[#66763e]">PASSED</div><div className="mt-2 text-4xl font-extrabold">{summary?.passed ?? "—"}</div></button>
-                <button onClick={() => setFilter("review")} className="border-r border-[#242522]/15 p-5 text-left hover:bg-[#fbf0dc]"><div className="font-mono text-[9px] text-[#8a5e20]">REVIEW</div><div className="mt-2 text-4xl font-extrabold">{summary?.review ?? "—"}</div></button>
-                <button onClick={() => setFilter("missing")} className="border-r border-[#242522]/15 p-5 text-left hover:bg-[#fbedeb]"><div className="font-mono text-[9px] text-[#a52f27]">MISSING</div><div className="mt-2 text-4xl font-extrabold">{summary?.missing ?? "—"}</div></button>
-                <button onClick={() => setFilter("not_applicable")} className="p-5 text-left hover:bg-[#eceae2]"><div className="font-mono text-[9px] text-[#696c64]">N/A</div><div className="mt-2 text-4xl font-extrabold">{summary?.notApplicable ?? "—"}</div></button>
+              <div className="grid grid-cols-2 sm:grid-cols-4 border-2 border-[#242522] bg-[#f8f5ed] text-[#171916] shadow-[8px_8px_0_#242522]">
+                <button onClick={() => setFilter("pass")} className="border-r border-[#242522]/15 p-5 text-left hover:bg-[#edf4df]"><div className="font-mono text-[11px] text-[#66763e]">PASSED</div><div className="mt-2 text-4xl font-extrabold">{summary?.passed ?? "—"}</div></button>
+                <button onClick={() => setFilter("review")} className="border-r border-[#242522]/15 p-5 text-left hover:bg-[#fbf0dc]"><div className="font-mono text-[11px] text-[#8a5e20]">REVIEW</div><div className="mt-2 text-4xl font-extrabold">{summary?.review ?? "—"}</div></button>
+                <button onClick={() => setFilter("missing")} className="border-r border-[#242522]/15 p-5 text-left hover:bg-[#fbedeb]"><div className="font-mono text-[11px] text-[#a52f27]">MISSING</div><div className="mt-2 text-4xl font-extrabold">{summary?.missing ?? "—"}</div></button>
+                <button onClick={() => setFilter("not_applicable")} className="p-5 text-left hover:bg-[#eceae2]"><div className="font-mono text-[11px] text-[#696c64]">N/A</div><div className="mt-2 text-4xl font-extrabold">{summary?.notApplicable ?? "—"}</div></button>
               </div>
             </section>
 
-            {report.productContext && <section className="relative z-10 mt-6 border-2 border-[#242522] bg-[#fffdf7] p-5 text-[#171916] shadow-[6px_6px_0_#d6d0c3]"><div className="font-mono text-[9px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">Observed product context</div><div className="mt-3 flex flex-wrap gap-2">{report.productContext.productTypes.map(type => <span key={type} className="border border-[#66763e]/30 bg-[#66763e]/10 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.08em] text-[#526b32]">{type.replace("_"," ")}</span>)}<span className="border border-[#242522]/20 bg-[#242522]/5 px-2 py-1 font-mono text-[9px] uppercase tracking-[0.08em] text-[#555850]">{report.productContext.commercialModel.replace("_"," ")}</span></div><p className="mt-3 text-[10px] leading-5 text-[#62655d]">Context confidence {Math.round(report.productContext.confidence * 100)}% · {report.productContext.coverage.pages} public page{report.productContext.coverage.pages === 1 ? "" : "s"} crawled · runtime rendering {report.productContext.coverage.dynamicRenderingLikely ? "likely" : "not strongly indicated"}.</p></section>}
+            {report.productContext && <section className="relative z-10 mt-6 border-2 border-[#242522] bg-[#fffdf7] p-5 text-[#171916] shadow-[6px_6px_0_#d6d0c3]"><div className="font-mono text-[11px] font-bold uppercase tracking-[0.18em] text-[#c92e25]">Observed product context</div><div className="mt-3 flex flex-wrap gap-2">{report.productContext.productTypes.map(type => <span key={type} className="border border-[#66763e]/30 bg-[#66763e]/10 px-2 py-1 font-mono text-[11px] uppercase tracking-[0.08em] text-[#526b32]">{type.replace("_"," ")}</span>)}<span className="border border-[#242522]/20 bg-[#242522]/5 px-2 py-1 font-mono text-[11px] uppercase tracking-[0.08em] text-[#555850]">{report.productContext.commercialModel.replace("_"," ")}</span></div><p className="mt-3 text-[10px] leading-5 text-[#62655d]">Context confidence {Math.round(report.productContext.confidence * 100)}% · {report.productContext.coverage.pages} public page{report.productContext.coverage.pages === 1 ? "" : "s"} crawled · runtime rendering {report.productContext.coverage.dynamicRenderingLikely ? "likely" : "not strongly indicated"}.</p></section>}
 
             <section className="relative z-10 mt-8">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div><div className="font-mono text-[9px] uppercase tracking-[0.18em] text-[#f04a3f]">Signal report</div><h2 className="mt-1 text-[28px] font-extrabold">{showAllChecks ? "All checks (beta)" : "Core launch-readiness checks"}</h2><p className="mt-2 max-w-xl text-[11px] leading-5 text-[#62655d]">{showAllChecks ? "The full 50-check engine is visible in beta; findings may be experimental." : "Showing 12 core checks. Applicability varies by product, and N/A is not a pass."}</p></div>
-                <button type="button" onClick={() => { setShowAllChecks(value => !value); setFilter("all"); }} className="border-2 border-[#242522] bg-[#fffdf7] px-4 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.1em] shadow-[3px_3px_0_#242522] hover:bg-[#edf4df]">{showAllChecks ? "Show core checks" : "Show all checks (beta)"}</button>
+                <div><div className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#f04a3f]">Signal report</div><h2 className="mt-1 text-[28px] font-extrabold">{showAllChecks ? "All checks (beta)" : "Core launch-readiness checks"}</h2><p className="mt-2 max-w-xl text-[13px] leading-6 text-[#62655d]">{showAllChecks ? "The full 50-check engine is visible in beta; findings may be experimental." : "Showing 12 core checks. Applicability varies by product, and N/A is not a pass."}</p></div>
+                <button type="button" onClick={() => { setShowAllChecks(value => !value); setFilter("all"); }} className="border-2 border-[#242522] bg-[#fffdf7] px-4 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.1em] shadow-[3px_3px_0_#242522] hover:bg-[#edf4df]">{showAllChecks ? "Show core checks" : "Show all checks (beta)"}</button>
                 <div className="flex max-w-full flex-wrap gap-1 border border-white/10 bg-[#101211] p-1">
-                  {(["all","pass","review","missing","not_applicable"] as const).map((item) => <button key={item} onClick={() => setFilter(item)} className={`px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.1em] ${filter === item ? "bg-[#66763e] text-[#101111]" : "text-[#9fa39a]"}`}>{item}</button>)}
+                  {(["all","pass","review","missing","not_applicable"] as const).map((item) => <button key={item} onClick={() => setFilter(item)} className={`px-3 py-2 font-mono text-[11px] font-bold uppercase tracking-[0.1em] ${filter === item ? "bg-[#f9cf38] text-[#101111]" : "text-[#9fa39a]"}`}>{item}</button>)}
                 </div>
               </div>
               <div className="grid gap-3">
@@ -196,17 +195,17 @@ export default function AuditPage() {
                     <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                       <div className="flex gap-3">
                         <div className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border ${statusClasses(item.status)}`}>{item.status === "pass" ? <Check size={15} /> : item.status === "review" ? <Sparkles size={14} /> : <ShieldAlert size={14} />}</div>
-                        <div><div className="font-mono text-[8px] font-bold uppercase tracking-[0.16em] text-[#8b8e86]">{item.category} · {item.id}</div><h3 className="mt-1 text-[15px] font-extrabold">{item.title}</h3><p className="mt-2 max-w-3xl text-[11px] leading-5 text-[#5c5f58]">{item.explanation}</p></div>
+                        <div><div className="font-mono text-[10px] font-bold uppercase tracking-[0.16em] text-[#8b8e86]">{item.category} · {item.id}</div><h3 className="mt-1 text-[15px] font-extrabold">{item.title}</h3><p className="mt-2 max-w-3xl text-[13px] leading-6 text-[#5c5f58]">{item.explanation}</p></div>
                       </div>
-                      <div className="flex shrink-0 flex-col items-end gap-2"><span className={`border px-3 py-2 font-mono text-[9px] font-bold tracking-[0.1em] ${statusClasses(item.status)}`}>{statusLabel[item.status]}</span><span className="font-mono text-[8px] uppercase tracking-[0.1em] text-[#777a72]">APPLICABILITY · {item.applicability.replace("_", " ")} · {Math.round(item.confidence * 100)}%</span></div>
+                      <div className="flex shrink-0 flex-col items-end gap-2"><span className={`border px-3 py-2 font-mono text-[11px] font-bold tracking-[0.1em] ${statusClasses(item.status)}`}>{statusLabel[item.status]}</span><span className="font-mono text-[10px] uppercase tracking-[0.1em] text-[#777a72]">APPLICABILITY · {item.applicability.replace("_", " ")} · {Math.round(item.confidence * 100)}%</span></div>
                     </div>
-                    {item.status !== "pass" && item.status !== "not_applicable" && <div className="mt-4 border-t border-[#242522]/10 pt-3 text-[11px] font-semibold text-[#6d4b20]"><span className="font-mono text-[8px] uppercase tracking-[0.12em] text-[#c92e25]">Recommended fix</span><div className="mt-1 text-[#50534d]">{item.recommendation}</div></div>}
+                    {item.status !== "pass" && item.status !== "not_applicable" && <div className="mt-4 border-t border-[#242522]/10 pt-3 text-[11px] font-semibold text-[#6d4b20]"><span className="font-mono text-[10px] uppercase tracking-[0.12em] text-[#c92e25]">Recommended fix</span><div className="mt-1 text-[#50534d]">{item.recommendation}</div></div>}
                   </article>
                 ))}
               </div>
             </section>
 
-            <div className="relative z-10 mt-8 border-t border-[#242522]/15 pt-5 font-mono text-[9px] uppercase tracking-[0.1em] text-[#6b6e66]">
+            <div className="relative z-10 mt-8 border-t border-[#242522]/15 pt-5 font-mono text-[11px] uppercase tracking-[0.1em] text-[#6b6e66]">
               <span>Audited · {report.url}</span><span className="mx-3">·</span><span>{new Date(report.scannedAt).toLocaleString()}</span>
               <p className="mt-3 max-w-3xl normal-case font-sans text-[10px] leading-5 text-[#666960]">SUE identifies publicly observable product signals and cannot verify every legal, regulatory, contractual, accessibility or security requirement. It is not legal advice and does not guarantee compliance.</p>
             </div>
@@ -214,16 +213,16 @@ export default function AuditPage() {
         )}
         <section className="relative z-10 mt-12 grid gap-4 border-t-2 border-[#242522] pt-8 sm:grid-cols-3">
           <div>
-            <div className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#c92e25]">01 / Paste</div>
-            <p className="mt-2 text-[11px] leading-5 text-[#62655d]">Give SUE the public URL of your deployed product.</p>
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#c92e25]">01 / Paste</div>
+            <p className="mt-2 text-[13px] leading-6 text-[#62655d]">Give SUE the public URL of your deployed product.</p>
           </div>
           <div>
-            <div className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#c92e25]">02 / Scan</div>
-            <p className="mt-2 text-[11px] leading-5 text-[#62655d]">SUE checks essential launch-readiness items and keeps the broader 50-check engine available in beta.</p>
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#c92e25]">02 / Scan</div>
+            <p className="mt-2 text-[13px] leading-6 text-[#62655d]">SUE checks essential launch-readiness items and keeps the broader 50-check engine available in beta.</p>
           </div>
           <div>
-            <div className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[#c92e25]">03 / Fix</div>
-            <p className="mt-2 text-[11px] leading-5 text-[#62655d]">Use the report to close obvious launch gaps before customers find them.</p>
+            <div className="font-mono text-[11px] font-bold uppercase tracking-[0.16em] text-[#c92e25]">03 / Fix</div>
+            <p className="mt-2 text-[13px] leading-6 text-[#62655d]">Use the report to close obvious launch gaps before customers find them.</p>
           </div>
         </section>
       </main>

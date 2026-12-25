@@ -233,7 +233,7 @@ function Section({
     <section
       id={id}
       aria-labelledby={id + '-heading'}
-      className="grid items-start gap-6 border-t border-border pt-8 md:grid-cols-[minmax(175px,1fr)_minmax(0,2.5fr)] md:gap-12"
+      className="settings-section grid items-start gap-6 md:grid-cols-[minmax(175px,1fr)_minmax(0,2.5fr)] md:gap-12"
     >
       <div className="flex items-center gap-4 md:block">
         <span className="home-icon" style={{ background: `var(--${tone})` }}>
@@ -380,7 +380,7 @@ export default function SettingsPage() {
 
         <nav
           aria-label="Settings sections"
-          className="mt-10 flex flex-wrap gap-x-6 gap-y-2 text-sm font-bold"
+          className="settings-tabs mt-12 flex flex-wrap gap-3 text-sm font-bold"
         >
           <a href="#account" className="py-2 hover:underline">
             Account
@@ -406,7 +406,7 @@ export default function SettingsPage() {
             Appearance
           </a>
         </nav>
-        <div className="mt-6 grid gap-[var(--section-gap)]">
+        <div className="mt-12 grid gap-[var(--section-gap)]">
           <Section icon={CircleUserRound} id="account" tone="mint" title="Account">
             <Row label="Profile" description="Your display name and account email.">
               <div className="min-w-0 max-w-full sm:text-right">
