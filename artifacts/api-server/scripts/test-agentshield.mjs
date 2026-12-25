@@ -497,3 +497,23 @@ test('Codex installer refuses to overwrite a customized skill or malformed hooks
   assert.equal(await readFile(skillPath, 'utf8'), '# User-customized skill\n');
   assert.equal(JSON.parse(await readFile(hooksFile, 'utf8')).hooks.Stop, 'not-an-array');
 });
+
+test('text output retains findings, verification steps and every coverage reason on partial scans', async t => {
+  const { cwd } = await fixture(t, 'sample.py', 'cursor.execute(statement)\n');
+  await writeFile(path.join(cwd, 'other.go'), 'package sample\n');
+  const result = await spawnWithInput(process.execPath, [cli, 'scan', '--changed', '--cwd', cwd]);
+  assert.equal(result.code, 2);
+  assert.match(result.stdout, /UNKNOWN/);
+  assert.match(result.stdout, /Unsupported/);
+  assert.match(result.stdout, /Python database statement requires manual review/);
+  assert.match(result.stdout, /sample.py:1 .*python_query_review/);
+  assert.match(result.stdout, /Verify: .*mock driver/);
+});
+
+test('budget-limited CLI scans show the affected file and remain incomplete', async t => {
+  const { cwd } = await fixture(t, 'large.py', '# comment\n'.repeat(8001));
+  const result = await spawnWithInput(process.execPath, [cli, 'scan', '--changed', '--cwd', cwd]);
+  assert.equal(result.code, 2);
+  assert.match(result.stdout, /scan_incomplete.*UNKNOWN/);
+  assert.match(result.stdout, /large.py:1 .*python_scan_limit/);
+});

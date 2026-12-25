@@ -188,6 +188,7 @@ test('scanner report requires exact non-empty changed-file coverage', () => {
   assert.equal(bounded.findings.length, 50);
   assert.equal(bounded.totalFindings, 60);
   assert.equal(bounded.findingsTruncated, true);
+  assert.match(bounded.coverage, /truncated.*UNKNOWN/);
   assert.throws(() => normalizeReport({ ...valid, scannedPaths: ['../outside.js'] }, ['../outside.js']));
   assert.throws(() => normalizeReport({ ...valid, scannedPaths: ['src/api.js', 'src/api.js'], filesScanned: 2 }, ['src/api.js']));
 });
@@ -842,4 +843,43 @@ test('connected accounts use scoped metadata, reject unavailable credentials and
     await assert.rejects(denied('consume'), /expired|limit|unavailable/);
   }
   await assert.rejects(accountClient(env, async () => Response.json({}))('consume'), /Invalid/);
+});
+
+test('all catalog and Python rules provide bounded, explicit remediation and checks', async () => {
+  const { SECURITY_CHECK_CATALOG } = await import('../src/lib/securityCheckCatalog.ts');
+  const rules = [...SECURITY_CHECK_CATALOG.map(item => item.id),
+    'python_query_review', 'python_shell_injection', 'python_scan_limit', 'python_unsafe_deserialization',
+    'python_unsafe_yaml_load', 'python_tls_verification_disabled', 'python_insecure_tempfile', 'python_dynamic_code_from_input'];
+  const generic = explainFinding('unknown_rule');
+  for (const id of rules) {
+    const advice = explainFinding(id);
+    for (const key of ['mitigation', 'verify', 'avoid', 'review']) {
+      assert.notEqual(advice[key], generic[key], id);
+      assert.ok(advice[key]?.length > 10 && advice[key].length <= 300, id);
+    }
+  }
+  assert.match(explainFinding('SQL_GRANT_PUBLIC').mitigation, /grants/);
+  for (const id of ['unrecognized_sql', 'constructor', '__proto__']) {
+    assert.equal(explainFinding(id).mitigation, generic.mitigation);
+  }
+});
+
+test('partial Python review has guidance without granting a remediation baseline', async t => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'foxy-review-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await exec('git', ['init', '-q', root]);
+  const file = path.join(root, 'example.py');
+  await writeFile(file, 'cursor.execute("SELECT 1")\n');
+  const baseline = await scanChanged({ workspace: root });
+  assert.equal(baseline.status, 'complete');
+  await writeFile(file, 'cursor.execute(statement)\n');
+  const result = await scanChanged({ workspace: root });
+  assert.equal(result.status, 'partial_coverage');
+  assert.match(result.coverage, /manual review/);
+  assert.equal(result.scanId, undefined);
+  assert.equal(result.verifyAfterEdit, undefined);
+  assert.match(result.remediationGuidance.find(item => item.ruleId === 'python_query_review').verify, /mock driver/);
+  const recheck = await verifyRemediation(root, baseline.scanId);
+  assert.equal(recheck.status, 'verification_incomplete');
+  assert.match(recheck.note, /manual review/);
 });
