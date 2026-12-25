@@ -9,7 +9,7 @@ import json
 import time
 import os
 from pathlib import Path
-from urllib.parse import urlparse, unquote
+from urllib.parse import urlparse, unquote, parse_qs
 from playwright.sync_api import sync_playwright
 
 dist = Path(__file__).resolve().parents[1] / "dist"
@@ -97,6 +97,13 @@ def route(r):
         findings = [dict(id=str(i),filePath="src/test.ts",check="test",title="Sample "+str(i),
                     line=i+1,severity=s,description="Example") for i,s in enumerate(["High","Medium","Medium"])]
         return r.fulfill(json=dict(repository=p,baseline=dict(sha=p["lastSha"],filesScanned=32,findings=findings)))
+    if path=="/api/workspace/summary":
+        selected=parse_qs(parsed.query)['repo'][0]
+        assert selected in projects
+        return r.fulfill(json=dict(repo=selected, runs=[],more=False,catalog=[],config=dict(
+            version=0,policy=dict(memory='default',exceptions=[],block=[]),cadence='off',due=None)))
+    if path=="/api/workspace/metrics":
+        return r.fulfill(json=dict(daily=[],states=[],median=None,reports=[]))
     if path.endswith("/events"):
         return r.fulfill(json=dict(repository=projects[path[16:-7]],events=history_events))
     if path == "/api/audit":
@@ -209,6 +216,29 @@ with sync_playwright() as runtime:
         return page.get_by_role("button",name=label,exact=True)
     def capture(which):
         page.screenshot(path=dist/(which+".png"), animations="disabled")
+    for path in ["/audit","/audit/report","/contact","/security-disclosure","/accessibility","/terms",
+                 "/privacy","/scan-public","/github-protection","/missing-page","/foxy","/pricing","/settings#foxy-account"]:
+        page.goto(base+path)
+        page.locator(".ws-site .ws-header").wait_for()
+        page.locator("main h1").first.wait_for()
+        page.get_by_role("navigation",name="Dashboard footer").wait_for()
+        page.locator(".ws-switch").click()
+        page.locator("#product-menu").wait_for()
+        assert page.locator('#product-menu a').count()==9,path
+        for width in [320,390,980,1360]:
+            page.set_viewport_size(dict(width=width,height=920))
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"),(path,width,page.evaluate('document.documentElement.scrollWidth'))
+        page.keyboard.press("Escape")
+        assert not page.locator("#product-menu").is_visible()
+        if path=="/audit":
+            assert page.locator(".sue-categories article").count()==6
+            assert page.locator(".sue-topline").evaluate("e=>getComputedStyle(e).color!==getComputedStyle(e).backgroundColor")
+    page.locator(".ws-header .ws-btn").click()
+    page.get_by_role("dialog",name="New scan").wait_for()
+    page.get_by_role("dialog").locator('a[href="/#connect-repo"]').click()
+    page.locator("dialog").wait_for()
+    button("Close").click()
+    assert not posts
     for path in ["/foxy", "/pricing", "/settings#foxy-account"]:
         page.goto(base+path)
         page.locator("main.home-layout h1").first.wait_for()
@@ -291,6 +321,11 @@ with sync_playwright() as runtime:
     page.reload()
     button("Review findings").wait_for()
     assert not page.locator("header[data-dashboard]").count()
+    page.locator(".ws-overview").wait_for()
+    assert page.locator("main h1").count()==1
+    assert page.locator(".ws-tiles a").count()==6
+    assert page.locator("#ws-navigation").count()==1
+    assert page.locator(".ws-section").evaluate_all("els=>els.length>=4 && els.every(el=>parseFloat(getComputedStyle(el).marginTop)>=64)")
     assert page.locator('header [href="/audit"]').count() >= 1
     assert not page.locator("#report-example").count()
     recent = page.get_by_role("heading",name="Recent checks").locator("xpath=ancestor::section[1]")

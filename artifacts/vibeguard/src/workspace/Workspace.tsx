@@ -1,4 +1,5 @@
-import { VibeSaneBrand } from "@/components/VibeSaneBrand";
+import { SiteHeader, pages, route, planName } from "@/components/SiteHeader";
+import { SecurityDashboard } from "@/components/SecurityDashboard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, useRef } from "react";
 import { Link, useLocation } from "wouter";
@@ -6,13 +7,6 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   House,
-  Layers,
-  ShieldAlert,
-  GitPullRequest,
-  Zap,
-  ChartColumn,
-  Lock,
-  FileText,
   Settings,
   GitBranch,
   Plus,
@@ -41,7 +35,7 @@ import { Inbox, Foxy, PullRequests } from "./Reviews";
 import { Insights } from "./Insights";
 import Rules from "./Rules";
 import { Overview, ToolCards } from "./Overview";
-import { DashboardFooter } from "@/components/DashboardFooter";
+import { DashboardFooter, DashboardGuide } from "@/components/DashboardFooter";
 import "./workspace.css";
 
 const sidebarKey = "vibesane.workspace.sidebar";
@@ -55,19 +49,9 @@ function sidebarPreference() {
   }
 }
 
-const pages = [
-  ["", "Overview", House],
-  ["repositories", "Repositories", Layers],
-  ["inbox", "Security Inbox", ShieldAlert],
-  ["pulls", "Pull Requests", GitPullRequest],
-  ["foxy", "Foxy Activity", Zap],
-  ["analytics", "Analytics", ChartColumn],
-  ["rules", "Security Rules", Lock],
-  ["reports", "Reports", FileText],
-] as const;
-const route = (slug: string) => "/workspace" + (slug ? "/" + slug : "");
 type Projects = ReturnType<typeof useProjects>;
-export default function Workspace({ path }: { path: string }) {
+type HomeProps = { path: string; onLastScan?: () => void };
+export default function Workspace({ path, onLastScan }: HomeProps) {
   const { user, session, authLoading } = useAuth();
   if (authLoading) return <p role="status">Loading account…</p>;
   if (!user || !session || user.id !== session.user.id)
@@ -83,6 +67,7 @@ export default function Workspace({ path }: { path: string }) {
     <Shell
       key={user.id}
       path={path}
+      onLastScan={onLastScan}
       uid={user.id}
       token={session.access_token}
     />
@@ -90,10 +75,10 @@ export default function Workspace({ path }: { path: string }) {
 }
 function Shell({
   path,
+  onLastScan,
   uid,
   token,
-}: {
-  path: string;
+}: HomeProps & {
   uid: string;
   token: string;
 }) {
@@ -102,19 +87,21 @@ function Shell({
   const repo = state.project?.repo ?? "";
   return (
     <QueryClientProvider client={client}>
-      <Body key={repo} {...{ state, path, uid, token, repo }} />
+      <Body {...{ state, path, uid, token, repo, onLastScan }} />
     </QueryClientProvider>
   );
 }
 export function Body({
   path,
+  onLastScan,
   state,
   uid,
   token,
   repo,
-}: Scope & { path: string; state: Projects; uid: string }) {
-  const { usage, user, signOut } = useAuth();
+}: Scope & HomeProps & { state: Projects; uid: string }) {
+  const { usage, user } = useAuth();
   const [, go] = useLocation();
+  const [settingUp, setSettingUp] = useState(false);
   const [scan, showScan] = useState(false);
   const [expanded, toggle] = useState(false);
   const [folded, fold] = useState(sidebarPreference);
@@ -139,7 +126,13 @@ export function Body({
     }
   }
 
-  const [focus, choose] = useState<{ run?: Run; id?: string; n?: number }>();
+  const [selection, choose] = useState<{
+    repo: string;
+    run?: Run;
+    id?: string;
+    n?: number;
+  }>();
+  const focus = selection?.repo === repo ? selection : undefined;
   const {
     value: data,
     error,
@@ -149,11 +142,25 @@ export function Body({
   const slug = page?.[0];
   const title = useRef<HTMLHeadingElement>(null);
   const display = String(
-    user?.user_metadata?.full_name || user?.email?.split("@")[0] || "",
+    user?.user_metadata?.full_name || user?.user_metadata?.name || "",
   )
-    .split(" ")[0]
+    .trim()
+    .split(/\s+/)[0]
     .slice(0, 42);
   const project = state.project;
+  const previous = useRef(project);
+  useEffect(() => {
+    const prior = previous.current;
+    previous.current = project;
+    if (
+      prior &&
+      project &&
+      prior.repo === project.repo &&
+      (prior.lastSha !== project.lastSha ||
+        prior.lastEventAt !== project.lastEventAt)
+    )
+      retry();
+  }, [project, retry]);
   const ctx =
     data && data.repo === repo
       ? {
@@ -163,7 +170,9 @@ export function Body({
           refresh: retry,
           scan: () => showScan(true),
           select: (run: Run | string, n?: number) => {
-            choose(typeof run === "string" ? { id: run, n } : { run, n });
+            choose(
+              typeof run === "string" ? { repo, id: run, n } : { repo, run, n },
+            );
             go("/workspace/inbox");
           },
         }
@@ -177,7 +186,17 @@ export function Body({
     toggle(false);
     title.current?.focus({ preventScroll: true });
     document.title = (page?.[1] ?? "Workspace") + " · VibeSane";
-    window.scrollTo(0, 0);
+    const anchor = window.location.hash;
+    if (anchor === "#new-scan") {
+      history.replaceState(
+        history.state,
+        "",
+        location.pathname + location.search,
+      );
+      showScan(true);
+    } else if (anchor === "#connected-tools" || anchor === "#how-it-works") {
+      document.getElementById(anchor.slice(1))?.scrollIntoView();
+    } else window.scrollTo(0, 0);
     return () => {
       document.title = "VibeSane";
     };
@@ -197,41 +216,7 @@ export function Body({
   return (
     <>
       <div id="top" className="ws" data-preserve-text="">
-        <header className="ws-header">
-          <a className="ws-brand" href="/" aria-label="VibeSane home">
-            <VibeSaneBrand />
-          </a>
-          <div className="ws-products">
-            <a href="/">Home</a>
-            <Link href="/workspace" onClick={open} aria-current="true">
-              Workspace
-            </Link>
-            <a href="/audit">SUE</a>
-            <a href="/foxy">Foxy</a>
-          </div>
-          <button className="ws-btn yellow" onClick={() => showScan(true)}>
-            <Plus />
-            New scan
-          </button>
-          <details className="ws-account">
-            <summary aria-label="Account menu">
-              {display.charAt(0).toUpperCase() || "•"}
-            </summary>
-            <div>
-              {usage?.owner === uid && (
-                <small>
-                  {usage.plan === "pro" ? "Pro" : "Free"} · {usage.scans_used}{" "}
-                  scans used
-                </small>
-              )}
-              <a href="/">Home</a>
-              <a href="/settings">Settings</a>
-              <button onClick={() => void signOut().then(() => go("/"))}>
-                Log out
-              </button>
-            </div>
-          </details>
-        </header>
+        <SiteHeader path={path} scan={() => showScan(true)} busy={settingUp} />
         <div className="ws-toolbar">
           <button
             className="ws-fold"
@@ -259,13 +244,17 @@ export function Body({
             <Menu size={20} />
             Menu
           </button>
-          <label className="ws-picker">
+          <label className="ws-picker vd-picker">
             <GitBranch size={18} />
             {repo ? (
               <select
                 aria-label="Selected repository"
+                disabled={settingUp}
                 value={repo}
-                onChange={(e) => state.select(e.target.value)}
+                onChange={(e) => {
+                  choose(undefined);
+                  state.select(e.target.value);
+                }}
               >
                 {state.projects.map((p) => (
                   <option key={p.repo} value={p.repo}>
@@ -277,6 +266,17 @@ export function Body({
               <span>Workspace</span>
             )}
           </label>
+          {slug === "" && (
+            <button
+              aria-label="Refresh workspace"
+              className="ws-inline ws-refresh"
+              disabled={settingUp || state.loading}
+              onClick={refresh}
+            >
+              <RefreshCw />
+              <span>Refresh</span>
+            </button>
+          )}
         </div>
         {scan && (
           <Scan
@@ -286,7 +286,7 @@ export function Body({
             close={() => showScan(false)}
             done={(id) => {
               showScan(false);
-              choose({ id });
+              choose({ repo, id });
               retry();
               go("/workspace/inbox");
             }}
@@ -294,7 +294,7 @@ export function Body({
         )}
         <div className={folded ? "ws-grid folded" : "ws-grid"}>
           <aside
-            className={expanded ? "expanded" : ""}
+            className={expanded ? "ws-sidebar expanded" : "ws-sidebar"}
             onKeyDown={onSidebarKey}
           >
             <nav id="ws-navigation" aria-label="Workspace">
@@ -325,7 +325,7 @@ export function Body({
             </nav>
             {usage && usage.owner === uid && (
               <div className="ws-usage">
-                <small>{usage.plan === "pro" ? "Pro" : "Free"} plan</small>
+                <small>{planName(user?.email, usage.plan)} plan</small>
                 <small>
                   {usage.scans_used} {usage.scans_used === 1 ? "scan" : "scans"}{" "}
                   used
@@ -336,93 +336,122 @@ export function Body({
               </div>
             )}
           </aside>
-          <main key={slug}>
-            <div className="ws-row">
-              <small className="ws-kicker">
-                <i />
-                {slug && project
-                  ? repo.split("/")[1] + " / " + page?.[1]
-                  : "Security overview"}
-              </small>
-              <button
-                aria-label="Refresh workspace"
-                className="ws-inline"
-                onClick={refresh}
-              >
-                <RefreshCw />
-                Refresh
-              </button>
-            </div>
-            <h1 tabIndex={-1} ref={title}>
-              {page ? (
-                slug ? (
-                  page[1]
-                ) : (
-                  <>
-                    Welcome back{display ? ", " : ""}
-                    <u>{display}</u>
-                  </>
-                )
-              ) : (
-                "Page unavailable"
-              )}
-            </h1>
-            {!page ? (
-              <Link href="/workspace">Back to overview</Link>
-            ) : slug === "repositories" ? (
-              <Repositories state={state} />
-            ) : failed ? (
-              <p role="alert">
-                {failed}{" "}
-                <button className="ws-inline" onClick={refresh}>
-                  Retry
-                </button>
-              </p>
-            ) : waiting ? (
-              <p role="status">Loading checks…</p>
-            ) : !project || !ctx ? (
+          <main
+            className={slug === "" ? "ws-home" : undefined}
+            key={slug ? slug + repo : slug}
+          >
+            {slug === "" ? (
               <>
-                <div className="ws-card">
-                  <h2>Start with a repository</h2>
-                  <p>
-                    Choose a GitHub repository to start your security history.
-                  </p>
-                  <a className="ws-btn yellow" href="/#connect-repo">
-                    Connect repository <ArrowRight />
-                  </a>
-                </div>
-                {!slug && <ToolCards />}
+                <SecurityDashboard
+                  state={state}
+                  firstName={display}
+                  onLastScan={onLastScan}
+                  onBusy={setSettingUp}
+                >
+                  {project && ctx && !failed && !waiting ? (
+                    <Overview
+                      key={repo}
+                      ctx={ctx}
+                      project={project}
+                      projects={state.projects}
+                    />
+                  ) : (
+                    <>
+                      {project &&
+                        !state.projectError &&
+                        (failed ? (
+                          <p className="ws-note" role="alert">
+                            Archived checks unavailable.{" "}
+                            <button className="ws-inline" onClick={retry}>
+                              Retry history
+                            </button>
+                          </p>
+                        ) : (
+                          <p role="status">Loading saved checks…</p>
+                        ))}
+                      <ToolCards />
+                    </>
+                  )}
+                </SecurityDashboard>
+                <DashboardGuide uid={uid} />
               </>
-            ) : slug === "inbox" ? (
-              <Inbox
-                key={focus?.id ?? focus?.run?.id ?? "latest"}
-                ctx={ctx}
-                focus={focus}
-              />
-            ) : slug === "pulls" ? (
-              <PullRequests ctx={ctx} />
-            ) : slug === "foxy" ? (
-              <Foxy ctx={ctx} uid={uid} />
-            ) : slug === "rules" ? (
-              <Rules ctx={ctx} />
-            ) : slug === "analytics" || slug === "reports" ? (
-              <Insights ctx={ctx} reports={slug === "reports"} />
             ) : (
-              <Overview ctx={ctx} project={project} projects={state.projects} />
-            )}
-            {slug && (
-              <Link
-                href="/workspace"
-                onClick={open}
-                className="ws-inline ws-return"
-              >
-                <House /> Back to overview
-              </Link>
+              <>
+                <div className="ws-row">
+                  <small className="ws-kicker">
+                    <i />
+                    {slug && project
+                      ? repo.split("/")[1] + " / " + page?.[1]
+                      : "Security overview"}
+                  </small>
+                  <button
+                    aria-label="Refresh workspace"
+                    className="ws-inline"
+                    onClick={refresh}
+                  >
+                    <RefreshCw />
+                    Refresh
+                  </button>
+                </div>
+                <h1 tabIndex={-1} ref={title}>
+                  {page ? page[1] : "Page unavailable"}
+                </h1>
+                {!page ? (
+                  <Link href="/workspace">Back to overview</Link>
+                ) : slug === "repositories" ? (
+                  <Repositories state={state} />
+                ) : failed ? (
+                  <p role="alert">
+                    {failed}{" "}
+                    <button className="ws-inline" onClick={refresh}>
+                      Retry
+                    </button>
+                  </p>
+                ) : waiting ? (
+                  <p role="status">Loading checks…</p>
+                ) : !project || !ctx ? (
+                  <>
+                    <div className="ws-card">
+                      <h2>Start with a repository</h2>
+                      <p>
+                        Choose a GitHub repository to start your security
+                        history.
+                      </p>
+                      <a className="ws-btn yellow" href="/#connect-repo">
+                        Connect repository <ArrowRight />
+                      </a>
+                    </div>
+                  </>
+                ) : slug === "inbox" ? (
+                  <Inbox
+                    key={focus?.id ?? focus?.run?.id ?? "latest"}
+                    ctx={ctx}
+                    focus={focus}
+                  />
+                ) : slug === "pulls" ? (
+                  <PullRequests ctx={ctx} />
+                ) : slug === "foxy" ? (
+                  <Foxy ctx={ctx} uid={uid} />
+                ) : slug === "rules" ? (
+                  <Rules ctx={ctx} />
+                ) : (
+                  <Insights ctx={ctx} reports={slug === "reports"} />
+                )}
+                {slug && (
+                  <Link
+                    href="/workspace"
+                    onClick={open}
+                    className="ws-inline ws-return"
+                  >
+                    <House /> Back to overview
+                  </Link>
+                )}
+              </>
             )}
           </main>
         </div>
       </div>
-      <DashboardFooter onHome={false} />
+      <DashboardFooter onHome={slug === ""} />
     </>
   );
 }
@@ -628,7 +657,9 @@ function Scan({
         {error && <p role="alert">{error}</p>}
         {!busy && (
           <>
-            <a href="/#connect-repo">Connect repository →</a>
+            <a href="/#connect-repo" onClick={close}>
+              Connect repository →
+            </a>
             <a href="/scan-public">Scan a public repository →</a>
           </>
         )}

@@ -41,7 +41,7 @@ function Invite({ uid }: { uid: string }) {
     }
   }
   return (
-    <aside
+    <section
       className="my-16 flex flex-wrap items-center gap-6 border-y-2 border-foreground bg-[#f5decc] p-6 sm:my-24 sm:p-9"
       aria-label="Refer a friend"
     >
@@ -85,7 +85,7 @@ function Invite({ uid }: { uid: string }) {
           </a>
         </p>
       )}
-    </aside>
+    </section>
   );
 }
 
@@ -168,7 +168,7 @@ const columns = (onHome: boolean) => [
   },
 ];
 
-export function DashboardFooter({ onHome = true }: { onHome?: boolean }) {
+export function DashboardFooter({ onHome = true, description }: { onHome?: boolean; description?: React.ReactNode }) {
   return (
     <footer className="border-t-[5px] border-primary bg-[#191614] text-[#faf7ef]">
       <div className="mx-auto max-w-[1040px] px-5 pb-10 pt-14 sm:px-8 sm:pt-20">
@@ -189,7 +189,7 @@ export function DashboardFooter({ onHome = true }: { onHome?: boolean }) {
               VibeSane
             </a>
             <p className="mt-5 max-w-xs text-sm leading-6 text-[#c8c0b8]">
-              Security checks for your code, pull requests and live website.
+              {description ?? 'Security checks for your code, pull requests and live website.'}
             </p>
           </div>
           <nav

@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
-  ChevronDown,
   GitBranch,
   Github,
   GitPullRequest,
@@ -14,7 +13,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { connectedMode, installerEnabled, useFoxyUsage } from '@/hooks/useFoxyUsage';
-import { useProjects } from '@/hooks/useProjects';
+import { planName } from './SiteHeader';
+import type { useProjects } from '@/hooks/useProjects';
 import { apiUrl } from '@/lib/api';
 import {
   appInstallUrl,
@@ -75,15 +75,20 @@ function age(time?: string | null) {
 }
 export function SecurityDashboard({
   firstName,
+  state,
+  children,
+  onBusy,
   onLastScan,
 }: {
   firstName: string;
+  state: ReturnType<typeof useProjects>;
+  children: ReactNode;
+  onBusy: (busy: boolean) => void;
   onLastScan?: () => void;
 }) {
   const { user, session, usage, refreshUsage } = useAuth();
   const uid = user!.id,
     token = session?.access_token ?? '';
-  const state = useProjects(uid, token);
   const {
     project,
     choices,
@@ -94,9 +99,23 @@ export function SecurityDashboard({
     projectError,
   } = state;
   const repo = project?.repo ?? '';
-  const [mode, setMode] = useState<Mode>(() => location.hash === '#connect-repo' ? 'new' : null);
+  const [mode, setMode] = useState<Mode>(null);
+  useEffect(() => {
+    const checkIntent = () => {
+      if (location.hash !== '#connect-repo') return;
+      history.replaceState(history.state, '', location.pathname + location.search);
+      setMode('new');
+    };
+    checkIntent();
+    window.addEventListener('hashchange', checkIntent);
+    return () => window.removeEventListener('hashchange', checkIntent);
+  }, []);
   const foxy = useFoxyUsage(mode === 'foxy' ? token : '', true);
   const [busy, setBusy] = useState('');
+  useEffect(() => {
+    onBusy(!!busy);
+    return () => onBusy(false);
+  }, [busy, onBusy]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [copied, setCopied] = useState('');
@@ -145,6 +164,7 @@ export function SecurityDashboard({
     setError('');
     setNotice('');
   };
+
   const overview = useRef<HTMLDivElement>(null);
   const open = (next: Mode) => {
     setError('');
@@ -284,9 +304,9 @@ export function SecurityDashboard({
       <div>
         <div className="vd-label">
           <span className="vd-stripes" aria-hidden="true" />
-          Security overview {usage?.plan && <span className="vd-plan">{usage.plan}</span>}
+          Security overview {usage?.owner === uid && <span className="vd-plan">{planName(user?.email, usage?.plan)}</span>}
         </div>
-        <h1>
+        <h1 tabIndex={-1}>
           {project || unknown ? 'Welcome back' : 'Welcome'}
           {firstName && (
             <>
@@ -481,22 +501,7 @@ export function SecurityDashboard({
           </div>
           {project ? (
             <>
-              <label className="vd-picker">
-                <Github size={18} />
-                <select
-                  disabled={!!busy}
-                  value={repo}
-                  aria-label="Selected repository"
-                  onChange={(e) => selectRepository(e.target.value)}
-                >
-                  {state.projects.map((p) => (
-                    <option key={p.repo} value={p.repo}>
-                      {p.repo.replace('/', ' / ')}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown size={16} />
-              </label>
+              <strong className="vd-wrap text-lg">{repo}</strong>
               <div className="vd-meta">
                 <GitBranch size={18} />
                 {delta ? project.lastEvent?.replace('_', ' ') : project.lastSha.slice(0, 7)} ·{' '}
@@ -660,6 +665,7 @@ export function SecurityDashboard({
           </a>
         )}
       </div>
+      {children}
       {project && (
         <ProtectionActivity
           key={`activity:${repo}`}

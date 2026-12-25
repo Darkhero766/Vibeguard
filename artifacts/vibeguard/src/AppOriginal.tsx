@@ -6,18 +6,18 @@ import {
   RefreshCw, ShieldCheck, ShieldOff, Terminal, Wifi, Zap, Heart
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
-import { DashboardFooter, DashboardGuide } from '@/components/DashboardFooter';
+
 import { ScanProgress } from '@/components/ScanProgress';
 import { RepoPicker } from '@/components/RepoPicker';
 import { ReportEnhancements } from '@/components/ReportEnhancements';
 import { HowItWorks, ProductGuide, ReportExample } from '@/components/HomeGuide';
-import { SecurityDashboard } from '@/components/SecurityDashboard';
+const Workspace = lazy(() => import('./workspace/Workspace'));
 
 // Point the generated API client at the correct API server.
 // On Replit dev the Vite proxy handles /api → localhost:8080 so this is empty.
@@ -687,7 +687,7 @@ function ScanForm({
 
 // ─── Home page ───────────────────────────────────────────────────────────────
 
-function Home() {
+function Home({ path }: { path: string }) {
   const { user, session, usage, usageLoading, refreshUsage, hasGithubToken } = useAuth();
   const [, setLocation] = useLocation();
   const [repoUrl, setRepoUrl] = useState('');
@@ -829,11 +829,15 @@ function Home() {
     } catch { setCopied(false); }
   };
 
-  // Keep email handles out of the greeting when no display name is set.
-  const displayName = user?.user_metadata?.full_name || user?.user_metadata?.name;
-  const firstName = typeof displayName === 'string' ? displayName.trim().split(/\s+/)[0] : '';
-
   const showLanding = !displayReport && !isScanning && !scanBlocked;
+  if ((user && showLanding && !apiError) || (!user && path !== '/')) {
+    return (
+      <Suspense fallback={<p role="status">Opening workspace…</p>}>
+        <Workspace path={path === '/' ? '/workspace' : path}
+          onLastScan={user && lastScan && prevUserIdRef.current === user.id ? handleViewLastScan : undefined} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background">
@@ -916,15 +920,6 @@ function Home() {
                   </>
                 )}
 
-                {/* ── LOGGED-IN: security command center ── */}
-                {user && (
-                  <SecurityDashboard
-                    key={user.id}
-                    firstName={firstName}
-                    onLastScan={lastScan && prevUserIdRef.current === user.id ? handleViewLastScan : undefined}
-                  />
-                )}
-
                 {apiError && (
                   <div className="mt-5 flex max-w-[680px] items-start gap-3 border border-[#e5c8c1] bg-[#f6e9e5] p-4 text-[13px] leading-5 text-[#7f3a31]">
                     <AlertCircle className="mt-0.5 shrink-0" size={16} />
@@ -940,7 +935,7 @@ function Home() {
               </div>
 
               {!user && <><TrustBar /><ChecksGrid /></>}
-              {user ? <DashboardGuide key={user.id} uid={user.id} /> : <HowItWorks />}
+              {!user && <HowItWorks />}
               {!user && (
                 <>
                   <ReportExample />
@@ -970,23 +965,28 @@ function Home() {
           )}
         </div>
       </main>
-      {user && showLanding ? <DashboardFooter /> : <Footer />}
+      <Footer />
     </div>
   );
 }
 
 // ─── Router ──────────────────────────────────────────────────────────────────
 
-function AccountHome() {
+function AccountHome({ path }: { path: string }) {
   const { user, authLoading } = useAuth();
   if (authLoading) return <p role="status" className="sr-only">Loading workspace…</p>;
-  return <Home key={user?.id ?? "guest"} />;
+  return <Home key={user?.id ?? "guest"} path={path} />;
 }
 
 function Router() {
+  const [location] = useLocation();
+  const path = location.replace(/\/$/, '') || '/';
+  if (path === '/dashboard') return <AccountHome path="/" />;
+  if (path === '/' || path === '/workspace' || path.startsWith('/workspace/')) {
+    return <AccountHome path={path} />;
+  }
   return (
     <Switch>
-      <Route path="/" component={AccountHome} />
       <Route path="/auth" component={AuthPage} />
       <Route path="/pricing" component={PricingPage} />
       <Route path="/terms" component={TermsPage} />

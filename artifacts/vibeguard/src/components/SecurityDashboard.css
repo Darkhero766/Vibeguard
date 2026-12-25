@@ -25,7 +25,6 @@
 .vd-inline,
 .vd-btn,
 .vd-link,
-.vd-picker,
 .vd-counts,
 .vd-meta,
 .vd-status,
@@ -288,23 +287,6 @@
 .vd-repo svg,
 .vd-meta {
   color: var(--quiet);
-}
-.vd-picker select {
-  appearance: none;
-  flex: 1;
-  min-width: 0;
-  text-overflow: ellipsis;
-  background: transparent;
-  font-weight: 750;
-  font-size: 18px;
-  padding-right: 22px;
-}
-.vd-picker svg {
-  flex: none;
-}
-.vd-picker svg:last-child {
-  pointer-events: none;
-  margin-left: -24px;
 }
 .vd option {
   color: var(--ink);

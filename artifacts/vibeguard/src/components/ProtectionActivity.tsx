@@ -206,7 +206,7 @@ export function ProtectionActivity({
           <div className="flex items-center justify-between">
             <div>
               <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-primary">Activity</p>
-              <h3 className="mt-2 vd-title">Recent checks</h3>
+              <h3 className="mt-2 vd-title">GitHub activity</h3>
             </div>
             <GitCommitHorizontal size={19} className="text-muted-foreground" />
           </div>

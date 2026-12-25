@@ -16,6 +16,20 @@ const bundle = await build({
  import {renderToStaticMarkup} from 'react-dom/server';
  import {Router} from 'wouter';
  import {Body} from './src/workspace/Workspace';
+ import Settings from './src/pages/SettingsPage';
+ import Pricing from './src/pages/PricingPage';
+ import Audit from './src/pages/AuditPage';
+ import Contact from './src/pages/ContactPage';
+ import Privacy from './src/pages/PrivacyPage';
+ import Terms from './src/pages/TermsPage';
+ import Security from './src/pages/SecurityDisclosurePage';
+ import Accessibility from './src/pages/AccessibilityPage';
+ import Missing from './src/pages/not-found';
+ export function renderProduct(path){
+  const Product={'/settings':Settings,'/pricing':Pricing,'/audit':Audit,'/contact':Contact,
+   '/privacy':Privacy,'/terms':Terms,'/security-disclosure':Security,'/accessibility':Accessibility}[path]??Missing;
+  return renderToStaticMarkup(<Router ssrPath={path}><Product/></Router>);
+ }
  import {QueryClient,QueryClientProvider} from '@tanstack/react-query';
  import {summary,items,activity,metrics,pulls} from './src/workspace/data';
  export function render(path,project,values){
@@ -195,3 +209,36 @@ test('weekly totals use the current UTC window and label incomplete checks',()=>
     {day:now.slice(0,10),checks:4,observations:1,incomplete:2,resolved:0}]};
   assert.match(render('',{summary:data.summary,'metrics?days=7':value}),/4 archived checks · 2 incomplete or unconfirmed/);
 });
+
+test('one overview keeps setup, history, navigation, and the guide together', () => {
+  const html=render('');
+  for (const fragment of ['Connected tools','Recent checks','From first scan to fix',
+    'aria-label="Launch readiness"','id="ws-navigation"','aria-label="Selected repository"','<h1']) {
+    assert.equal(html.split(fragment).length,2,fragment);
+  }
+  assert.equal((html.match(/class="ws-header"/g)??[]).length,1);
+});
+test('home remains actionable without a matching workspace summary', () => {
+  const html=render('',{summary:{...data.summary,repo:'Another/Project'}});
+  assert.match(html,/Archived checks unavailable/);
+  assert.match(html,/Retry history/);
+  assert.match(html,/Connected tools/);
+  assert.doesNotMatch(html,/Review check|Archived checks per day/);
+});
+for (const path of ['/settings','/pricing','/audit','/privacy','/terms','/contact',
+  '/security-disclosure','/accessibility','/missing-page']) {
+  test('signed-in site navigation and theme on '+path, () => {
+    const page=mod.exports.renderProduct(path);
+    assert.match(page,/class="ws-header"/);
+    assert.match(page,/class="ws-brand" href="\/"/);
+    assert.match(page,/aria-controls="product-menu"/);
+    assert.match(page,/href="\/workspace\/inbox"/);
+    assert.match(page,/aria-label="Dashboard footer"/);
+    assert.equal(page.split('<h1').length,2);
+    if(path==='/audit') {
+      assert.match(page,/sue-topline/);
+      assert.equal(page.split('<article').length,7);
+    }
+    if(path==='/settings') assert.equal(page.split('class="settings-section ').length,7);
+  });
+}

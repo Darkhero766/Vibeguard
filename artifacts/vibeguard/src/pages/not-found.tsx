@@ -1,23 +1,16 @@
-import { Card, CardContent } from '@/components/ui/card';
-import { AlertCircle } from 'lucide-react';
+import { HomeLayout } from '@/components/HomeLayout';
 
 export default function NotFound() {
   return (
-    <div className="min-h-screen w-full flex items-center justify-center bg-gray-50">
-      <Card className="w-full max-w-md mx-4">
-        <CardContent className="pt-6">
-          <div className="flex mb-4 gap-2">
-            <AlertCircle className="h-8 w-8 text-red-500" />
-            <h1 className="text-2xl font-bold text-gray-900">
-              404 Page Not Found
-            </h1>
-          </div>
-
-          <p className="mt-4 text-sm text-gray-600">
-            Did you forget to add the page to the router?
-          </p>
-        </CardContent>
-      </Card>
-    </div>
+    <HomeLayout>
+      <div className="home-wrap home-body">
+        <section className="home-sheet bg-[var(--lemon)]">
+          <p className="home-label">Error 404</p>
+          <h1 className="home-heading">Page not found</h1>
+          <p className="mt-5">This link may be out of date. Return home to continue.</p>
+          <a href="/" className="home-button mt-8">Back to home →</a>
+        </section>
+      </div>
+    </HomeLayout>
   );
 }
