@@ -832,6 +832,18 @@
   word-break: break-word;
 }
 @media (max-width: 590px) {
+  .ws-picker {
+    /* WebKit can paint the selected text past its flex box on narrow screens. */
+    overflow: hidden;
+  }
+  .ws-picker:focus-within {
+    outline: 3px solid #bd392d;
+    outline-offset: 3px;
+  }
+  .ws-picker select:focus-visible {
+    outline: none;
+  }
+  .ws-picker select,
   .ws main :is(.ws-row, .ws-actions) > select {
     width: 100%;
     flex: 0 1 100%;
