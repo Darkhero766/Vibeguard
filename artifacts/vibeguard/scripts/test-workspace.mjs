@@ -149,7 +149,11 @@ for (const [slug, expected] of Object.entries({
     const html = render(slug);
     assert.ok(html.includes(expected), html.slice(-1000));
     assert.match(html,/aria-label="Dashboard footer"/);
-    assert.match(html,/aria-label="Hide sidebar"/);
+    assert.match(html, /class="ws-grid folded"/);
+    const menus = html.match(/<button[^>]*aria-controls="ws-navigation"[^>]*>.*?<\/button>/g) ?? [];
+    assert.equal(menus.length, 1);
+    assert.match(menus[0], /aria-expanded="false"/);
+    assert.match(menus[0], />Menu<\/button>/);
     if (slug) assert.match(html,/Back to overview/);
     assert.ok(!html.includes('<img src=x'));
     assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);

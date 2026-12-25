@@ -4,8 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, useRef } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  PanelLeftClose,
-  PanelLeftOpen,
+  X,
   House,
   Settings,
   GitBranch,
@@ -37,17 +36,6 @@ import Rules from "./Rules";
 import { Overview, ToolCards } from "./Overview";
 import { DashboardFooter, DashboardGuide } from "@/components/DashboardFooter";
 import "./workspace.css";
-
-const sidebarKey = "vibesane.workspace.sidebar";
-function sidebarPreference() {
-  try {
-    const saved = localStorage.getItem(sidebarKey);
-    if (saved === "closed" || saved === "open") return saved === "closed";
-    return window.matchMedia("(max-width: 1100px)").matches;
-  } catch {
-    return false;
-  }
-}
 
 type Projects = ReturnType<typeof useProjects>;
 type HomeProps = { path: string; onLastScan?: () => void };
@@ -104,26 +92,11 @@ export function Body({
   const [settingUp, setSettingUp] = useState(false);
   const [scan, showScan] = useState(false);
   const [expanded, toggle] = useState(false);
-  const [folded, fold] = useState(sidebarPreference);
-  const sidebarSwitch = useRef<HTMLButtonElement>(null);
-  function changeSidebar(closed: boolean) {
-    fold(closed);
-    try {
-      localStorage.setItem(sidebarKey, closed ? "closed" : "open");
-    } catch {
-      /* usable without storage */
-    }
-  }
   const menu = useRef<HTMLButtonElement>(null);
   function onSidebarKey(event: React.KeyboardEvent<HTMLElement>) {
-    if (event.key !== "Escape") return;
-    if (window.matchMedia("(min-width: 851px)").matches) {
-      changeSidebar(true);
-      sidebarSwitch.current?.focus();
-    } else if (expanded) {
-      toggle(false);
-      menu.current?.focus();
-    }
+    if (event.key !== "Escape" || !expanded) return;
+    toggle(false);
+    menu.current?.focus();
   }
 
   const [selection, choose] = useState<{
@@ -219,20 +192,8 @@ export function Body({
         <SiteHeader path={path} scan={() => showScan(true)} busy={settingUp} />
         <div className="ws-toolbar">
           <button
-            className="ws-fold"
-            ref={sidebarSwitch}
-            aria-expanded={!folded}
-            aria-controls="ws-navigation"
-            onKeyDown={onSidebarKey}
-            aria-label={folded ? "Show sidebar" : "Hide sidebar"}
-            onClick={() => changeSidebar(!folded)}
-          >
-            {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
-            {folded ? "Show sidebar" : "Hide sidebar"}
-          </button>
-          <button
             ref={menu}
-            className="ws-mobile"
+            className="ws-switch"
             onKeyDown={onSidebarKey}
             aria-controls="ws-navigation"
             aria-expanded={expanded}
@@ -241,7 +202,7 @@ export function Body({
               toggle(!expanded);
             }}
           >
-            <Menu size={20} />
+            {expanded ? <X size={20} /> : <Menu size={20} />}
             Menu
           </button>
           <label className="ws-picker vd-picker">
@@ -292,9 +253,9 @@ export function Body({
             }}
           />
         )}
-        <div className={folded ? "ws-grid folded" : "ws-grid"}>
+        <div className={expanded ? "ws-grid" : "ws-grid folded"}>
           <aside
-            className={expanded ? "ws-sidebar expanded" : "ws-sidebar"}
+            className="ws-sidebar"
             onKeyDown={onSidebarKey}
           >
             <nav id="ws-navigation" aria-label="Workspace">

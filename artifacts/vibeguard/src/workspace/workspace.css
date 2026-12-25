@@ -135,10 +135,8 @@
   padding-bottom: 18px;
   border-bottom: 1px solid var(--line);
 }
-.ws-fold,
-.ws-mobile,
 .ws-switch {
-  display: none;
+  display: flex;
   flex: none;
   align-items: center;
   gap: 8px;
@@ -149,9 +147,7 @@
   box-shadow: 3px 3px;
   background: var(--yellow);
 }
-.ws-switch:hover,
-.ws-fold:hover,
-.ws-mobile:hover {
+.ws-switch:hover {
   background: #ffdf72;
 }
 .ws-picker {
@@ -580,12 +576,6 @@
   .ws-usage {
     display: none;
   }
-  .ws-mobile {
-    display: flex;
-  }
-  .ws .ws-sidebar:not(.expanded) {
-    display: none;
-  }
   .ws main {
     padding-right: 4px;
   }
@@ -705,7 +695,7 @@
       .ws-account button,
       .ws-picker select,
       nav a,
-      .ws-mobile
+      .ws-switch
     ) {
     min-height: 44px;
   }
@@ -764,11 +754,6 @@
     to {
       opacity: 1;
     }
-  }
-}
-@media (max-width: 850px) and (prefers-reduced-motion: no-preference) {
-  .ws .ws-sidebar.expanded nav {
-    animation: vg-rise 200ms ease-out backwards;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -872,8 +857,7 @@
   }
 }
 
-/* Shared shell. Compact screens keep their own disclosure, independent
-   of the user's desktop preference. */
+/* Shared shell */
 .ws-account > div small {
   white-space: nowrap;
   margin: 5px 0 8px;
@@ -882,16 +866,13 @@
 .ws .ws-return {
   margin-top: 38px;
 }
+.ws-grid.folded {
+  grid-template-columns: minmax(0, 1fr);
+}
+.ws .folded .ws-sidebar {
+  display: none;
+}
 @media (min-width: 851px) {
-  .ws-fold {
-    display: flex;
-  }
-  .ws-grid.folded {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .ws .folded .ws-sidebar {
-    display: none;
-  }
   .ws-grid.folded main {
     width: min(100%, 1240px);
     margin: 0 auto;
@@ -1117,9 +1098,6 @@
   min-height: 0;
   padding-bottom: 0;
   background: transparent;
-}
-.ws-site .ws-switch {
-  display: flex;
 }
 .ws-site .ws-product-menu {
   max-width: 1500px;
