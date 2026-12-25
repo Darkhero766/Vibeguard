@@ -1,3 +1,4 @@
+import { VibeSaneBrand } from "@/components/VibeSaneBrand";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, useRef } from "react";
 import { Link, useLocation } from "wouter";
@@ -127,6 +128,17 @@ export function Body({
     }
   }
   const menu = useRef<HTMLButtonElement>(null);
+  function onSidebarKey(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.key !== "Escape") return;
+    if (window.matchMedia("(min-width: 851px)").matches) {
+      changeSidebar(true);
+      sidebarSwitch.current?.focus();
+    } else if (expanded) {
+      toggle(false);
+      menu.current?.focus();
+    }
+  }
+
   const [focus, choose] = useState<{ run?: Run; id?: string; n?: number }>();
   const {
     value: data,
@@ -186,42 +198,13 @@ export function Body({
     <>
       <div id="top" className="ws" data-preserve-text="">
         <header className="ws-header">
-          <button
-            className="ws-fold"
-            ref={sidebarSwitch}
-            aria-expanded={!folded}
-            aria-controls="ws-navigation"
-            aria-label={folded ? "Show sidebar" : "Hide sidebar"}
-            title={folded ? "Show sidebar" : "Hide sidebar"}
-            onClick={() => changeSidebar(!folded)}
-          >
-            {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
-          </button>
           <a className="ws-brand" href="/" aria-label="VibeSane home">
-            <i />
-            VibeSane
+            <VibeSaneBrand />
           </a>
-          <label className="ws-picker">
-            <GitBranch size={18} />
-            {repo ? (
-              <select
-                aria-label="Selected repository"
-                value={repo}
-                onChange={(e) => state.select(e.target.value)}
-              >
-                {state.projects.map((p) => (
-                  <option key={p.repo} value={p.repo}>
-                    {p.repo}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <span>Workspace</span>
-            )}
-          </label>
           <div className="ws-products">
-            <Link href="/workspace" onClick={open}>
-              Security
+            <a href="/">Home</a>
+            <Link href="/workspace" onClick={open} aria-current="true">
+              Workspace
             </Link>
             <a href="/audit">SUE</a>
             <a href="/foxy">Foxy</a>
@@ -249,6 +232,52 @@ export function Body({
             </div>
           </details>
         </header>
+        <div className="ws-toolbar">
+          <button
+            className="ws-fold"
+            ref={sidebarSwitch}
+            aria-expanded={!folded}
+            aria-controls="ws-navigation"
+            onKeyDown={onSidebarKey}
+            aria-label={folded ? "Show sidebar" : "Hide sidebar"}
+            onClick={() => changeSidebar(!folded)}
+          >
+            {folded ? <PanelLeftOpen /> : <PanelLeftClose />}
+            {folded ? "Show sidebar" : "Hide sidebar"}
+          </button>
+          <button
+            ref={menu}
+            className="ws-mobile"
+            onKeyDown={onSidebarKey}
+            aria-controls="ws-navigation"
+            aria-expanded={expanded}
+            onClick={(event) => {
+              event.currentTarget.focus({ preventScroll: true });
+              toggle(!expanded);
+            }}
+          >
+            <Menu size={20} />
+            Menu
+          </button>
+          <label className="ws-picker">
+            <GitBranch size={18} />
+            {repo ? (
+              <select
+                aria-label="Selected repository"
+                value={repo}
+                onChange={(e) => state.select(e.target.value)}
+              >
+                {state.projects.map((p) => (
+                  <option key={p.repo} value={p.repo}>
+                    {p.repo}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span>Workspace</span>
+            )}
+          </label>
+        </div>
         {scan && (
           <Scan
             state={state}
@@ -266,30 +295,8 @@ export function Body({
         <div className={folded ? "ws-grid folded" : "ws-grid"}>
           <aside
             className={expanded ? "expanded" : ""}
-            onKeyDown={(event) => {
-              if (event.key !== "Escape") return;
-              if (window.matchMedia("(min-width: 851px)").matches) {
-                changeSidebar(true);
-                sidebarSwitch.current?.focus();
-              } else if (expanded) {
-                toggle(false);
-                menu.current?.focus();
-              }
-            }}
+            onKeyDown={onSidebarKey}
           >
-            <button
-              ref={menu}
-              className="ws-mobile"
-              aria-controls="ws-navigation"
-              aria-expanded={expanded}
-              onClick={(event) => {
-                event.currentTarget.focus({ preventScroll: true });
-                toggle(!expanded);
-              }}
-            >
-              <Menu size={20} />
-              {page?.[1] || "Workspace"}
-            </button>
             <nav id="ws-navigation" aria-label="Workspace">
               <small>Workspace</small>
               {pages.map(([id, title, Icon]) => (
