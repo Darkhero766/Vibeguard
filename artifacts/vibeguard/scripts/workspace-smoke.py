@@ -83,8 +83,8 @@ with sync_playwright() as runtime:
         layout=page.evaluate("""() => {
             const box = selector => document.querySelector(selector).getBoundingClientRect()
             const header = box('.ws-header')
-            const logo = box('.ws-brand span:last-child')
-            const mark = box('.ws-brand span:first-child')
+            const logo = box('.ws-brand > span:last-child')
+            const mark = box('.ws-brand > span:first-child')
             const scan = box('.ws-header > .ws-btn')
             const links = box('.ws-products')
             const toggle = box(innerWidth >= 851 ? '.ws-fold' : '.ws-mobile')
