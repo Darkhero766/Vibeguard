@@ -81,6 +81,10 @@ with sync_playwright() as runtime:
         page.locator('.ws-card').first.wait_for()
         page.wait_for_load_state('networkidle')
     def click(text):page.get_by_role('button',name=text,exact=True).click()
+    menu=page.get_by_role('button',name='Menu',exact=True)
+    def check_menu(opened):
+        assert menu.get_attribute('aria-expanded')==str(opened).lower()
+        assert page.locator('aside').is_visible()==opened
     def check_header(label):
         layout=page.evaluate("""() => {
             const box = selector => document.querySelector(selector).getBoundingClientRect()
@@ -89,7 +93,7 @@ with sync_playwright() as runtime:
             const mark = box('.ws-brand > span:first-child')
             const scan = box('.ws-header > .ws-btn')
             const links = box('.ws-products')
-            const toggle = box(innerWidth >= 851 ? '.ws-fold' : '.ws-mobile')
+            const toggle = box('.ws-switch')
             const picker = box('.ws-picker')
             return {
                 markGap: logo.left - mark.right,
@@ -106,11 +110,19 @@ with sync_playwright() as runtime:
         assert layout['target'] >= 44 and layout['selectWidth'] >= 90 and not layout['overflow'], (label,layout)
     # The 980px layout is common when a phone requests a desktop site.
     page.set_viewport_size(dict(width=980,height=1080))
+    # A saved preference from the old sidebar must not open it on load.
+    page.add_init_script("localStorage.setItem('vibesane.workspace.sidebar','open')")
     page.goto(site+'/')
     page.locator('.ws-overview').wait_for()
     page.get_by_role('heading',name='Connected tools').wait_for()
     assert page.locator('main h1').count()==1
     check_header('home')
+    check_menu(False)
+    menu.click()
+    check_menu(True)
+    page.reload()
+    page.locator('.ws-overview').wait_for()
+    check_menu(False)
     click('Review check')
     page.get_by_text('Suggested fix',exact=True).first.wait_for()
     missing_history=True
@@ -122,12 +134,17 @@ with sync_playwright() as runtime:
     page.get_by_role('dialog').wait_for()
     page.keyboard.press('Escape')
     page.get_by_role('dialog').wait_for(state='hidden')
-    click('Show sidebar')
+    menu.click()
+    check_menu(True)
     page.get_by_role('navigation',name='Workspace',exact=True).wait_for()
     page.locator('aside nav a[href="/workspace/reports"]').click()
     page.get_by_role('button',name='Download PDF').wait_for()
-    click('Hide sidebar')
-    assert not page.locator('aside nav').is_visible()
+    check_menu(False)
+    menu.click()
+    check_menu(True)
+    page.locator('aside nav a[href="/workspace/reports"]').press('Escape')
+    check_menu(False)
+    assert menu.evaluate('el=>el===document.activeElement')
     page.set_viewport_size(dict(width=1440,height=1040))
     missing_history=False
     visit('')
@@ -139,26 +156,35 @@ with sync_playwright() as runtime:
     assert not page.locator('aside').is_visible()
     page.locator('.ws-return').click()
     page.locator('.ws-tiles').first.wait_for()
-    click('Show sidebar')
     for slug in ['', 'repositories','inbox','pulls','foxy','analytics','rules','reports']:
         visit(slug)
+        check_menu(False)
+        page.set_viewport_size(dict(width=1440,height=1040))
+        menu.click()
+        check_menu(True)
         page.emulate_media(reduced_motion='no-preference')
         assert page.locator('main h1').evaluate("el=>getComputedStyle(el).animationName")=='vg-rise'
         page.emulate_media(reduced_motion='reduce')
         assert page.locator('.ws-card,main h1').evaluate_all("els=>els.every(el=>getComputedStyle(el).animationName==='none')")
         page.get_by_role('navigation',name='Dashboard footer').wait_for()
         for width in [1920,1440,1100,1024,980,870,851,850,768,721,720,591,590,390,371,320]:
+            if width==850:
+                menu.click()
             page.set_viewport_size(dict(width=width,height=1040))
+            check_menu(width>=851)
             page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
             check_header((slug,width))
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,width,page.evaluate('document.documentElement.scrollWidth'),page.evaluate("""[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right+scrollX>innerWidth || el.scrollWidth>el.clientWidth+1).map(el=>[el.tagName,el.className,el.clientWidth,el.scrollWidth,el.getBoundingClientRect().right]).slice(0,12)"""))
             if width in [1440,390]:page.screenshot(path=root/('workspace-'+slug+str(width)+'.png'),animations='disabled',full_page=True)
         page.set_viewport_size(dict(width=980,height=900))
-        click('Hide sidebar')
+        check_menu(False)
         check_header((slug,'folded'))
         assert not page.locator('aside').is_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,'folded')
-        click('Show sidebar')
+        menu.click()
+        check_menu(True)
+        menu.click()
+        check_menu(False)
         page.set_viewport_size(dict(width=320,height=1040))
         if slug=='inbox':
             picker=page.get_by_label('Check to review')
@@ -169,10 +195,10 @@ with sync_playwright() as runtime:
             page.get_by_text('New observations in changed files only',exact=False).first.wait_for()
         print('Layout OK',slug,flush=True)
     page.set_viewport_size(dict(width=812,height=375))
-    page.locator('.ws-mobile').click()
+    page.locator('.ws-switch').click()
     page.get_by_role('navigation',name='Workspace').wait_for()
     page.keyboard.press('Escape')
-    assert page.locator('.ws-mobile').get_attribute('aria-expanded')=='false'
+    assert page.locator('.ws-switch').get_attribute('aria-expanded')=='false'
     click('New scan')
     page.get_by_role('dialog').wait_for()
     assert page.get_by_role('dialog').evaluate("el=>el.scrollWidth<=el.clientWidth && el.getBoundingClientRect().height<=innerHeight")
@@ -188,10 +214,10 @@ with sync_playwright() as runtime:
         phone.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+")")
         phone.goto(site+'/workspace')
         phone.locator('.ws-card').first.wait_for()
-        phone.locator('.ws-mobile').tap()
+        phone.locator('.ws-switch').tap()
         phone.locator('nav a[href="/workspace/reports"]').tap()
         phone.get_by_role('button',name='Download PDF').wait_for()
-        assert phone.locator('.ws-mobile').get_attribute('aria-expanded')=='false'
+        assert phone.locator('.ws-switch').get_attribute('aria-expanded')=='false'
         assert phone.evaluate('document.documentElement.scrollWidth<=innerWidth')
         phone.close()
     for fmt in ['pdf','csv']:
