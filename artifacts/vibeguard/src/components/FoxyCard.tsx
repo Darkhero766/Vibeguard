@@ -9,6 +9,14 @@ export function FoxyCard({ token }: { token: string }) {
       <div>
         <h2 className="flex items-center gap-3 text-2xl font-bold"><Terminal aria-hidden className="text-primary" />Foxy MCP</h2>
         <p className="mt-2 max-w-lg text-sm text-muted-foreground">Check changed files in your coding agent and recheck the fix before you finish.</p>
+        {usage?.active && usage.used === 0 && (
+          <details className="mt-3 max-w-lg text-sm">
+            <summary className="vg-focus cursor-pointer py-2 font-semibold">Why are there no requests yet?</summary>
+            <p className="leading-6">An active key doesn’t confirm this terminal is connected. Check <code>foxy account</code>. If it shows local mode, run <code>foxy login</code> and restart your agent.</p>
+            <p className="mt-2 leading-6">In Codex, open <code>/mcp</code> and check for <code className="break-all">vibesane_agentshield</code>. Ask it to run <code>scan_changed</code> and summarize the result. Local CLI scans don’t use requests.</p>
+            <a className="vg-focus inline-block py-2 underline" href="/foxy#install">Set up your agent</a>
+          </details>
+        )}
         <div className="mt-4 flex flex-wrap gap-5 text-sm font-semibold">
           <a className="vg-focus inline-flex items-center gap-1 underline" href={usage?.active ? "/foxy#activity" : "/foxy"}>{usage?.active ? "View activity" : "Install & setup"} <ArrowUpRight size={15} /></a>
           {connectedMode && <a className="vg-focus underline" href="/settings#foxy-account">{usage?.active ? 'Manage key' : 'Connect account'}</a>}

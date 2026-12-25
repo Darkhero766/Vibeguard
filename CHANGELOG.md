@@ -1,3 +1,8 @@
+## Unreleased — Codespaces setup
+
+- Explain Node version requirements and per-version global npm tools. If Codex is only in an inactive nvm prefix, offer explicit project setup before auto-detecting other agents. Keep trust and hooks opt-in.
+- Explain zero connected usage on the dashboard. The beta.13 archive and both integrity checks stay unchanged.
+
 ## Foxy beta.13 owner preview
 
 - Promote the verified beta.13 archive to the branded installer. Preserve the previous bootstrap at d69df9a and keep the same default command for future releases. Show browser pairing, logout and noninteractive setup on the Foxy page.
