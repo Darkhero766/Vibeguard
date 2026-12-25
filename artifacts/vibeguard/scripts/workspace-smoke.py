@@ -11,7 +11,7 @@ site='https://workspace.test'
 uid='00000000-0000-4000-8000-000000000001'
 user=dict(id=uid,email='faiz@example.test',user_metadata={'full_name':'Faiz'},app_metadata={'provider':'email'},identities=[])
 session=dict(user=user,access_token='test-only',refresh_token='test',expires_at=int(time.time())+3600,token_type='bearer')
-repos=['Example/Shop-Site','Example/Backend-API']
+repos=['Example/Shop-Site','Example/'+'long-name-'*8+'backend-api']
 sha='a'*40
 now=time.strftime('%Y-%m-%dT%H:%M:%S.000Z',time.gmtime())
 run=dict(id='abcd0000-0000-4000-8000-000000000001',sha=sha,kind='pull_request',pr=124,total=2,recorded=2,outcome='failure',created=now)
@@ -79,6 +79,29 @@ with sync_playwright() as runtime:
         page.locator('.ws-card').first.wait_for()
         page.wait_for_load_state('networkidle')
     def click(text):page.get_by_role('button',name=text,exact=True).click()
+    def check_header(label):
+        layout=page.evaluate("""() => {
+            const box = selector => document.querySelector(selector).getBoundingClientRect()
+            const header = box('.ws-header')
+            const logo = box('.ws-brand > span:last-child')
+            const mark = box('.ws-brand > span:first-child')
+            const scan = box('.ws-header > .ws-btn')
+            const links = box('.ws-products')
+            const toggle = box(innerWidth >= 851 ? '.ws-fold' : '.ws-mobile')
+            const picker = box('.ws-picker')
+            return {
+                markGap: logo.left - mark.right,
+                brandGap: Math.min(scan.left, links.top >= logo.bottom ? Infinity : links.left) - logo.right,
+                toolbarGap: Math.min(toggle.top, picker.top) - header.bottom,
+                controlGap: picker.left - toggle.right,
+                target: Math.min(toggle.height, toggle.width),
+                selectWidth: box('.ws-picker select').width,
+                overflow: picker.right > innerWidth
+            }
+        }""")
+        assert layout['markGap'] >= 8 and layout['brandGap'] >= 8, (label,layout)
+        assert layout['toolbarGap'] >= 14 and layout['controlGap'] >= 10, (label,layout)
+        assert layout['target'] >= 44 and layout['selectWidth'] >= 90 and not layout['overflow'], (label,layout)
     # The 980px layout is common when a phone requests a desktop site.
     page.set_viewport_size(dict(width=980,height=1080))
     missing_history=True
@@ -115,13 +138,15 @@ with sync_playwright() as runtime:
         page.emulate_media(reduced_motion='reduce')
         assert page.locator('.ws-card,main h1').evaluate_all("els=>els.every(el=>getComputedStyle(el).animationName==='none')")
         page.get_by_role('navigation',name='Dashboard footer').wait_for()
-        for width in [1920,1440,1100,1024,980,870,851,850,768,590,390,320]:
+        for width in [1920,1440,1100,1024,980,870,851,850,768,721,720,591,590,390,371,320]:
             page.set_viewport_size(dict(width=width,height=1040))
             page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
+            check_header((slug,width))
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,width,page.evaluate('document.documentElement.scrollWidth'),page.evaluate("""[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right+scrollX>innerWidth || el.scrollWidth>el.clientWidth+1).map(el=>[el.tagName,el.className,el.clientWidth,el.scrollWidth,el.getBoundingClientRect().right]).slice(0,12)"""))
             if width in [1440,390]:page.screenshot(path=root/('workspace-'+slug+str(width)+'.png'),animations='disabled',full_page=True)
         page.set_viewport_size(dict(width=980,height=900))
         click('Hide sidebar')
+        check_header((slug,'folded'))
         assert not page.locator('aside').is_visible()
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),(slug,'folded')
         click('Show sidebar')
@@ -192,6 +217,10 @@ with sync_playwright() as runtime:
     page.get_by_label('Selected repository').select_option(repos[1])
     page.get_by_text('No archived checks yet.',exact=False).wait_for()
     assert not page.get_by_text('src/api/orders.ts',exact=False).count()
+    page.set_viewport_size(dict(width=320,height=780))
+    check_header('long repository')
+    assert page.get_by_label('Selected repository').input_value()==repos[1]
+    page.set_viewport_size(dict(width=1280,height=900))
     broken=True
     page.get_by_label('Selected repository').select_option(repos[0])
     page.get_by_role('alert').filter(has_text='Cannot confirm').wait_for()
