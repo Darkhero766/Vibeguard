@@ -1,4 +1,44 @@
 import type { Baseline, Project } from './projectSetup';
+import type { Run } from '../workspace/data';
+
+// A PR need not advance the stored push head. Never match by counts alone.
+export function matchesScore(project: Project, latest?: Run): boolean {
+  return (
+    !!latest &&
+    latest.kind === project.lastEvent &&
+    latest.sha === project.lastSha &&
+    latest.total === project.criticalCount + project.highCount + project.mediumCount &&
+    latest.outcome !== 'incomplete' &&
+    latest.recorded === latest.total
+  );
+}
+
+export function clearScore(project: Project, latest?: Run) {
+  return (
+    project.status === 'protected' &&
+    project.lastScore === 100 &&
+    !!latest &&
+    matchesScore(project, latest) &&
+    latest.total === 0 &&
+    latest.outcome === (latest.kind === 'baseline' ? 'scanned' : 'success')
+  );
+}
+
+// Explain the server's score only when the current weights reproduce it.
+// Older scores and scores capped at zero may not have an exact breakdown.
+export function scoreDeductions(project: Project) {
+  const groups = [
+    ['critical', project.criticalCount, 18],
+    ['high', project.highCount, 10],
+    ['medium', project.mediumCount, 4],
+  ] as const;
+  const points = groups.reduce((sum, [, count, weight]) => sum + count * weight, 0);
+  if (100 - points !== project.lastScore) return '';
+  return groups
+    .filter(([, count]) => count > 0)
+    .map(([level, count, weight]) => `${count} ${level} −${count * weight}`)
+    .join(' · ');
+}
 
 export type ChangeCheck = {
   id: string;

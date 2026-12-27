@@ -1163,10 +1163,6 @@
   font-weight: 800;
   letter-spacing: normal;
 }
-.ws-home .vd .vd-health {
-  background: var(--ink);
-  color: var(--paper);
-}
 .ws-home .ws-review {
   background: #f7eabb;
 }

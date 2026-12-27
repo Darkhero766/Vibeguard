@@ -1,4 +1,4 @@
-import { checkHistory, nextReview } from '../src/lib/dashboardInsights.ts';
+import { checkHistory, clearScore, nextReview, scoreDeductions } from '../src/lib/dashboardInsights.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
@@ -282,4 +282,31 @@ test('new tabs get only the last count, check type and timestamps until logout o
   assert.equal(dashboardPreview('first'), null);
   storage.set(key, 'not json');
   assert.equal(dashboardPreview('first'), null);
+});
+
+test('only a protected 100 with a matching, successful, empty check turns green', () => {
+  const project = { ...p, highCount: 0, lastScore: 100 };
+  const run = { kind: 'baseline', sha: p.lastSha, outcome: 'scanned', total: 0, recorded: 0 };
+  assert.equal(clearScore(project, run), true);
+  for (const kind of ['push', 'pull_request']) {
+    const change = { ...project, lastEvent: kind };
+    assert.equal(clearScore(change, { ...run, kind, outcome: 'success' }), true);
+    for (const outcome of ['failure', 'neutral', 'incomplete', 'scanned', 'unconfirmed'])
+      assert.equal(clearScore(change, { ...run, kind, outcome }), false);
+  }
+  assert.equal(clearScore(project, undefined), false);
+  for (const edit of [{ lastScore: 99 }, { status: 'paused' }, { mediumCount: 1 }])
+    assert.equal(clearScore({ ...project, ...edit }, run), false);
+  for (const edit of [
+    { kind: 'push' }, { sha: 'b'.repeat(40) }, { total: 1 }, { total: 1, recorded: 1 },
+    { outcome: 'incomplete' }, { outcome: 'unconfirmed' }, { outcome: 'success' },
+  ]) assert.equal(clearScore(project, { ...run, ...edit }), false);
+});
+
+test('deductions explain the recorded score without overwriting inconsistent or capped values', () => {
+  const change = { ...p, lastEvent: 'push', lastScore: 66, mediumCount: 6 };
+  assert.equal(scoreDeductions(change), '1 high −10 · 6 medium −24');
+  assert.equal(scoreDeductions({ ...change, criticalCount: 1, lastScore: 48 }), '1 critical −18 · 1 high −10 · 6 medium −24');
+  assert.equal(scoreDeductions({ ...change, lastScore: 70 }), '');
+  assert.equal(scoreDeductions({ ...change, criticalCount: 10, lastScore: 0 }), '');
 });

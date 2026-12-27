@@ -15,6 +15,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import { connectedMode, installerEnabled, useFoxyUsage } from '@/hooks/useFoxyUsage';
 import { planName } from './SiteHeader';
 import type { useProjects } from '@/hooks/useProjects';
+import { clearScore, scoreDeductions } from '@/lib/dashboardInsights';
+import type { Run } from '@/workspace/data';
 import { apiUrl } from '@/lib/api';
 import {
   appInstallUrl,
@@ -75,12 +77,14 @@ function age(time?: string | null) {
 }
 export function SecurityDashboard({
   firstName,
+  latestRun,
   state,
   children,
   onBusy,
   onLastScan,
 }: {
   firstName: string;
+  latestRun?: Run;
   state: ReturnType<typeof useProjects>;
   children: ReactNode;
   onBusy: (busy: boolean) => void;
@@ -158,6 +162,8 @@ export function SecurityDashboard({
   const marked = !!project && (attestations[repo] ?? readTab<boolean>(key(repo, 'agent')) === true);
   const count = (active ? 2 : 0) + (marked ? 1 : 0) + (audit ? 1 : 0);
   const total = project ? project.criticalCount + project.highCount + project.mediumCount : 0;
+  const clear = active && project && clearScore(project, latestRun);
+  const deductions = project && !unknown && scoreDeductions(project);
   const delta = !!project && project.lastEvent !== 'baseline';
   const selectRepository = (name: string) => {
     state.select(name);
@@ -405,7 +411,7 @@ export function SecurityDashboard({
           {error}
         </div>
       )}
-      <div className="vd-summary" ref={overview} tabIndex={-1}>
+      <div className={clear ? 'vd-summary vd-clear' : 'vd-summary'} ref={overview} tabIndex={-1}>
         <section className="vd-health">
           <span className="vd-orbit" aria-hidden="true" />
           <div className="vd-label">
@@ -430,9 +436,12 @@ export function SecurityDashboard({
               <p>
                 {total
                   ? total + (total === 1 ? ' finding needs' : ' findings need') + ' attention'
-                  : delta
-                    ? 'No new findings reported for this change'
-                    : 'No findings reported. Check scan coverage.'}
+                  : !clear
+                    ? 'No reported findings. Check coverage before relying on this score.'
+                    : delta
+                      ? 'No findings in the changed files.'
+                      : 'No findings in the supported files scanned.'}
+                {deductions && <span className="vd-deductions">{deductions}</span>}
               </p>
             </>
           ) : unknown ? (
