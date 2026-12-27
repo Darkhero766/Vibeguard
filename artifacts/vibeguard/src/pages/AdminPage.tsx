@@ -1,62 +1,723 @@
-import { useEffect, useState } from 'react';
-import { Activity, CalendarDays, Crown, Database, GitBranch, Lock, Mail, RefreshCw, Search, ShieldCheck, UserRound, Users, X, Zap } from 'lucide-react';
-import { Nav } from '@/components/Nav';
-import { Footer } from '@/components/Footer';
-import { supabase } from '@/lib/supabase';
-
-type Overview = { users: number; proUsers: number; freeUsers: number; scans: number; protectedRepositories: number; events30d: number; proLimits: { monthlyScans: number; repositories: number } };
-type UserRow = { id: string; email: string; created_at: string; plan: string; scans_used: number; scans_limit: number; pro_expires_at: string | null };
-const apiBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/+$/, '') ?? '';
-
-function Stat({ icon: Icon, label, value, detail }: { icon: typeof Users; label: string; value: string | number; detail?: string }) {
-  return <div className="relative overflow-hidden border border-border bg-card p-5 shadow-[6px_6px_0_hsl(var(--foreground)/0.08)]"><div className="absolute -right-6 -top-6 h-20 w-20 rounded-full bg-primary/[0.10] blur-xl"/><div className="relative flex items-center justify-between"><Icon size={17} className="text-primary"/><span className="font-mono text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{label}</span></div><div className="relative mt-5 text-[32px] font-black tracking-normal">{value}</div>{detail && <div className="relative mt-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">{detail}</div>}</div>;
-}
-
-function formatDate(value?: string | null, withTime = false) {
-  if (!value) return '—';
-  return new Date(value).toLocaleString(undefined, withTime ? { dateStyle: 'medium', timeStyle: 'short' } : { dateStyle: 'medium' });
-}
+import { useEffect, useRef, useState } from "react";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  ArrowUpRight,
+  ArrowRight,
+  ArrowLeft,
+  RefreshCw,
+  Bell,
+  GitBranch,
+  Users,
+  UserPlus,
+  Crown,
+  Check,
+  Activity,
+} from "lucide-react";
+import { Nav } from "@/components/Nav";
+import { Footer } from "@/components/Footer";
+import { planName } from "@/components/SiteHeader";
+import {
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from "@/components/ui/dialog";
+import { useAuth } from "@/contexts/AuthContext";
+import {
+  request,
+  trends,
+  dateLabel,
+  dateTime,
+  number,
+  useDirectory,
+  type Trends,
+  type Filter,
+  type Customer,
+} from "./adminData";
+import "./AdminPage.css";
 
 export default function AdminPage() {
-  const [overview, setOverview] = useState<Overview | null>(null);
-  const [users, setUsers] = useState<UserRow[]>([]);
-  const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState('');
-  const [selectedUser, setSelectedUser] = useState<UserRow | null>(null);
-
-  async function api(path: string, options?: RequestInit) {
-    const { data: { session } } = await supabase.auth.getSession();
-    if (!session) throw new Error('Please sign in as the administrator.');
-    const response = await fetch(`${apiBase}/api${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(options?.headers ?? {}), Authorization: `Bearer ${session.access_token}` } });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.error ?? 'Admin request failed');
-    return data;
-  }
-
-  async function load() {
-    setLoading(true); setError('');
-    try { const [stats, userData] = await Promise.all([api('/admin/overview'), api(`/admin/users?search=${encodeURIComponent(search)}`)]); setOverview(stats); setUsers(userData.users ?? []); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not load admin data'); }
-    finally { setLoading(false); }
-  }
-
-  useEffect(() => { void load(); }, [search]);
-
-  async function grantPro(userId: string, days = 30) { setBusy(userId); setError(''); try { await api(`/admin/users/${userId}/pro`, { method: 'POST', body: JSON.stringify({ days }) }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not grant Pro'); } finally { setBusy(''); } }
-  async function revokePro(userId: string) { setBusy(userId); setError(''); try { await api(`/admin/users/${userId}/revoke-pro`, { method: 'POST' }); await load(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not revoke Pro'); } finally { setBusy(''); } }
-
-  return <div className="flex min-h-[100dvh] flex-col bg-background"><Nav/><main className="flex-1"><section className="mx-auto w-full max-w-[1180px] px-5 py-10 sm:px-8 sm:py-16">
-    <div className="relative overflow-hidden border-2 border-foreground bg-card p-6 shadow-[9px_9px_0_hsl(var(--foreground)/0.10)] sm:p-9"><div className="absolute right-0 top-0 h-48 w-48 rounded-full border border-primary/20 translate-x-1/3 -translate-y-1/3"/><div className="absolute right-10 top-10 h-28 w-28 rounded-full border border-primary/20"/><div className="relative flex flex-col gap-6 sm:flex-row sm:items-end sm:justify-between"><div><div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.18em] text-primary"><Crown size={14}/> VibeSane Command Center</div><h1 className="mt-4 text-[38px] font-black sm:text-[52px]">Admin control.</h1><p className="mt-2 max-w-xl text-[13px] leading-6 text-muted-foreground">Private operations dashboard for users, Pro access, scans, repositories and customer intelligence.</p></div><button onClick={() => void load()} className="vg-button vg-focus inline-flex h-11 items-center justify-center gap-2 border border-foreground bg-background px-4 text-[11px] font-bold uppercase tracking-[0.08em]"><RefreshCw size={14}/> Refresh</button></div></div>
-    {error && <div className="mt-5 border border-destructive/40 bg-destructive/[0.06] p-4 text-[12px] text-destructive">{error}</div>}
-    <div className="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-6"><Stat icon={Users} label="Users" value={overview?.users ?? '—'} /><Stat icon={Crown} label="Pro" value={overview?.proUsers ?? '—'} detail="active"/><Stat icon={Users} label="Free" value={overview?.freeUsers ?? '—'}/><Stat icon={Zap} label="Scans" value={overview?.scans ?? '—'} detail="monthly total"/><Stat icon={GitBranch} label="Repos" value={overview?.protectedRepositories ?? '—'} detail="protected"/><Stat icon={Activity} label="Activity" value={overview?.events30d ?? '—'} detail="last 30 days"/></div>
-    <div className="mt-7 grid gap-7 lg:grid-cols-[1fr_340px]">
-      <section className="border border-border bg-card"><div className="flex flex-col gap-4 border-b border-border p-5 sm:flex-row sm:items-center sm:justify-between"><div><div className="font-mono text-[10px] uppercase tracking-[0.15em] text-primary">Customers</div><h2 className="mt-1 text-[21px] font-bold">User management</h2><p className="mt-1 text-[11px] text-muted-foreground">Click a customer to inspect account details.</p></div><div className="relative w-full sm:w-72"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search email" className="vg-focus h-10 w-full border border-border bg-background pl-9 pr-3 text-[12px] outline-none focus:border-primary"/></div></div>
-        <div className="divide-y divide-border">{loading ? <div className="p-8 text-center font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Loading command center…</div> : users.length === 0 ? <div className="p-8 text-center text-[13px] text-muted-foreground">No users found.</div> : users.map(user => <button type="button" key={user.id} onClick={()=>setSelectedUser(user)} className="group flex w-full flex-col gap-4 p-5 text-left transition-colors hover:bg-primary/[0.04] sm:flex-row sm:items-center sm:justify-between"><div className="min-w-0"><div className="flex items-center gap-2 truncate text-[13px] font-semibold"><Mail size={13} className="shrink-0 text-primary"/>{user.email}</div><div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground"><span className={user.plan==='pro'?'text-primary':''}>{user.plan==='pro'?'PRO':'FREE'}</span><span>{user.scans_used}/{user.scans_limit} scans</span><span>Joined {formatDate(user.created_at)}</span>{user.pro_expires_at && <span>Expires {formatDate(user.pro_expires_at)}</span>}</div></div><div className="flex shrink-0 items-center gap-2"><span className="font-mono text-[9px] uppercase tracking-[0.08em] text-primary opacity-0 transition-opacity group-hover:opacity-100">View profile →</span>{user.plan==='pro' ? <span onClick={(e)=>{e.stopPropagation();void revokePro(user.id)}} className="vg-button border border-border bg-background px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.08em]">Revoke</span> : <span onClick={(e)=>{e.stopPropagation();void grantPro(user.id)}} className="vg-button border border-primary bg-primary px-3 py-2 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-primary-foreground">+30d Pro</span>}</div></button>)}</div>
-      </section>
-      <aside className="space-y-4"><div className="border-2 border-primary bg-gradient-to-br from-primary/[0.13] via-card to-accent/[0.10] p-6 shadow-[7px_7px_0_hsl(var(--foreground)/0.10)]"><div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-primary"><ShieldCheck size={15}/> Pro controls</div><div className="mt-5 grid grid-cols-2 gap-3"><div className="border border-border bg-background/60 p-4"><div className="text-[25px] font-black">{overview?.proLimits.monthlyScans ?? 10}</div><div className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-muted-foreground">scans / month</div></div><div className="border border-border bg-background/60 p-4"><div className="text-[25px] font-black">{overview?.proLimits.repositories ?? 5}</div><div className="mt-1 font-mono text-[8px] uppercase tracking-[0.1em] text-muted-foreground">repos / user</div></div></div></div><div className="border border-border bg-card p-6"><div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground"><Database size={14}/> Operations</div><div className="mt-4 space-y-3 text-[12px]"><div className="flex justify-between"><span className="text-muted-foreground">Plan</span><b>Pro v1</b></div><div className="flex justify-between"><span className="text-muted-foreground">Price</span><b>$11.99 / month</b></div><div className="flex justify-between"><span className="text-muted-foreground">Protection</span><b>5 repositories</b></div><div className="flex justify-between"><span className="text-muted-foreground">Access</span><b className="inline-flex items-center gap-1"><Lock size={11}/> Admin only</b></div></div></div></aside>
+  const { user, session, authLoading } = useAuth();
+  const allowed =
+    user && user.id === session?.user.id && planName(user.email) === "Admin";
+  return (
+    <div className="min-h-screen bg-background">
+      <Nav />
+      <main className="ws ad-main" data-preserve-text="">
+        {authLoading ? (
+          <p role="status">Checking access…</p>
+        ) : allowed ? (
+          <PrivateDashboard
+            key={user.id}
+            uid={user.id}
+            token={session.access_token}
+          />
+        ) : (
+          <section className="ws-card">
+            <h1>Admin access required</h1>
+            <a
+              className="ws-btn yellow"
+              href={user ? "/" : "/auth?mode=signin"}
+            >
+              {user ? "Return home" : "Sign in"} <ArrowRight />
+            </a>
+          </section>
+        )}
+      </main>
+      <Footer />
     </div>
-    {selectedUser && <div className="fixed inset-0 z-50 flex items-end justify-center bg-background/70 p-3 backdrop-blur-sm sm:items-center"><div className="w-full max-w-[560px] border-2 border-primary bg-card p-6 shadow-[10px_10px_0_hsl(var(--foreground)/0.14)] sm:p-8"><div className="flex items-start justify-between"><div><div className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.15em] text-primary"><UserRound size={14}/> Customer profile</div><h3 className="mt-3 break-all text-[24px] font-black">{selectedUser.email}</h3></div><button onClick={()=>setSelectedUser(null)} className="vg-button border border-border p-2"><X size={16}/></button></div><div className="mt-6 grid grid-cols-2 gap-3"><div className="border border-border p-4"><CalendarDays size={15} className="text-primary"/><div className="mt-3 text-[10px] uppercase text-muted-foreground">Joined</div><div className="mt-1 text-[13px] font-semibold">{formatDate(selectedUser.created_at,true)}</div></div><div className="border border-border p-4"><Crown size={15} className="text-primary"/><div className="mt-3 text-[10px] uppercase text-muted-foreground">Plan</div><div className="mt-1 text-[13px] font-semibold">{selectedUser.plan==='pro'?'PRO':'FREE'}</div></div><div className="border border-border p-4"><Zap size={15} className="text-primary"/><div className="mt-3 text-[10px] uppercase text-muted-foreground">Scan usage</div><div className="mt-1 text-[13px] font-semibold">{selectedUser.scans_used} / {selectedUser.scans_limit}</div></div><div className="border border-border p-4"><GitBranch size={15} className="text-primary"/><div className="mt-3 text-[10px] uppercase text-muted-foreground">Pro expiry</div><div className="mt-1 text-[13px] font-semibold">{formatDate(selectedUser.pro_expires_at)}</div></div></div><div className="mt-5 border border-border bg-background/60 p-4"><div className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">User ID</div><div className="mt-2 break-all font-mono text-[11px]">{selectedUser.id}</div></div><div className="mt-6 flex flex-wrap gap-2">{selectedUser.plan==='pro' ? <button disabled={busy===selectedUser.id} onClick={()=>{void revokePro(selectedUser.id);setSelectedUser(null)}} className="vg-button border border-border px-4 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.08em]">Revoke Pro</button> : <button disabled={busy===selectedUser.id} onClick={()=>{void grantPro(selectedUser.id);setSelectedUser(null)}} className="vg-button border border-primary bg-primary px-4 py-3 font-mono text-[9px] font-bold uppercase tracking-[0.08em] text-primary-foreground">Grant 30 Days Pro</button>}</div></div></div>}
-  </section></main><Footer/></div>;
+  );
+}
+
+// Do not share customer records with any other session or persist the query cache.
+function PrivateDashboard({ uid, token }: { uid: string; token: string }) {
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: {
+          queries: {
+            retry: false,
+            refetchInterval: 60000,
+            refetchIntervalInBackground: false,
+            refetchOnWindowFocus: true,
+          },
+        },
+      }),
+  );
+  useEffect(() => () => client.clear(), [client]);
+  return (
+    <QueryClientProvider client={client}>
+      <Dashboard uid={uid} token={token} />
+    </QueryClientProvider>
+  );
+}
+function Dashboard({ uid, token }: { uid: string; token: string }) {
+  const key = "vs.admin.lastSeen." + uid;
+  const [since, setSince] = useState(() => {
+    try {
+      const t = localStorage.getItem(key);
+      if (t && new Date(t).toISOString() === t && Date.parse(t) <= Date.now())
+        return t;
+    } catch {
+      /* Private browsing */
+    }
+    return "";
+  });
+  const [filters, setFilters] = useState<Filter>({ page: 0 });
+  const [selected, select] = useState("");
+  const [message, notify] = useState("");
+  const list = useRef<HTMLElement>(null);
+  const client = useQueryClient();
+  const stats = useQuery({
+    queryKey: ["traction"],
+    queryFn: async ({ signal }) =>
+      trends.parse(
+        await request(
+          token,
+          "traction" + (since ? "?since=" + encodeURIComponent(since) : ""),
+          undefined,
+          signal,
+        ),
+      ),
+  });
+  const data = stats.data;
+  function mark(time: string) {
+    try {
+      localStorage.setItem(key, time);
+    } catch {
+      /* Tab-only fallback */
+    }
+    setSince(time);
+  }
+  useEffect(() => {
+    if (!since && data) mark(data.updated);
+  }, [data, since]);
+  function filter(next: Filter) {
+    setFilters(next);
+    list.current?.focus({ preventScroll: true });
+    list.current?.scrollIntoView({ block: "start" });
+  }
+  const unseen = data && since && since !== data.updated ? data.unseen : 0;
+  const today = data?.daily.at(-1);
+  const weekly = (end: number) =>
+    data?.daily.slice(end - 7, end).reduce((a, b) => a + b.signups, 0) ?? 0;
+  return (
+    <>
+      <div className="ws-row">
+        <small className="ws-kicker">
+          <i />
+          Admin · VibeSane
+        </small>
+        <button
+          className="ws-inline"
+          disabled={stats.isFetching}
+          onClick={() => void client.invalidateQueries()}
+        >
+          <RefreshCw size={16} />
+          {stats.isFetching ? "Updating…" : "Refresh"}
+        </button>
+      </div>
+      <h1>
+        Customer <u>overview</u>
+      </h1>
+      {stats.isError ? (
+        <p role="alert">
+          {stats.error.message === "denied"
+            ? "Sign in with an administrator account."
+            : "Customer data unavailable. Refresh to try again."}
+        </p>
+      ) : !data ? (
+        <p role="status">Loading customer activity…</p>
+      ) : (
+        <>
+          <div className="ad-status">
+            <span>
+              <i /> Updated {dateTime(data.updated)}
+            </span>{" "}
+            Checks for new signups every minute while visible.
+          </div>
+          {unseen > 0 && (
+            <div className="ws-row ad-notice" role="status">
+              <strong>
+                <Bell /> {number(unseen)} new{" "}
+                {unseen === 1 ? "account" : "accounts"} since {dateTime(since)}
+              </strong>
+              <div className="ws-actions">
+                <button
+                  className="ws-inline"
+                  onClick={() => filter({ page: 0, since })}
+                >
+                  View new accounts <ArrowRight />
+                </button>
+                <button
+                  className="ws-btn"
+                  onClick={() => {
+                    mark(data.updated);
+                  }}
+                >
+                  Mark seen
+                </button>
+              </div>
+            </div>
+          )}
+          <section className="ad-metrics" aria-label="Account totals">
+            <div className="ws-card ad-hero">
+              <small>
+                <Users /> Total accounts
+              </small>
+              <strong>{number(data.total)}</strong>
+              <span>{number(data.verified)} verified emails</span>
+            </div>
+            <button
+              className="ws-card peach"
+              onClick={() => filter({ page: 0, day: today!.day })}
+            >
+              <small>
+                <UserPlus /> Joined today <ArrowUpRight />
+              </small>
+              <strong>{number(today!.signups)}</strong>
+              <span>Since midnight UTC</span>
+            </button>
+            <button
+              className="ws-card lilac"
+              onClick={() => filter({ page: 0, plan: "pro" })}
+            >
+              <small>
+                <Crown /> Pro access <ArrowUpRight />
+              </small>
+              <strong>{number(data.pro)}</strong>
+              <span>{number(data.total - data.pro)} on Free</span>
+            </button>
+            <div className="ws-card blue">
+              <small>
+                <GitBranch /> Protected repos
+              </small>
+              <strong>{number(data.repositories)}</strong>
+              <span>{number(data.events)} events in 30 days</span>
+            </div>
+          </section>
+          <div className="ad-pair">
+            <Traction data={data} onDay={(day) => filter({ day, page: 0 })} />
+            <section className="ws-card ad-recent">
+              <small>
+                <UserPlus /> Registrations
+              </small>
+              <h2>Latest joins</h2>
+              <p className="ad-compare">
+                <b>{number(weekly(-1))} signups</b> in the last 7 full days ·{" "}
+                {number(weekly(-8))} the week before
+              </p>
+              {data.latest.length === 0 ? (
+                <p>No accounts yet.</p>
+              ) : (
+                data.latest.map((u) => (
+                  <button key={u.id} onClick={() => select(u.id)}>
+                    <span>
+                      <b>{u.email}</b>
+                      <span>
+                        {dateTime(u.joined)} ·{" "}
+                        {u.plan === "pro" ? "Pro" : "Free"}
+                      </span>
+                    </span>
+                    <ArrowUpRight />
+                  </button>
+                ))
+              )}
+              <button className="ws-inline" onClick={() => filter({ page: 0 })}>
+                All customers <ArrowRight />
+              </button>
+            </section>
+          </div>
+          <p className="ad-caption">
+            Counts exclude the admin account. Signups include unverified emails.
+            Pro includes manual grants. Checks include incomplete attempts saved
+            in Workspace.
+          </p>
+          <section
+            ref={list}
+            tabIndex={-1}
+            className="ad-directory"
+            aria-label="Customer directory"
+          >
+            <small className="ws-kicker">
+              <i /> Account management
+            </small>
+            <h2>Customers</h2>
+            {message && <p role="status">{message}</p>}
+            <Directory filters={filters} filter={filter} select={select} />
+            <div className="ad-foot">
+              <span>
+                <Activity /> {number(data.scans)} scans across current quota
+                cycles
+              </span>
+              <span>
+                Pro limits · {data.proLimit} scans per cycle · {data.repoLimit}{" "}
+                repositories
+              </span>
+            </div>
+          </section>
+          {selected && (
+            <Profile
+              key={selected}
+              id={selected}
+              stats={data}
+              close={() => select("")}
+              notify={notify}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+const metrics = {
+  signups: "Signups",
+  checks: "Checks",
+  active: "Active accounts",
+};
+type Metric = keyof typeof metrics;
+function Traction({
+  data,
+  onDay,
+}: {
+  data: Trends;
+  onDay: (day: string) => void;
+}) {
+  const [days, range] = useState(30);
+  const [metric, setMetric] = useState<Metric>("signups");
+  const [focus, setFocus] = useState<string>();
+  const rows = data.daily.slice(-days);
+  const index = rows.findIndex((x) => x.day === focus);
+  const pos = index < 0 ? days - 1 : index;
+  const selected = rows[pos];
+  const peak = Math.max(1, ...rows.map((d) => d[metric]));
+  const total = rows.reduce((n, row) => n + row[metric], 0);
+  return (
+    <section className="ws-card ad-chart">
+      <div className="ws-row">
+        <small>
+          <Activity /> Daily activity · UTC
+        </small>
+        <div className="ad-options" role="group" aria-label="Time range">
+          {[7, 30, 90].map((n) => (
+            <button
+              key={n}
+              aria-pressed={days === n}
+              onClick={() => {
+                range(n);
+                setFocus(undefined);
+              }}
+            >
+              {n}D
+            </button>
+          ))}
+        </div>
+      </div>
+      <h2>
+        {metric === "active"
+          ? (total / days).toFixed(1) + " active per day"
+          : number(total) + " " + metrics[metric].toLowerCase()}
+      </h2>
+      <div className="ad-options" role="group" aria-label="Chart metric">
+        {(Object.keys(metrics) as Metric[]).map((k) => (
+          <button
+            key={k}
+            aria-pressed={metric === k}
+            onClick={() => setMetric(k)}
+          >
+            {metrics[k]}
+          </button>
+        ))}
+      </div>
+      <div className="ad-plot" data-metric={metric} aria-hidden="true">
+        {rows.map((row, i) => (
+          <div
+            key={row.day}
+            data-active={i === pos}
+            onMouseEnter={() => setFocus(row.day)}
+            onClick={() => setFocus(row.day)}
+          >
+            <i
+              style={{
+                height: row[metric]
+                  ? Math.max(2, (100 * row[metric]) / peak) + "%"
+                  : "0",
+              }}
+            />
+          </div>
+        ))}
+      </div>
+      <input
+        className="ad-slider"
+        type="range"
+        min={0}
+        max={days - 1}
+        value={pos}
+        onChange={(e) => setFocus(rows[Number(e.target.value)].day)}
+        aria-label="Inspect day"
+        aria-valuetext={
+          dateLabel(selected.day) +
+          " · " +
+          selected[metric] +
+          " " +
+          metrics[metric]
+        }
+      />
+      <div className="ad-axis">
+        <span>{dateLabel(rows[0].day)}</span>
+        <span>{dateLabel(rows.at(-1)!.day)}</span>
+      </div>
+      <div className="ad-readout">
+        <strong>{dateLabel(selected.day)}</strong>
+        <button className="ws-inline" onClick={() => onDay(selected.day)}>
+          {selected.signups} joined <ArrowUpRight />
+        </button>
+        <span>{selected.checks} checks</span>
+        <span>{selected.active} active</span>
+      </div>
+      <p className="ad-caption">
+        Active means at least one archived check that day. Today is still in
+        progress.
+      </p>
+    </section>
+  );
+}
+
+function Directory({
+  filters,
+  filter,
+  select,
+}: {
+  filters: Filter;
+  filter: (f: Filter) => void;
+  select: (id: string) => void;
+}) {
+  const query = useDirectory(filters);
+  const result = query.data;
+  return (
+    <div className="ws-card">
+      <form
+        key={JSON.stringify(filters)}
+        className="ws-actions"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          filter({
+            ...filters,
+            page: 0,
+            search: String(values.get("email")).trim(),
+            plan: String(values.get("plan")),
+          });
+        }}
+      >
+        <input
+          name="email"
+          type="search"
+          autoComplete="off"
+          maxLength={254}
+          placeholder="Search by email"
+          aria-label="Search by email"
+          defaultValue={filters.search}
+        />
+        <select
+          name="plan"
+          aria-label="Customer plan"
+          defaultValue={filters.plan ?? "all"}
+        >
+          <option value="all">All plans</option>
+          <option value="free">Free</option>
+          <option value="pro">Pro</option>
+        </select>
+        <button className="ws-btn yellow" type="submit">
+          Search
+        </button>
+        <button
+          type="button"
+          className="ws-inline"
+          onClick={() => filter({ page: 0 })}
+        >
+          Reset
+        </button>
+      </form>
+      {(filters.day || filters.since) && (
+        <p className="ws-tag">
+          {filters.day
+            ? "Joined " + filters.day + " UTC"
+            : "Joined after " + dateTime(filters.since!)}
+        </p>
+      )}
+      {query.isError ? (
+        <p role="alert">
+          Customer list unavailable.{" "}
+          <button className="ws-inline" onClick={() => void query.refetch()}>
+            Retry
+          </button>
+        </p>
+      ) : !result ? (
+        <p role="status">Loading accounts…</p>
+      ) : (
+        <>
+          {!result.users.length ? (
+            <p>No matching accounts.</p>
+          ) : (
+            result.users.map((u) => (
+              <button
+                className="ad-person"
+                key={u.id}
+                onClick={() => select(u.id)}
+              >
+                <span>
+                  <b>{u.email}</b>
+                  <span>Joined {dateTime(u.joined)}</span>
+                </span>
+                <span className="ws-tag" data-plan={u.plan}>
+                  {u.plan}
+                </span>
+                <span>{number(u.scans)} scans</span>
+                <span>{number(u.repositories)} repos</span>
+                <span>{totalChecks(u)} checks · 30d</span>
+                <ArrowUpRight />
+              </button>
+            ))
+          )}
+          <div className="ws-row">
+            <button
+              className="ws-inline"
+              disabled={!filters.page}
+              onClick={() => filter({ ...filters, page: filters.page - 1 })}
+            >
+              <ArrowLeft /> Previous
+            </button>
+            <span>Page {filters.page + 1}</span>
+            <button
+              className="ws-inline"
+              disabled={!result.more}
+              onClick={() => filter({ ...filters, page: filters.page + 1 })}
+            >
+              Next <ArrowRight />
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+function totalChecks(user: Customer) {
+  return number(Object.values(user.history).reduce((sum, v) => sum + v, 0));
+}
+function Profile({
+  id,
+  stats,
+  close,
+  notify,
+}: {
+  id: string;
+  stats: Trends;
+  close: () => void;
+  notify: (message: string) => void;
+}) {
+  const { session } = useAuth();
+  const client = useQueryClient();
+  const { data, isError } = useDirectory({ id });
+  const customer = data?.users.find((u) => u.id === id);
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, fail] = useState(false);
+  const pro = customer?.plan === "pro";
+  const action = pro ? "Revoke Pro" : "Grant 30 days of Pro";
+  async function submit() {
+    if (!customer || busy || action !== confirm || !session) return;
+    setBusy(true);
+    try {
+      const response = await request(
+        session.access_token,
+        "users/" + customer.id + (pro ? "/revoke-pro" : "/pro"),
+        pro ? {} : { days: 30 },
+      );
+      if (pro ? response?.ok !== true : response?.user?.plan !== "pro")
+        throw Error();
+      notify(pro ? "Pro access revoked." : "Pro access granted for 30 days.");
+      close();
+    } catch {
+      fail(true);
+      setBusy(false);
+      setConfirm("");
+    } finally {
+      void client.invalidateQueries();
+    }
+  }
+  const days = stats.daily.slice(-30);
+  const peak = Math.max(1, ...Object.values(customer?.history ?? {}));
+  return (
+    <Dialog
+      open
+      onOpenChange={(v) => {
+        if (!v && !busy) close();
+      }}
+    >
+      <DialogContent className="ad-dialog">
+        <DialogTitle>Customer profile</DialogTitle>
+        <DialogDescription>
+          Account details and archived checks for the last 30 UTC days.
+        </DialogDescription>
+        {isError ? (
+          <p role="alert">Could not load this account.</p>
+        ) : !data ? (
+          <p role="status">Loading profile…</p>
+        ) : !customer ? (
+          <p>Account no longer available.</p>
+        ) : (
+          <>
+            <strong>{customer.email}</strong>
+            <dl>
+              {[
+                ["Joined", dateTime(customer.joined)],
+                ["Email", customer.verified ? "Verified" : "Unverified"],
+                ["Last sign-in", dateTime(customer.signed_in)],
+                ["Access", pro ? "Pro" : "Free"],
+                [
+                  "Pro expiry",
+                  pro
+                    ? customer.expires
+                      ? dateTime(customer.expires)
+                      : "No expiry"
+                    : "—",
+                ],
+                [
+                  "Scans this cycle",
+                  customer.scans +
+                    " / " +
+                    (pro ? stats.proLimit : stats.freeLimit),
+                ],
+                ["Protected repositories", customer.repositories],
+                ["Latest check · 30d", dateTime(customer.last_check)],
+                ["Account ID", customer.id],
+              ].map(([k, v]) => (
+                <div key={k}>
+                  <dt>{k}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <div className="ad-spark" aria-hidden="true">
+              {days.map(({ day }) => (
+                <i
+                  key={day}
+                  title={day + " · " + (customer.history[day] ?? 0) + " checks"}
+                  style={{
+                    height: (100 * (customer.history[day] ?? 0)) / peak + "%",
+                  }}
+                />
+              ))}
+            </div>
+            <details>
+              <summary>
+                {totalChecks(customer)} checks · Daily breakdown
+              </summary>
+              {days
+                .slice()
+                .reverse()
+                .map(({ day }) => (
+                  <div key={day} className="ad-history">
+                    <span>{dateLabel(day)}</span>
+                    <i>
+                      <b
+                        style={{
+                          width:
+                            (100 * (customer.history[day] ?? 0)) / peak + "%",
+                        }}
+                      />
+                    </i>
+                    {customer.history[day] ?? 0}
+                  </div>
+                ))}
+            </details>
+            {error ? (
+              <p role="alert">
+                Update not confirmed. Close and refresh before trying again.
+              </p>
+            ) : confirm === action ? (
+              <div>
+                <p>
+                  Confirm this change for {customer.email}? This changes access
+                  only. Billing is unchanged.
+                </p>
+                <div className="ws-actions">
+                  <button
+                    className="ws-btn black"
+                    disabled={busy}
+                    onClick={() => void submit()}
+                  >
+                    <Check />
+                    {busy ? "Updating…" : "Confirm change"}
+                  </button>
+                  <button
+                    className="ws-inline"
+                    disabled={busy}
+                    onClick={() => setConfirm("")}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                className="ws-btn yellow"
+                disabled={busy}
+                onClick={() => setConfirm(action)}
+              >
+                {action}
+              </button>
+            )}
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
 }

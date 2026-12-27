@@ -19,6 +19,8 @@ let partial = false,
   baselines = 0;
 const results = [];
 const db = {
+  ADMIN_EMAIL:'admin@example.test', PRO_SCAN_LIMIT:10, FREE_SCAN_LIMIT:1, PRO_REPO_LIMIT:5,
+  async adminCheck(user){ return user===uid; },
   logger: { warn() {}, info() {}, error() {} },
   async recordProtectionEvent() {},
   async scanDelta() {
@@ -55,7 +57,7 @@ const db = {
 const bundle = await build({
   stdin: {
     contents:
-      "export {default as webhook} from './src/routes/githubWebhook'; export {default as protection} from './src/routes/protection'; export {default as router} from './src/routes/workspace'; export * from './src/lib/workspace';",
+      "export {default as admin} from './src/routes/admin'; export {default as webhook} from './src/routes/githubWebhook'; export {default as protection} from './src/routes/protection'; export {default as router} from './src/routes/workspace'; export * from './src/lib/workspace';",
     resolveDir: process.cwd(),
   },
   bundle: true,
@@ -141,6 +143,7 @@ app.use((req, res, next) => {
   req.log = { error: () => {} };
   next();
 });
+app.use(mod.exports.admin);
 app.use(router);
 app.use(mod.exports.protection);
 app.use(mod.exports.webhook);
@@ -323,6 +326,48 @@ test('concurrent HTTP summary reads against fixture services', async () => {
   });
 });
 
+function adminRequest(path, body, token='owner'){
+  return fetch('http://127.0.0.1:'+server.address().port+'/admin/'+path,{
+    method:body?'POST':'GET',headers:{...(token?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json'},
+    body:body?JSON.stringify(body):undefined
+  });
+}
+test('customer analytics require admin access, never cache, and reject invalid filters',async()=>{
+  for (const [path,body] of [['traction'],['customers',{}]]) {
+    for (const [token,status] of [['',401],['other',403]]) {
+      const response=await adminRequest(path,body,token);
+      assert.equal(response.status,status);
+      assert.match(response.headers.get('cache-control'),/no-store/);
+    }
+  }
+  for(const input of [{page:-1},{day:'2026-02-30'},{plan:'any'},{id:'other'},{search:'x'.repeat(255)}]){
+    assert.equal((await adminRequest('customers',input)).status,400);
+  }
+  assert.equal((await adminRequest('traction?since=tomorrow')).status,400);
+});
+test('customer reads paginate with literal parameters and never show a false zero when unavailable', async()=>{
+  const prev=db.pool.query;
+  try {
+    const q="O'Connor_%";
+    db.pool.query=async(sql,args)=>{
+      assert.ok(!sql.includes(q));
+      assert.deepEqual(args,[db.ADMIN_EMAIL,q,'free',null,null,null,20]);
+      return {rows:Array.from({length:21},(_,i)=>({id:i}))};
+    };
+    const response=await adminRequest('customers',{page:1,search:q,plan:'free'});
+    assert.equal(response.status,200);
+    const {users,more}=await response.json();
+    assert.equal(users.length,20);
+    assert.equal(more,true);
+    db.pool.query=async()=>{throw Error('sensitive info')};
+    for(const [path,body] of [['traction'],['customers',{}]]){
+      const failed=await adminRequest(path,body);
+      assert.equal(failed.status,503);
+      assert.doesNotMatch(await failed.text(),/sensitive info/);
+    }
+  } finally {db.pool.query=prev;}
+});
+
 test(
   'opt-in disposable PostgreSQL migration, archive, triage, analytics and report collection',
   {
@@ -395,6 +440,48 @@ test(
       const { reports } = await (await request('metrics?days=30')).json();
       assert.equal(reports.length, 1);
       assert.equal(reports[0].observations, 1);
+      // Only in this rollback-only local transaction. Test UTC bucketing even under a different DB timezone.
+      await client.query(`
+        set local timezone='Asia/Kolkata';
+        create schema auth;
+        create table auth.users(id uuid primary key default gen_random_uuid(),email text,created_at timestamptz default now(),
+          last_sign_in_at timestamptz,email_confirmed_at timestamptz,deleted_at timestamptz,is_anonymous boolean default false);
+        create table public.usage(owner uuid primary key,plan text,pro_expires_at timestamptz,
+          monthly_reset_at timestamptz,monthly_scans_used integer,scans_used integer);
+        alter table public.protected_repositories add column status text default 'protected', add column repo text default 'demo';
+        create table public.protection_events(repo text,created_at timestamptz);
+        insert into public.protection_events values ('demo',now());
+        insert into auth.users(email,deleted_at,is_anonymous) values
+          ('ADMIN@example.test',null,false),('gone@example.test',now(),false),('anon@example.test',null,true);
+        insert into auth.users(email,created_at) values ('new@example.test',now()), ('expired@example.test',now()-interval '100 days');
+        insert into public.usage select id,'pro',now(),now()-interval '1 day',8,8 from auth.users where email like 'expired%';
+      `);
+      await client.query("insert into auth.users(id,email,created_at,email_confirmed_at) values ($1,'shop@example.test',now()-interval '2 days',now())",[uid]);
+      await client.query("insert into public.usage values ($1,'pro',null,now()+interval '1 day',3,3)",[uid]);
+      await client.query("insert into vs_workspace.runs(project,owner,sha,kind,outcome,total,recorded,created) values ($1,$2,'second','push','incomplete',0,0,now()-interval '1 day')",[id,uid]);
+      const today=(await client.query("select (now() at time zone 'UTC')::date::text as day")).rows[0].day;
+      const response=await adminRequest('traction?since='+today+'T00:00:00Z');
+      assert.equal(response.status,200);
+      const t=await response.json();
+      assert.deepEqual([t.total,t.unseen,t.verified,t.pro,t.scans,t.repositories,t.events],[3,1,1,1,3,1,1]);
+      assert.equal(t.daily.length,90);
+      assert.equal(t.daily.at(-1).day,today);
+      assert.equal(t.daily.at(-1).signups,1);
+      assert.deepEqual([t.daily.at(-2).checks,t.daily.at(-2).active],[2,1]);
+      assert.equal(t.daily[0].checks,0);
+      assert.equal(t.latest[0].email,'new@example.test');
+      const byDay=await (await adminRequest('customers',{day:today})).json();
+      assert.equal(byDay.users.length,1);
+      assert.equal(byDay.users[0].plan,'free');
+      const pro=await (await adminRequest('customers',{plan:'pro',search:'SHOP'})).json();
+      assert.equal(pro.users.length,1);
+      assert.equal(pro.users[0].history[t.daily.at(-2).day],2);
+      assert.equal(pro.users[0].repositories,1);
+      const expired=await (await adminRequest('customers',{search:'expired'})).json();
+      assert.equal(expired.users[0].plan,'free');
+      assert.equal(expired.users[0].scans,0);
+      assert.equal((await (await adminRequest('customers',{search:'%'})).json()).users.length,0);
+      console.log('Admin analytics PostgreSQL contract OK');
     } finally {
       db.pool.query = prev;
       await client.query('rollback');

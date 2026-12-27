@@ -1,9 +1,16 @@
 import { Router } from "express";
 import { requireAuth, type AuthedRequest } from "../middlewares/auth";
-import { adminCheck, ensurePlanForUser, PRO_REPO_LIMIT, PRO_SCAN_LIMIT } from "../lib/plan";
+import { z } from "zod";
+import { tractionSQL, customerSQL } from "../lib/adminAnalytics";
+import { ADMIN_EMAIL, FREE_SCAN_LIMIT, adminCheck, ensurePlanForUser, PRO_REPO_LIMIT, PRO_SCAN_LIMIT } from "../lib/plan";
 import { pool } from "@workspace/db";
 
 const router = Router();
+
+router.use("/admin", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 
 async function requireAdmin(req: AuthedRequest, res: any, next: any) {
   if (!req.userId || !(await adminCheck(req.userId))) {
@@ -12,6 +19,44 @@ async function requireAdmin(req: AuthedRequest, res: any, next: any) {
   }
   next();
 }
+
+const since = z.iso.datetime().optional();
+const directory = z.object({
+  search: z.string().trim().max(254).default(""),
+  plan: z.enum(["all", "free", "pro"]).default("all"),
+  day: z.iso.date().optional(),
+  since,
+  id: z.uuid().optional(),
+  page: z.number().int().min(0).max(100000).default(0),
+}).strict();
+
+router.get("/admin/traction", requireAuth, requireAdmin, async (req, res) => {
+  const input = since.safeParse(req.query.since);
+  if (!input.success) return void res.status(400).json({ error: "Invalid timestamp" });
+  try {
+    const { rows } = await pool.query(tractionSQL, [ADMIN_EMAIL, input.data ?? null]);
+    res.json({ ...rows[0], proLimit: PRO_SCAN_LIMIT, freeLimit: FREE_SCAN_LIMIT, repoLimit: PRO_REPO_LIMIT });
+  } catch {
+    req.log.error("Could not read customer trends");
+    res.status(503).json({ error: "Customer trends unavailable" });
+  }
+});
+
+// Keep email searches out of URLs and access logs. This endpoint is read-only.
+router.post("/admin/customers", requireAuth, requireAdmin, async (req, res) => {
+  const input = directory.safeParse(req.body);
+  if (!input.success) return void res.status(400).json({ error: "Invalid customer filter" });
+  const { search, plan, day, since, id, page } = input.data;
+  try {
+    const { rows } = await pool.query(customerSQL, [
+      ADMIN_EMAIL, search, plan, day ?? null, since ?? null, id ?? null, page * 20,
+    ]);
+    res.json({ users: rows.slice(0, 20), more: rows.length > 20 });
+  } catch {
+    req.log.error("Could not read customer directory");
+    res.status(503).json({ error: "Customer directory unavailable" });
+  }
+});
 
 router.get("/admin/overview", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
   try {
