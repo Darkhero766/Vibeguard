@@ -25,6 +25,11 @@ errors=[]
 broken=False
 missing_history=False
 score_case=None
+# Both the initial project list and activity polling supply the current score.
+def project_fixture(repo):
+    score=score_case[0] if score_case else dict(lastScore=86,highCount=1,mediumCount=1,lastEvent='pull_request')
+    return dict(repo=repo,repoUrl='https://github.com/'+repo,status='protected',
+                lastSha=sha,lastEventAt=now,criticalCount=0,**score)
 def route(r):
     global config
     u=urlparse(r.request.url)
@@ -36,14 +41,11 @@ def route(r):
         return r.fulfill(path=f if f.is_file() and f.resolve().is_relative_to((root/'public').resolve()) else root/'public/index.html')
     assert r.request.headers.get('authorization')=='Bearer test-only'
     if u.path=='/api/protection':
-        if score_case:
-            return r.fulfill(json=dict(repositories=[dict(repo=p,repoUrl='https://github.com/'+p,
-                status='protected',lastSha=sha,lastEventAt=now,criticalCount=0,**score_case[0]) for p in repos]))
-        return r.fulfill(json=dict(repositories=[dict(repo=p,repoUrl='https://github.com/'+p,status='protected',lastScore=86,criticalCount=0,highCount=1,mediumCount=1,lastSha=sha,lastEvent='pull_request',lastEventAt=now) for p in repos]))
+        return r.fulfill(json=dict(repositories=[project_fixture(p) for p in repos]))
     if u.path=='/api/github/app/repos':return r.fulfill(json=[dict(fullName=p) for p in repos])
     if u.path=='/api/foxy/account':return r.fulfill(json=dict(active=True,used=18,limit=50))
     if u.path.endswith('/events'):
-        return r.fulfill(json=dict(repository=dict(repo=repos[0],repoUrl='https://github.com/'+repos[0],status='protected',lastScore=86,criticalCount=0,highCount=1,mediumCount=1,lastSha=sha,lastEvent='pull_request',lastEventAt=now),events=[]))
+        return r.fulfill(json=dict(repository=project_fixture(repos[0]),events=[]))
     q=parse_qs(u.query)
     view=u.path.split('/')[-1]
     repo=q['repo'][0]
@@ -274,7 +276,7 @@ with sync_playwright() as runtime:
         score_case=(dict(lastEvent=kind,lastScore=100,highCount=0,mediumCount=0),
                     dict(run,kind=kind,pr=None,outcome=outcome,total=0,recorded=0))
         visit('')
-        assert page.locator('.vd-score').inner_text().startswith('100')
+        assert page.locator('.vd-score').inner_text().startswith('100'),(kind,outcome,page.locator('.vd-health').inner_text())
         assert (page.locator('.vd-health').evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(24, 32, 21)')==green
         if green:
             assert page.locator('.vd-score').evaluate('el=>getComputedStyle(el).color')=='rgb(183, 202, 131)'
