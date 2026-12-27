@@ -246,3 +246,19 @@ for (const path of ['/settings','/pricing','/audit','/privacy','/terms','/contac
     if(path==='/settings') assert.equal(page.split('class="settings-section ').length,7);
   });
 }
+
+test('Home only highlights a matching, current check for the selected project', () => {
+  const clean = { ...project, highCount: 0, lastScore: 100 };
+  const success = { ...run, outcome: 'success', total: 0, recorded: 0 };
+  const home = (runs, repo = project.repo) =>
+    mod.exports.render('/workspace', clean, { summary: { ...data.summary, repo, runs } });
+  assert.ok(home([success]).includes('vd-summary vd-clear'));
+  assert.ok(home([success]).includes('No findings in the changed files.'));
+  assert.ok(!home([success], 'Demo/Other').includes('vd-clear'));
+  assert.ok(!home([]).includes('vd-clear'));
+  assert.ok(!home([{ ...success, outcome: 'incomplete' }, success]).includes('vd-clear'));
+  assert.ok(!home([{ ...success, sha: '2'.repeat(40) }]).includes('vd-clear'));
+  const flagged = render('');
+  assert.ok(!flagged.includes('vd-clear'));
+  assert.ok(flagged.includes('1 high −10'));
+});

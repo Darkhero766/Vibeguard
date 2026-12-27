@@ -283,6 +283,46 @@
 .vd-health .vd-btn:hover:not(:disabled) {
   border-color: var(--paper);
 }
+.vd-deductions {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.vd-clear .vd-health {
+  --background: 45 38% 97%;
+  --paper: #faf7ef;
+  background: #182015;
+  border-color: #8fa66b;
+  box-shadow: 5px 5px #8fa66b;
+}
+.vd-clear .vd-orbit {
+  border-color: rgb(143 166 107 / 35%);
+}
+.vd-clear .vd-orbit:before {
+  border-color: rgb(143 166 107 / 30%);
+}
+.vd-clear .vd-orbit:after {
+  background: #b7ca83;
+}
+.vd-clear .vd-health .vd-label,
+.vd-clear .vd-score {
+  color: #b7ca83;
+}
+.vd-clear .vd-health p {
+  color: #d8e2bd;
+}
+.vd-clear .vd-health .vd-btn {
+  background: #b7ca83;
+  color: #182015;
+}
+.vd-clear .vd-repo {
+  background: #f1f4e9;
+  border-color: #8fa66b;
+}
+.dark .vd-clear .vd-repo {
+  background: #242c20;
+}
 .vd-repo .vd-label,
 .vd-repo svg,
 .vd-meta {

@@ -305,6 +305,7 @@ export function Body({
               <>
                 <SecurityDashboard
                   state={state}
+                  latestRun={failed || waiting ? undefined : ctx?.data.runs[0]}
                   firstName={display}
                   onLastScan={onLastScan}
                   onBusy={setSettingUp}

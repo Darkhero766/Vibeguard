@@ -10,6 +10,7 @@ import {
   Terminal,
   Globe,
 } from "lucide-react";
+import { matchesScore } from "@/lib/dashboardInsights";
 import type { Project } from "@/lib/projectSetup";
 import { date, label, metrics, useRead, type Context } from "./data";
 
@@ -167,15 +168,7 @@ export function Overview({
     ["Medium", project.mediumCount],
   ] as const;
   const total = levels.reduce((sum, [, n]) => sum + n, 0);
-  // A PR can leave lastSha pointing at the push head. Never infer a matching
-  // report from counts alone, or link a partial scan to an older score.
-  const match =
-    latest &&
-    latest.kind === project.lastEvent &&
-    latest.sha === project.lastSha &&
-    latest.total === total &&
-    latest.outcome !== "incomplete" &&
-    latest.recorded === latest.total;
+  const match = matchesScore(project, latest);
   const pulls = runs.filter((r) => r.kind === "pull_request");
   const tracked = projects.filter((p) => p.status === "protected").length;
   const extra = config.policy.block.length;

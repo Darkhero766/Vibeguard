@@ -24,6 +24,7 @@ activity=[dict(items[0],action='recheck',created=now,run=run['id'],pr=124,sha=sh
 errors=[]
 broken=False
 missing_history=False
+score_case=None
 def route(r):
     global config
     u=urlparse(r.request.url)
@@ -35,6 +36,9 @@ def route(r):
         return r.fulfill(path=f if f.is_file() and f.resolve().is_relative_to((root/'public').resolve()) else root/'public/index.html')
     assert r.request.headers.get('authorization')=='Bearer test-only'
     if u.path=='/api/protection':
+        if score_case:
+            return r.fulfill(json=dict(repositories=[dict(repo=p,repoUrl='https://github.com/'+p,
+                status='protected',lastSha=sha,lastEventAt=now,criticalCount=0,**score_case[0]) for p in repos]))
         return r.fulfill(json=dict(repositories=[dict(repo=p,repoUrl='https://github.com/'+p,status='protected',lastScore=86,criticalCount=0,highCount=1,mediumCount=1,lastSha=sha,lastEvent='pull_request',lastEventAt=now) for p in repos]))
     if u.path=='/api/github/app/repos':return r.fulfill(json=[dict(fullName=p) for p in repos])
     if u.path=='/api/foxy/account':return r.fulfill(json=dict(active=True,used=18,limit=50))
@@ -44,6 +48,8 @@ def route(r):
     view=u.path.split('/')[-1]
     repo=q['repo'][0]
     assert repo in repos
+    if view=='summary' and score_case:
+        return r.fulfill(json=dict(repo=repo,config=config,catalog=catalog,runs=[score_case[1]],more=False))
     if view=='summary':return r.fulfill(json=dict(repo=repo,config=config,catalog=catalog,runs=runs if repo==repos[0] and not missing_history else [],more=False))
     if view=='items':return r.fulfill(json=dict(run=q['run'][0],items=[] if broken else items))
     if view=='pulls':return r.fulfill(json=dict(pulls=[dict(number=124,title='Update checkout',branch='feature/checkout',sha=sha,state='open',run=run)],more=False))
@@ -261,6 +267,29 @@ with sync_playwright() as runtime:
     page.get_by_role('alert').filter(has_text='Cannot confirm').wait_for()
     assert not errors,errors
     print('Workflow OK')
+    broken=False
+    for width,kind,outcome,green in [(375,'push','success',True),(1280,'baseline','scanned',True),
+                                     (375,'push','incomplete',False),(1280,'baseline','unconfirmed',False)]:
+        page.set_viewport_size(dict(width=width,height=900))
+        score_case=(dict(lastEvent=kind,lastScore=100,highCount=0,mediumCount=0),
+                    dict(run,kind=kind,pr=None,outcome=outcome,total=0,recorded=0))
+        visit('')
+        assert page.locator('.vd-score').inner_text().startswith('100')
+        assert (page.locator('.vd-health').evaluate('el=>getComputedStyle(el).backgroundColor')=='rgb(24, 32, 21)')==green
+        if green:
+            assert page.locator('.vd-score').evaluate('el=>getComputedStyle(el).color')=='rgb(183, 202, 131)'
+            assert ('changed files' if kind=='push' else 'supported files') in page.locator('.vd-health p').inner_text()
+        else:
+            assert 'Check coverage' in page.locator('.vd-health p').inner_text()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+    score_case=(dict(lastEvent='push',lastScore=66,highCount=1,mediumCount=6),
+                dict(run,kind='push',pr=None,total=7,recorded=7))
+    visit('')
+    assert page.locator('.vd-score').inner_text().startswith('66')
+    assert page.locator('.vd-deductions').inner_text()=='1 high −10 · 6 medium −24'
+    assert not page.locator('.vd-clear').count()
+    score_case=None
+    print('Score cards OK')
     # All admin requests are isolated, including the account-control test.
     page.goto(site+'/admin')
     page.get_by_role('heading',name='Admin access required').wait_for()
