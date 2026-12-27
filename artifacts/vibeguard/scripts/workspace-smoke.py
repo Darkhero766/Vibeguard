@@ -261,4 +261,92 @@ with sync_playwright() as runtime:
     page.get_by_role('alert').filter(has_text='Cannot confirm').wait_for()
     assert not errors,errors
     print('Workflow OK')
+    # All admin requests are isolated, including the account-control test.
+    page.goto(site+'/admin')
+    page.get_by_role('heading',name='Admin access required').wait_for()
+    assert not page.locator('a[href="/admin"]').count()
+    from datetime import date, timedelta
+    daily=[dict(day=str(date.fromisoformat(now[:10])-timedelta(days=i)),signups=0,checks=0,active=0) for i in range(89,-1,-1)]
+    daily[-1].update(signups=1,checks=3,active=1)
+    new=dict(id=run['id'],email='customer-'+'long'*10+'@example.test',plan='free',
+             signed_in=None,verified=True,joined=now,scans=1,resets=None,expires=None,
+             repositories=1,last_check=now,history={now[:10]:3})
+    summary=dict(updated=now,total=1,pro=0,verified=1,scans=1,repositories=1,events=3,
+                 proLimit=10,freeLimit=1,repoLimit=5,daily=daily,latest=[new],unseen=0)
+    requests=[]
+    controls=[]
+    denied=False
+    def admin_route(r):
+        u=urlparse(r.request.url)
+        if u.hostname!='workspace.test' or not u.path.startswith('/api/admin/'):
+            return route(r)
+        assert r.request.headers.get('authorization')=='Bearer test-only'
+        if u.path=='/api/admin/traction':
+            if denied:return r.fulfill(status=403,json={'error':'admin only'})
+            seen=parse_qs(u.query).get('since',[''])[0]
+            return r.fulfill(json=dict(summary,unseen=1 if seen and seen<now else 0))
+        if u.path=='/api/admin/customers':
+            payload=r.request.post_data_json
+            requests.append(payload)
+            assert not u.query
+            return r.fulfill(json=dict(users=[] if payload.get('search')=='unknown' else [new],more=False))
+        controls.append(u.path)
+        return r.fulfill(json=dict(user=dict(plan='pro')))
+    admin=browser.new_page(viewport=dict(width=1280,height=940))
+    admin.set_default_timeout(10000)
+    admin.on('pageerror',lambda e: errors.append(str(e)))
+    admin.route('**/*',admin_route)
+    user['email']='nightowlclub72@gmail.com'
+    admin.add_init_script("localStorage.setItem('sb-fixture-auth-token',"+json.dumps(json.dumps(session))+")")
+    admin.add_init_script("if(!localStorage.getItem('vs.admin.lastSeen."+uid+"'))localStorage.setItem('vs.admin.lastSeen."+uid+"','2020-01-01T00:00:00.000Z')")
+    admin.goto(site+'/admin')
+    def cmd(name):admin.get_by_role('button',name=name,exact=True).click()
+    admin.locator('.ad-person').wait_for()
+    admin.locator('.ad-notice').wait_for()
+    assert admin.locator('a[href="/admin"]').count()==1
+    assert admin.locator('.ad-plot i').count()==30
+    cmd('90D')
+    assert admin.locator('.ad-plot i').count()==90
+    cmd('Checks')
+    admin.get_by_role('heading',name='3 checks',exact=True).wait_for()
+    cmd('7D')
+    cmd('Active accounts')
+    assert admin.locator('.ad-plot i').count()==7
+    for width in [1440,980,768,390,320]:
+        admin.set_viewport_size(dict(width=width,height=880))
+        assert admin.evaluate('document.documentElement.scrollWidth<=innerWidth'),(width,admin.evaluate('document.documentElement.scrollWidth'))
+    cmd('View new accounts')
+    admin.locator('.ad-person').wait_for()
+    assert requests[-1]['since'].startswith('2020')
+    cmd('Mark seen')
+    admin.locator('.ad-notice').wait_for(state='hidden')
+    cmd('Refresh')
+    admin.get_by_role('button',name='Refresh',exact=True).wait_for()
+    assert not admin.locator('.ad-notice').count()
+    admin.get_by_label('Inspect day').press('End')
+    cmd('1 joined')
+    admin.locator('.ad-person').wait_for()
+    assert requests[-1]['day']==now[:10]
+    admin.get_by_label('Search by email').fill('unknown')
+    cmd('Search')
+    admin.get_by_text('No matching accounts.').wait_for()
+    cmd('Reset')
+    admin.locator('.ad-person').click()
+    dialog=admin.get_by_role('dialog')
+    dialog.locator('summary').click()
+    assert dialog.locator('.ad-history').count()==30
+    assert dialog.evaluate('el=>el.scrollWidth<=el.clientWidth')
+    cmd('Grant 30 days of Pro')
+    cmd('Cancel')
+    assert not controls
+    cmd('Grant 30 days of Pro')
+    cmd('Confirm change')
+    admin.get_by_text('Pro access granted for 30 days.').wait_for()
+    assert controls==['/api/admin/users/'+new['id']+'/pro']
+    denied=True
+    cmd('Refresh')
+    admin.get_by_role('alert').wait_for()
+    assert new['email'] not in admin.locator('body').inner_text()
+    assert not errors,errors
+    print('Admin browser checks passed.',flush=True)
     browser.close()

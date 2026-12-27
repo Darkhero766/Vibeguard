@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
 import { useLocation } from 'wouter';
 import OriginalApp from './AppOriginal';
 import AffiliatePage from './pages/AffiliatePage';
@@ -6,7 +6,6 @@ import AffiliateWelcomePopup from './components/AffiliateWelcomePopup';
 import SEOPage from './pages/SEOPage';
 import CheckoutPage from './pages/CheckoutPage';
 import PublicScanPage from './pages/PublicScanPage';
-import AdminPage from './pages/AdminPage';
 import SettingsPage from './pages/SettingsPage';
 import TermsPage from './pages/TermsPage';
 import AuditPage from './pages/AuditPage';
@@ -18,6 +17,7 @@ import FoxyPage from './pages/FoxyPage';
 import { AuthProvider } from './contexts/AuthContext';
 import { supabase } from './lib/supabase';
 
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 const REFERRAL_STORAGE_KEY = 'vs_referral_code';
 const SEO_PATHS = new Set(['/github-security-scanner','/github-protection','/vibe-coding-security','/supabase-security','/nextjs-security']);
 
@@ -115,7 +115,7 @@ export default function App() {
   const isAccessibilityPage = path === '/accessibility';
   const isFoxyPage = path === '/foxy';
 
-  if (isAdminPage) return <><BrandMigration /><AuthProvider><AdminPage /></AuthProvider></>;
+  if (isAdminPage) return <><BrandMigration /><AuthProvider><Suspense fallback={<p role="status">Opening dashboard…</p>}><AdminPage /></Suspense></AuthProvider></>;
   if (isCheckoutPage) return <><BrandMigration /><AuthProvider><CheckoutPage /></AuthProvider></>;
   if (isPublicScanPage) return <><BrandMigration /><AuthProvider><PublicScanPage /></AuthProvider></>;
   if (isAffiliatePage) return <><BrandMigration /><ReferralAttribution /><AuthProvider><AffiliatePage /></AuthProvider></>;

@@ -158,6 +158,12 @@ export function SiteHeader({
               </small>
             )
           )}
+          {admin && (
+            <a href="/admin">
+              <ChartColumn />
+              Admin dashboard
+            </a>
+          )}
           <a href="/settings">
             <Settings />
             Settings
