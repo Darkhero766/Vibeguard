@@ -1,3 +1,4 @@
+import { FlowCards } from "@/components/FlowCards";
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Github, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Link } from 'wouter';
@@ -105,6 +106,7 @@ export default function PublicScanPage() {
             <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Protected repos are unaffected</div>
           </div>
 
+        {session && <FlowCards token={session.access_token} product="public" plan="Account" />}
           <form onSubmit={runScan} className="mt-6 flex flex-col gap-3 sm:flex-row">
             <div className="relative min-w-0 flex-1">
               <Github className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} />

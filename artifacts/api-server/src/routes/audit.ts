@@ -1,3 +1,4 @@
+import { reserveWeb, releaseWeb, CapacityError, type WebHold } from "../lib/vibeFlow";
 import { Router } from "express";
 import { rateLimit } from "../middlewares/rateLimit";
 import { pool } from "@workspace/db";
@@ -546,11 +547,13 @@ async function persistAuditRun(userId:string, report:{
 }
 
 router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),requireAuth,async(req:AuthedRequest,res):Promise<void>=>{
+  let hold:WebHold|undefined;
   try {
     const plan=await ensurePlanForUser(req.userId!);
     if(!plan.unlimited&&plan.scansUsed>=plan.scansLimit){res.status(429).json({error:"Monthly scan limit reached ("+plan.scansLimit+").",plan});return;}
 
     const start=normalizeUrl(req.body?.url);
+    hold=await reserveWeb(req.userId!,"audit",req.get("Idempotency-Key"));
     const {corpus,redirectCount}=await crawl(start);
     const reportUrl=sanitizeAuditUrl(corpus.pages[0].url);
     const {context,checks}=runApplicabilityAwareChecks(corpus);
@@ -563,7 +566,7 @@ router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),re
     const notApplicable=checks.filter(x=>x.status==="not_applicable").length;
     const evaluatedCount=checks.length-notApplicable;
     const score=evaluatedCount===0?100:Math.round(((passed+review*.5)/evaluatedCount)*100);
-    const updatedPlan=await consumeAuditScan(req.userId!);
+    const updatedPlan=await consumeAuditScan(req.userId!,hold);
     const scannedAt=new Date().toISOString();
     const policyInventory=buildPolicyInventory(corpus);
     const coreEvidenceMap=buildCoreEvidenceMap(checks);
@@ -607,6 +610,9 @@ router.post("/audit", rateLimit({ name: "audit", windowMs: 60_000, max: 10 }),re
       redirectCount,
     });
   } catch(error) {
+    await releaseWeb(hold);
+    if(error instanceof CapacityError){res.status(error.status).json({error:error.message});return;}
+    if(hold){res.status(502).json({error:"Could not confirm completion. Check usage history before retrying."});return;}
     const message=error instanceof Error?error.message:"Audit failed.";
     const status=/limit reached/i.test(message)?429:/private|local|URL|HTML|redirect|HTTP/i.test(message)?400:502;
     req.log.error({err:error},"Audit failed");

@@ -1,0 +1,44 @@
+lock
+OBSERVED_ACCURACY_SUMMARY={"total":120,"tp":60,"tn":59,"fp":1,"fn":0,"precision":0.9836065573770492,"recall":1,"falsePositiveRate":0.016666666666666666,"targetsMet":true,"missed":["missing_api_auth_negative_1"],"elapsedMs":34566}
+✔ accuracy benchmark runs all labeled cases and reports transparent confusion counts (34593.037316ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 34835.976355
+rebuild
+OBSERVED_ACCURACY_SUMMARY={"total":120,"tp":60,"tn":59,"fp":1,"fn":0,"precision":0.9836065573770492,"recall":1,"falsePositiveRate":0.016666666666666666,"targetsMet":true,"missed":["missing_api_auth_negative_1"],"elapsedMs":23602}
+✔ accuracy benchmark runs all labeled cases and reports transparent confusion counts (23610.768399ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 23908.643611
+rebuild
+OBSERVED_ACCURACY_SUMMARY={"total":120,"tp":60,"tn":59,"fp":1,"fn":0,"precision":0.9836065573770492,"recall":1,"falsePositiveRate":0.016666666666666666,"targetsMet":true,"missed":["missing_api_auth_negative_1"],"elapsedMs":31796}
+✔ accuracy benchmark runs all labeled cases and reports transparent confusion counts (31811.520889ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 31972.060885
+lock
+OBSERVED_ACCURACY_SUMMARY={"total":120,"tp":60,"tn":59,"fp":1,"fn":0,"precision":0.9836065573770492,"recall":1,"falsePositiveRate":0.016666666666666666,"targetsMet":true,"missed":["missing_api_auth_negative_1"],"elapsedMs":31650}
+✔ accuracy benchmark runs all labeled cases and reports transparent confusion counts (31669.500501ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 32019.451525

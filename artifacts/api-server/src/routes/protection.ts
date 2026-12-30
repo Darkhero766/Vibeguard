@@ -1,3 +1,4 @@
+import { reserveWeb, releaseWeb, CapacityError, type WebHold } from "../lib/vibeFlow";
 import { saveRun } from "../lib/workspace";
 import { Router } from "express";
 import { rateLimit } from "../middlewares/rateLimit";
@@ -99,6 +100,7 @@ router.post(
       return;
     }
 
+  let hold:WebHold|undefined;
     try {
       const token = await getBestGithubToken(req.userId!, req.userJwt!);
       const [repoOwner, repoName] = new URL(repoUrl).pathname.split("/").filter(Boolean);
@@ -122,6 +124,7 @@ router.post(
         }
       }
 
+    if(!existing) hold=await reserveWeb(req.userId!,"protected",req.get("Idempotency-Key"));
       const sha = await currentSha(repoUrl, token);
       // An explicit workspace rescan uses the same revision for both engines.
       // Never replace the last baseline with a partial result.
@@ -188,7 +191,7 @@ router.post(
         score: score(report.findings),
         report,
       });
-      if (!existing) await consumeProtectedScan(req.userId!);
+      if (!existing) await consumeProtectedScan(req.userId!,hold);
       const archived = await saveRun(saved, {
         kind: "baseline",
         sha,
@@ -213,6 +216,9 @@ router.post(
         },
       });
     } catch (error) {
+    await releaseWeb(hold);
+    if(error instanceof CapacityError){res.status(error.status).json({error:error.message});return;}
+    if(hold){res.status(502).json({error:"Could not confirm completion. Check usage history before retrying."});return;}
       if (req.body?.workspace === true) {
         req.log.error({ repoUrl }, "Workspace scan failed");
         res.status(502).json({ error: "Could not confirm the workspace scan." });

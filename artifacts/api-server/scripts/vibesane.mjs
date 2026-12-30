@@ -596,7 +596,7 @@ async function main(args) {
     console.log(AGENTSHIELD_VERSION);
     return 0;
   }
-  if (command === 'account' && !tail.length) {
+  if (['account','whoami','usage'].includes(command) && !tail.length) {
     const { connectedAccount } = await import('./agentshield-account.mjs');
     try {
       const client = await connectedAccount(process.env);
@@ -605,7 +605,10 @@ async function main(args) {
         return 0;
       }
       const usage = await client('status');
-      console.log(usage.plan + ' · ' + usage.remaining + '/' + usage.limit + ' requests left. Resets monthly in UTC.');
+      if(command==='whoami')console.log(client.owner?'Account '+client.owner:'Manual key · identity unavailable');
+      if(command==='usage')console.log('Connected scan: one request. Explanations and local rechecks included. Local scans are free.');
+      console.log(usage.plan + ' · ' + usage.remaining + '/' + usage.limit + ' requests left. '+(usage.resets?'Resets '+usage.resets.slice(0,10)+' UTC.':'Resets monthly in UTC.'));
+      if(!usage.remaining)console.log('Connected limit reached. Keep using local verification, explanations and foxy scan --changed. No overage.');
       return 0;
     } catch {
       console.error('Account check failed. Check connectivity, key expiry and host secrets. Run foxy login to reconnect.');
@@ -618,7 +621,8 @@ async function main(args) {
       '',
       'Commands:',
       '  foxy --version | account       Check the installed version or connected usage',
-      '  foxy login [--key] | logout   Manage account access on macOS, Linux or Windows',
+      '  foxy login [--no-browser|--key] | logout   Manage account access on macOS, Linux or Windows',
+      '  foxy usage | whoami           Check connected allowance or account identity',
       '  vibesane doctor [--cwd PROJECT]',
       '  vibesane connect [--agent auto|all|claude|codex|cursor|gemini|roo|copilot|mcp] [--cwd PROJECT]  Auto-register MCP',
       '  vibesane install [--agent auto|all|claude|codex|cursor|gemini|roo|copilot] [--cwd PROJECT]  Consent-first universal MCP setup',
@@ -650,10 +654,11 @@ async function main(args) {
   }
   if (command === 'login' || command === 'logout') {
     const manual = command === 'login' && tail.length === 1 && tail[0] === '--key';
-    if (tail.length && !manual) return 2;
+    const headless=command==='login' && tail.length===1 && tail[0]==='--no-browser';
+    if (tail.length && !manual && !headless) return 2;
     const { loginCommand } = await import('./agentshield-account.mjs');
-    try { return await loginCommand(command, manual); }
-    catch { console.error('Account operation failed. Check the key, network and private directory permissions.'); return 1; }
+    try { return await loginCommand(command, manual, headless); }
+    catch { console.error('Account operation failed. Check connectivity and write access to private ~/.foxy (0700). Revoke orphaned devices in Settings.'); return 1; }
   }
   if (command === 'doctor') return doctor(tail);
   if (command === 'connect') return child(connector, tail);

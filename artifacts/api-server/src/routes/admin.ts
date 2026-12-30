@@ -1,3 +1,4 @@
+import {flowEnabled,summary} from "../lib/vibeFlow";
 import { Router } from "express";
 import { requireAuth, type AuthedRequest } from "../middlewares/auth";
 import { z } from "zod";
@@ -135,6 +136,38 @@ router.post("/admin/users/:userId/revoke-pro", requireAuth, requireAdmin, async 
 router.get("/admin/me", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
   try { res.json(await ensurePlanForUser(req.userId!)); }
   catch { res.status(500).json({ error: "Could not load admin plan" }); }
+});
+
+// Private simulation only. Never mutate the payment provider or purchased limits.
+const adjustment=z.object({
+  owner:z.uuid(),id:z.uuid(),shared:z.int().min(-100000).max(100000),
+  energy:z.int().min(-100000).max(100000),reason:z.string().trim().min(5).max(200)
+}).strict();
+
+router.post("/admin/vibeflow/adjust", requireAuth,requireAdmin,async(req:AuthedRequest,res)=>{
+  if(!flowEnabled||process.env.VIBEFLOW_ADJUSTMENTS!=="true"||process.env.VIBEFLOW_OPERATOR_ID!==req.userId)
+    return void res.sendStatus(403);
+  const parsed=adjustment.safeParse(req.body);
+  if(!parsed.success)return void res.sendStatus(400);
+  const x=parsed.data;
+  try{
+    const {rows:[row]}=await pool.query("select vf.adjust($1,$2,$3,$4,$5,$6) applied",
+      [x.owner,x.id,req.userId,x.shared,x.energy,x.reason]);
+    res.json(row);
+  }catch{res.status(409).json({error:"Adjustment not confirmed. Reconcile before retrying."})}
+});
+router.post("/admin/vibeflow/review",requireAuth,requireAdmin,async(req,res)=>{
+  if(!flowEnabled)return void res.sendStatus(404);
+  const input=z.object({owner:z.uuid()}).strict().safeParse(req.body);
+  if(!input.success)return void res.sendStatus(400);
+  const owner=input.data.owner;
+  const meter=await summary(owner);
+  const {rows:[health]}=await pool.query(`select
+    (select count(*)::integer from vf.discrepancies where owner=$1) as drift,
+    (select count(*)::integer from vf.entry where owner=$1 and kind='deny' and occurred>now()-interval '24 hours') as denials,
+    (select count(*)::integer from vf.entry where owner=$1 and kind='expire' and occurred>now()-interval '24 hours') as expired,
+    (select count(*)::integer from public.dodo_webhook_events where not processed) as unapplied_events`,[owner]);
+  res.json({health,meter});
 });
 
 export default router;

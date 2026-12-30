@@ -37,6 +37,12 @@ if (!/<script[^>]+src=["']\/assets\//i.test(html)) {
 }
 
 const environment = process.env.VITE_DEPLOYMENT_ENV || 'development';
+if (process.env.RENDER_SERVICE_ID === 'srv-dc06ihgjo6nc73f5a0qg' || environment === 'staging') {
+  if (environment !== 'staging' ||
+    process.env.VITE_API_BASE_URL?.replace(/\/$/,'')!=='https://vibesane-phase12-staging-api.onrender.com' ||
+    process.env.VITE_SUPABASE_URL?.replace(/\/$/,'')!=='https://aojmjxxmsgnipbbrtvlz.supabase.co')
+    throw Error('Unapproved staging endpoints');
+}
 const installEnabled = process.env.VITE_FOXY_BETA_INSTALL_ENABLED === 'true';
 if (environment === 'staging' && installEnabled) {
   throw new Error('The Foxy public installer must remain disabled in staging builds.');
@@ -48,7 +54,7 @@ const metadata = {
   release: PUBLISHED_FOXY_VERSION,
   environment,
   installEnabled,
-  sourceRevision: process.env.FOXY_SOURCE_SHA || process.env.GITHUB_SHA || 'local-build',
+  sourceRevision: process.env.FOXY_SOURCE_SHA || process.env.GITHUB_SHA || process.env.RENDER_GIT_COMMIT || 'local-build',
   generatedAt: new Date().toISOString(),
 };
 await mkdir(siteDir, { recursive: true });

@@ -23,7 +23,7 @@ export function FoxyCard({ token }: { token: string }) {
           {error ? 'Usage unavailable. Try refresh.' : usage ? <>
             <p>{usage.used} / {usage.limit} · {usage.active ? 'Key active' : 'Key inactive'}</p>
             <progress aria-label="Monthly connected requests" className="w-full accent-[#ef644e]" value={Math.min(usage.used, usage.limit)} max={usage.limit} />
-            <p>{usage.used >= usage.limit ? 'Limit reached' : (usage.limit - usage.used) + ' remaining'} · Resets monthly UTC</p>
+            <p>{usage.remaining===0 ? 'Limit reached' : usage.remaining + ' remaining'} · Resets monthly UTC</p>
           </> : 'Loading usage…'}
         </> : <>
           <p className="text-[#ff927b]">Try in your agent</p>

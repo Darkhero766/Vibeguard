@@ -1,0 +1,59 @@
+name: Foxy local contract and privilege checks
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          version: 10.34.9
+          run_install: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: "24.24.0"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+      - run: pnpm run typecheck:libs
+      - name: Backend strict typecheck
+        run: pnpm exec tsc --noEmit -p artifacts/api-server
+      - name: Frontend strict typecheck
+        run: pnpm exec tsc --noEmit -p artifacts/vibeguard
+      - name: Server and browser contract tests
+        working-directory: artifacts/api-server
+        run: node --test scripts/test-agentshield-phase12.mjs scripts/test-phase1-github-http-contract.mjs scripts/test-apex-readiness.mjs
+
+  token-privilege-proof:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_ci_only
+          POSTGRES_DB: foxy_apex_fixture
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres -d foxy_apex_fixture"
+          --health-interval 5s --health-timeout 3s --health-retries 12
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Rehearse permissions in the disposable database and roll back
+        env:
+          PGPASSWORD: disposable_ci_only
+          PGPORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          set -euo pipefail
+          for file in test-token-audit-lockdown test-usage-entitlement-lockdown; do
+            psql -X -h 127.0.0.1 -U postgres -d foxy_apex_fixture -v ON_ERROR_STOP=1 -f "supabase/review-only/$file.sql.fixture"
+          done

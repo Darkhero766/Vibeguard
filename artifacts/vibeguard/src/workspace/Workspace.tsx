@@ -1,3 +1,4 @@
+import { FlowCards } from "@/components/FlowCards";
 import { SiteHeader, pages, route, planName } from "@/components/SiteHeader";
 import { SecurityDashboard } from "@/components/SecurityDashboard";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -175,6 +176,7 @@ export function Body({
     };
   }, [page]);
   const refresh = () => {
+    window.dispatchEvent(new Event("vf:usage"));
     choose(undefined);
     state.refresh();
     retry();
@@ -335,6 +337,7 @@ export function Body({
                     </>
                   )}
                 </SecurityDashboard>
+                <FlowCards key={uid} token={token} plan={usage?.owner===uid?planName(user?.email,usage.plan):"Account"} />
                 <DashboardGuide uid={uid} />
               </>
             ) : (
@@ -399,6 +402,7 @@ export function Body({
                 ) : (
                   <Insights ctx={ctx} reports={slug === "reports"} />
                 )}
+                {(slug==="pulls"||slug==="foxy") && <FlowCards token={token} product={slug==="pulls"?"pr":"foxy"} plan={usage?.owner===uid?planName(user?.email,usage.plan):"Account"} />}
                 {slug && (
                   <Link
                     href="/workspace"

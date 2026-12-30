@@ -1,3 +1,4 @@
+import { FlowCards } from "@/components/FlowCards";
 import {storageKey} from "@/lib/projectSetup";
 import { useMemo, useState } from "react";
 import { ArrowRight, Check, Globe, Loader2, ShieldAlert, ShieldCheck, Sparkles } from "lucide-react";
@@ -120,6 +121,7 @@ export default function AuditPage() {
             </div>
           </div>
         </header>
+        {session && <FlowCards token={session.access_token} product="audit" plan="Account" />}
 
         <section className="relative z-10 mt-10 border-2 border-[#242522] bg-[#fffdf7] p-5 text-[#171916] shadow-[8px_8px_0_#242522] sm:p-7">
           <div className="flex items-center gap-3">

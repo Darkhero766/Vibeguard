@@ -240,7 +240,7 @@ export class ScanJobQueue extends EventEmitter {
     };
 
     if (!admit || !idempotencyKey) {
-      if (admit) await admit();
+      if (admit) await admit(job.id);
       return this.#commitJob(job);
     }
     const pending = this.#admissions.get(idempotencyKey);
@@ -253,7 +253,7 @@ export class ScanJobQueue extends EventEmitter {
     if (existing) return existing;
     // Never hold a SQLite write lock while awaiting account admission. The
     // server's receipt protects the race with another process or a lost reply.
-    const promise = Promise.resolve().then(admit).then(() => this.#commitJob(job));
+    const promise = Promise.resolve().then(()=>admit(job.id)).then(() => this.#commitJob(job));
     this.#admissions.set(idempotencyKey, { fingerprint, promise });
     try { return await promise; }
     finally { this.#admissions.delete(idempotencyKey); }
@@ -528,6 +528,7 @@ export class ScanJobQueue extends EventEmitter {
     }
     this.closingPromise = (async () => {
       this.closing = true;
+      this.emit("close");
       if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
       this.heartbeatTimer = null;
       // Let an in-flight claim transaction finish observing the closing flag

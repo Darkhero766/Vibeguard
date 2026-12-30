@@ -1,3 +1,4 @@
+import { observe } from "../lib/vibeFlow";
 import { conclusion as evaluate, readSettings, saveRun } from "../lib/workspace";
 import { getInstallationIdForUser, getInstallationToken } from "../lib/githubApp";
 import { Router } from "express";
@@ -145,6 +146,7 @@ async function scanEvent(
     const conclusion = evaluate(report.findings, settings.policy);
     await completeCheckRun(token, repo, check.id, conclusion, report);
     await recordProtectionEvent({ repo, event, sha, status: conclusion, report, advanceHead: event === "push" });
+    await observe(protectedRepo.owner,event==="pull_request"?"pr":"push",delivery);
     await saveRun(protectedRepo, { ...context, outcome: conclusion, findings: report.findings }).catch(() =>
       logger.error({ repo, sha }, "Could not archive workspace check"),
     );

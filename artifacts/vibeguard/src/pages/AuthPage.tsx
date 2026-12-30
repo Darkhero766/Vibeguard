@@ -7,6 +7,13 @@ import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
 type AuthMode = 'signin' | 'signup';
+function clearGithubIntent() {
+  try {
+    window.sessionStorage.removeItem('vs_github_oauth_pending');
+    window.sessionStorage.removeItem('vs_github_oauth_started');
+  } catch { /* A blocked store cannot authorize a token handoff. */ }
+}
+
 const REFERRAL_STORAGE_KEY = 'vs_referral_code';
 
 export default function AuthPage() {
@@ -52,6 +59,7 @@ export default function AuthPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    clearGithubIntent();
     setError(''); setSuccess(''); setLoading(true);
     try {
       if (mode === 'signup') {
@@ -74,6 +82,7 @@ export default function AuthPage() {
   };
 
   const handleIdentityProvider = async (provider: 'google' | 'custom:clerk') => {
+    clearGithubIntent();
     setError(''); setGoogleLoading(true);
     try {
       if (referralCode.trim()) localStorage.setItem(REFERRAL_STORAGE_KEY, referralCode.trim().toUpperCase());
@@ -88,10 +97,19 @@ export default function AuthPage() {
     setError(''); setGithubLoading(true);
     try {
       if (referralCode.trim()) localStorage.setItem(REFERRAL_STORAGE_KEY, referralCode.trim().toUpperCase());
+      clearGithubIntent();
+      try {
+        window.sessionStorage.setItem('vs_github_oauth_started', String(Date.now()));
+        window.sessionStorage.setItem('vs_github_oauth_pending', 'github');
+      } catch {
+        clearGithubIntent();
+        throw new Error('Enable tab storage to connect GitHub.');
+      }
       const { error: err } = await supabase.auth.signInWithOAuth({ provider: 'github', options: { scopes: 'repo', redirectTo } });
       if (err) throw err;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'GitHub sign-in failed.'); setGithubLoading(false);
+      clearGithubIntent();
+      setError('GitHub sign-in failed. Check that tab storage is enabled.'); setGithubLoading(false);
     }
   };
 

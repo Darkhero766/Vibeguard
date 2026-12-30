@@ -1,3 +1,4 @@
+import { reserveWeb, releaseWeb, CapacityError, type WebHold } from "../lib/vibeFlow";
 import { findingOccurrenceKey } from "../lib/findingOccurrence";
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
@@ -55,7 +56,9 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     }
   }
 
+  let hold:WebHold|undefined;
   try {
+    if(req.userId) hold=await reserveWeb(req.userId!,"public",req.get("Idempotency-Key"));
     let report;
 
     let extendedFindings: ReturnType<typeof scanExtendedFilesV2> = [];
@@ -119,10 +122,13 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     };
     if (complete) cacheScanResult(finalReport.repo, finalReport);
     if (req.userId) {
-      try { await consumePublicScan(req.userId); } catch (error) { req.log.warn({ err: error }, "Could not record public scan usage"); }
+      try { await consumePublicScan(req.userId,hold); } catch (error) { if(hold)throw error;req.log.warn({ err: error }, "Could not record public scan usage"); }
     }
     res.json(CreateScanResponse.parse({ ...finalReport, coverageStatus: complete ? "complete" : "partial" }));
   } catch (error) {
+    await releaseWeb(hold);
+    if(error instanceof CapacityError){res.status(error.status).json({error:error.message});return;}
+    if(hold){res.status(502).json({error:"Could not confirm completion. Check usage history before retrying."});return;}
     const status = errorStatus(error);
     const message = errorMessage(error);
     req.log.error({ err: error, repoUrl: parsed.data.repoUrl, status }, "Repository scan failed");

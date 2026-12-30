@@ -433,6 +433,7 @@ export async function workspaceSnapshot(workspace, signal, baseRef = null, autho
     ignoredChangedPaths,
     unsupportedChangedPaths,
     candidatePaths,
+    contentHashes: Object.fromEntries(observations.map(([name,hash])=>[name.split(path.sep).join('/'),hash])),
     baseCommit,
     // Include the complete Git path set so a committed change under an ignored
     // directory invalidates a baseline even though its bytes are not scanned.
@@ -692,7 +693,7 @@ export async function restoreBaseline(record) {
   const provenance = await getBaselineProvenance();
   return baselineStore.restore(record, provenance);
 }
-async function getBaseline(scanId, root) {
+export async function getBaseline(scanId, root) {
   const baseline = baselineStore.get(scanId, root);
   if (!baseline) return null;
   const current = await getBaselineProvenance();
@@ -752,7 +753,8 @@ export async function scanChanged({ workspace, base_ref: baseRef = null } = {}, 
   if (scopedResult.status === 'complete') {
     // Persist the resolved scope (not just a symbolic ref) with the baseline.
     const baselineResult = { ...scopedResult, ...(after.baseCommit ? { baseRef: after.baseCommit } : {}) };
-    const baseline = rememberBaseline(snapshot.root, after.fingerprint, baselineResult, provenance);
+    const baseline = rememberBaseline(snapshot.root, after.fingerprint,
+      {...baselineResult,contentHashes:after.contentHashes}, provenance);
     const baselineContext = { scanId: baseline.scanId, workspace: baseline.workspace,
       fingerprint: baseline.fingerprint, scannerFingerprint: baseline.scannerFingerprint,
       runtimeFingerprint: baseline.runtimeFingerprint,
@@ -1031,7 +1033,7 @@ export async function verifyRemediation(workspace, baselineId, { signal, baseRef
   const nextFailures = delta.remaining.length > 0 && delta.removed.length === 0
     ? consecutiveFailures + 1 : 0;
   const currentScanId = rememberBaseline(before.root, after.fingerprint,
-    { ...current, consecutiveFailures: nextFailures }, provenanceAfter).scanId;
+    { ...current, contentHashes:after.contentHashes, baseRef:after.baseCommit||null, consecutiveFailures: nextFailures }, provenanceAfter).scanId;
   return {
     status,
     baselineId,

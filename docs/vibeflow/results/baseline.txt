@@ -1,0 +1,19 @@
+OBSERVED_ACCURACY_SUMMARY={"total":120,"tp":60,"tn":59,"fp":1,"fn":0,"precision":0.9836065573770492,"recall":1,"falsePositiveRate":0.016666666666666666,"targetsMet":true,"missed":["missing_api_auth_negative_1"],"elapsedMs":30081}
+﹣ opt-in disposable PostgreSQL migration, archive, triage, analytics and report collection (3.338667ms) # Set WORKSPACE_TEST_POSTGRES=1 with an empty local workspace_test database
+ℹ tests 546
+ℹ suites 0
+ℹ pass 536
+ℹ fail 9
+ℹ cancelled 0
+ℹ skipped 1
+ℹ todo 0
+ℹ duration_ms 134042.391481
+✖ GitHub token retrieval only uses authenticated server-owned SQL
+✖ GitHub status is authenticated, boolean only and explicitly uncacheable
+✖ frontend has no direct GitHub token ciphertext table access
+✖ review-only entitlement and token patches are NOT automatic hosted migrations
+✖ isolated DB fixtures use non-deployable file extensions
+✖ production hardening release typechecks are mandatory in CI
+✖ real deployment is not performed automatically by the phase workflow
+✖ startup database check is read-only and never grants entitlement backfills
+✖ HTTP readiness fails when required database schema is incomplete

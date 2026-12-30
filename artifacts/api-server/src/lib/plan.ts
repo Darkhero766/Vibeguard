@@ -1,3 +1,4 @@
+import { observe, CapacityError, type WebHold } from "../lib/vibeFlow";
 import { pool } from "@workspace/db";
 
 export const ADMIN_EMAIL = "nightowlclub72@gmail.com";
@@ -90,6 +91,9 @@ export async function ensurePlanForUser(userId: string): Promise<PlanSnapshot> {
     // zeroed counters, losing a scan consumed by the other request.
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [userId]);
 
+    // Counter writers use a row lock, not the initialization advisory lock.
+    // Read after taking that same lock so a snapshot cannot undo a concurrent charge.
+    await client.query("select owner from public.usage where owner=$1 for update",[userId]);
     const result = await client.query(`
       SELECT u.email,
              COALESCE(g.plan, 'free') AS plan,
@@ -161,7 +165,7 @@ export async function ensurePlanForUser(userId: string): Promise<PlanSnapshot> {
   }
 }
 
-async function consumeBucket(userId: string, bucket: "protected" | "public" | "audit"): Promise<PlanSnapshot> {
+async function consumeBucket(userId: string, bucket: "protected" | "public" | "audit", hold?: WebHold): Promise<PlanSnapshot> {
   const snapshot = await ensurePlanForUser(userId);
   const isPro = snapshot.plan === "pro";
   const limit = snapshot.unlimited ? 2000000000 : (bucket === "protected" ? snapshot.protectedScansLimit : bucket === "public" ? snapshot.publicScansLimit : snapshot.auditScansLimit);
@@ -178,7 +182,20 @@ async function consumeBucket(userId: string, bucket: "protected" | "public" | "a
   // We intentionally avoid UPDATE ... RETURNING here because the deployed API previously
   // surfaced a parser error at RETURNING. The follow-up SELECT reads the exact counters
   // written by the guarded UPDATE.
-  const update = await pool.query(`
+  const client=hold ? await pool.connect() : null;
+  const db=client??pool;
+  try {
+  if(client&&hold){
+    if(hold.owner!==userId||hold.product!==bucket)throw new CapacityError(409,"Reservation mismatch.");
+    await client.query("BEGIN");
+    // Serialize settlement with the old counter. Never replay that counter for a spent hold.
+    await client.query("select vf.prepare($1)",[userId]);
+    const locked=await client.query("select state from vf.job where owner=$1 and request_id=$2 and product=$3 for update",[userId,hold.id,bucket]);
+    if(locked.rows[0]?.state!=="held")throw new CapacityError(409,"Reservation no longer available.");
+    const spent=await client.query("select vf.meter($1,$2,$3,'consume') state",[userId,hold.id,bucket]);
+    if(spent.rows[0]?.state!=="spent")throw new CapacityError(409,"Reservation expired.");
+  }
+  const update = await db.query(`
     UPDATE public.usage
        SET ${column} = COALESCE(${column}, 0) + 1,
            scans_used = COALESCE(protected_scans_used, 0) + COALESCE(public_scans_used, 0) + COALESCE(audit_scans_used, 0) + 1,
@@ -195,7 +212,8 @@ async function consumeBucket(userId: string, bucket: "protected" | "public" | "a
     throw error;
   }
 
-  const counterResult = await pool.query(
+  if(!hold) await observe(userId,bucket);
+  const counterResult = await db.query(
     `SELECT protected_scans_used, public_scans_used, audit_scans_used
        FROM public.usage
       WHERE owner = $1
@@ -206,19 +224,24 @@ async function consumeBucket(userId: string, bucket: "protected" | "public" | "a
   const protectedUsed = Number(row.protected_scans_used ?? 0);
   const publicUsed = Number(row.public_scans_used ?? 0);
   const auditUsed = Number(row.audit_scans_used ?? 0);
+  if(client)await client.query("COMMIT");
   return { ...snapshot, scansUsed: protectedUsed + publicUsed + auditUsed, protectedScansUsed: protectedUsed, publicScansUsed: publicUsed, auditScansUsed: auditUsed };
+  }catch(error){
+    if(client)await client.query("ROLLBACK");
+    throw error;
+  }finally{client?.release()}
 }
 
-export async function consumePublicScan(userId: string): Promise<PlanSnapshot> {
-  return consumeBucket(userId, "public");
+export async function consumePublicScan(userId: string, hold?:WebHold): Promise<PlanSnapshot> {
+  return consumeBucket(userId, "public",hold);
 }
 
-export async function consumeProtectedScan(userId: string): Promise<PlanSnapshot> {
-  return consumeBucket(userId, "protected");
+export async function consumeProtectedScan(userId: string, hold?:WebHold): Promise<PlanSnapshot> {
+  return consumeBucket(userId, "protected",hold);
 }
 
-export async function consumeAuditScan(userId: string): Promise<PlanSnapshot> {
-  return consumeBucket(userId, "audit");
+export async function consumeAuditScan(userId: string, hold?:WebHold): Promise<PlanSnapshot> {
+  return consumeBucket(userId, "audit",hold);
 }
 
 // Backward-compatible name: the standalone URL scanner is the public bucket.

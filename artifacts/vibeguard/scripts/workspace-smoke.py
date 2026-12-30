@@ -42,8 +42,10 @@ def route(r):
     assert r.request.headers.get('authorization')=='Bearer test-only'
     if u.path=='/api/protection':
         return r.fulfill(json=dict(repositories=[project_fixture(p) for p in repos]))
+    if u.path=='/api/github/token/status':return r.fulfill(json=dict(connected=False))
     if u.path=='/api/github/app/repos':return r.fulfill(json=[dict(fullName=p) for p in repos])
     if u.path=='/api/foxy/account':return r.fulfill(json=dict(active=True,used=18,limit=50))
+    if u.path=='/api/foxy/devices':return r.fulfill(json=dict(devices=[],meter=None))
     if u.path.endswith('/events'):
         return r.fulfill(json=dict(repository=project_fixture(repos[0]),events=[]))
     q=parse_qs(u.query)

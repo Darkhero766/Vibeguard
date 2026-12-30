@@ -1,3 +1,4 @@
+import { devicesEnabled,FlowCards } from "@/components/FlowCards";
 import { apiUrl } from '@/lib/api';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'wouter';
@@ -45,17 +46,35 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [code, setCode] = useState('');
+  const {user}=useAuth();
+  const [revision,setRevision]=useState(0);
   async function approve() {
-    if (
-      !window.confirm(
-        'Connect only a terminal you started yourself. This replaces your previous Foxy key. Continue?',
-      )
-    )
-      return;
-    setBusy(true);
-    setMessage('');
-    setKey('');
+    if(!user||busy)return;
+    setBusy(true);setMessage('');setKey('');
     try {
+      const displayCode=code.trim().toLowerCase();
+      if(devicesEnabled){
+        const preview=await fetch(apiUrl('/api/foxy/devices/preview'),{
+          method:'POST',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000),
+          headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
+          body:JSON.stringify({code:displayCode})
+        });
+        if(preview.ok){
+          const data=await preview.json();
+          if(data.account!==user.id)throw Error();
+          if(!window.confirm('Connect your '+data.platform+' terminal to '+user.email+'? Confirm only if you started this login and the code is '+displayCode.toUpperCase()+'. This device may check and use your Foxy allowance for 30 days.'))return;
+          const response=await fetch(apiUrl('/api/foxy/devices/confirm'),{
+            method:'POST',redirect:'error',signal:AbortSignal.timeout(12000),
+            headers:{Authorization:'Bearer '+accessToken,'Content-Type':'application/json'},
+            body:JSON.stringify({code:displayCode,account:user.id,confirmed:true})
+          });
+          if(response.status!==204)throw Error();
+          setCode('');setRevision(n=>n+1);setMessage('Approved. Check your terminal. Your device will appear after connection.');
+          return;
+        }
+        if(preview.status!==410)throw Error();
+      }
+      if(!window.confirm('Connect only a terminal you started yourself. This replaces your previous Foxy key. Continue?'))return;
       const result = await fetch(apiUrl('/api/foxy/approve'), {
         method: 'POST',
         redirect: 'error',
@@ -77,7 +96,7 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
       !window.confirm(
         method === 'POST'
           ? 'Create a new 30-day key and invalidate any previous key?'
-          : 'Revoke your Foxy key on all devices?',
+          : 'Revoke the manual key everywhere? Paired devices have separate access.',
       )
     )
       return;
@@ -135,6 +154,7 @@ function FoxyAccount({ accessToken }: { accessToken: string }) {
           Connect terminal
         </button>
       </div>
+      <FlowCards token={accessToken} plan="" settings revision={revision}/>
       <p className="border-t border-black/20 pt-4">
         For manual setup, create a 30-day key. Rotating it replaces your existing key.
       </p>

@@ -3,10 +3,10 @@ import { McpServer } from '@modelcontextprotocol/server';
 import { serveStdio } from '@modelcontextprotocol/server/stdio';
 import { z } from 'zod';
 import { homedir } from 'node:os';
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { AGENTSHIELD_VERSION } from './agentshield-version.mjs';
-import { statusTool, TOOL_DEFS, authorizeWorkspace, handleMessage, resolveAuthorizedRoots, getBaselineProvenance, restoreBaseline, scanChanged, scanFull, workspaceSnapshot, fullWorkspaceSnapshot } from './agentshield-mcp-server.mjs';
+import { statusTool, TOOL_DEFS, authorizeWorkspace, handleMessage, resolveAuthorizedRoots, getBaselineProvenance, getBaseline, restoreBaseline, scanChanged, scanFull, workspaceSnapshot, fullWorkspaceSnapshot } from './agentshield-mcp-server.mjs';
 import { ScanJobQueue } from './agentshield-jobs.mjs';
 
 export function resolveJobStoreDirectory(env = process.env, home = homedir()) {
@@ -57,6 +57,66 @@ const textResult = (value, isError = false) => ({
 });
 
 export function createFoxyServer(queue, { authorizedRoots, account } = {}) {
+  // Baseline IDs come from the scanner after its workspace/content/provenance checks.
+  // Never let a tool argument supply the server receipt or a billable operation.
+  const passes=new Map();
+  const rememberPass=(id,pass)=>{
+    if(passes.size>=256)passes.delete(passes.keys().next().value);
+    passes.set(id,pass);
+  };
+  async function persist(id,pass,workspace){
+    rememberPass(id,pass);
+    if(!account?.resume)return false;
+    try {
+      const root=await authorizeWorkspace(workspace,{authorizedRoots});
+      const baseline=await getBaseline(id,root);
+      if(!baseline||baseline.stale||baseline.result.findingsTruncated)return false;
+      return await account.resume(id,root,{baseline,pass});
+    }catch{return false;}
+  }
+  // Queue completion is emitted after SQLite commit. Only a device with the
+  // original secret can settle its ticket. Interrupted claims time out in SQL.
+  const pending=new Map(), settling=new Set();
+  async function settleJob(job){
+    const receipt=pending.get(job.id);
+    if(!receipt || settling.has(job.id) ||
+      !['failed','cancelled','interrupted','completed'].includes(job.status))return;
+    settling.add(job.id);
+    const result=job.result;
+    const outcome=job.status!=='completed'||result?.status!=='complete'?'failed':
+      result.verifyAfterEdit&&result.scanId?'findings':'complete';
+    try{
+      if(!await account.finish(receipt,outcome))throw Error();
+      if(outcome==='findings')
+        await persist(result.scanId,{receipt,expires:result.baselineContext.expiresAt},job.workspace);
+      await account.ackJob?.(job.id);
+      pending.delete(job.id);
+    }catch{
+      console.error('Foxy queued settlement unconfirmed. Check usage.');
+    }finally{settling.delete(job.id);}
+  }
+  if(account?.recheck)queue.on('job',settleJob);
+  if(account?.pendingJobs){
+    let busy=false;
+    const recover=async()=>{
+      if(busy)return;
+      busy=true;
+      try{
+        for(const [id,receipt] of await account.pendingJobs()){
+          // The queue is already scoped to this device and authorized roots.
+          // Never read a workspace path supplied by a marker.
+          if(!queue.getStatus(id))continue;
+          pending.set(id,receipt);
+          await settleJob(queue.jobs.get(id));
+        }
+      }catch{console.error('Foxy recovery incomplete. Check usage.');}
+      finally{busy=false;}
+    };
+    void recover();
+    const timer=setInterval(recover,15000);
+    timer.unref();
+    queue.once("close",()=>clearInterval(timer));
+  }
   const server = new McpServer({ name: 'vibesane-agentshield', version: AGENTSHIELD_VERSION }, {
     instructions: INSTRUCTIONS,
     capabilities: { tools: {} },
@@ -67,23 +127,70 @@ export function createFoxyServer(queue, { authorizedRoots, account } = {}) {
       title: tool.title,
       description: tool.description,
       inputSchema: z.fromJSONSchema(tool.inputSchema).strict(),
-      annotations: account && ['status', 'scan_changed'].includes(tool.name)
+      annotations: account && (['status', 'scan_changed'].includes(tool.name) || (account.recheck && tool.name==='verify_remediation'))
         ? { ...tool.annotations, openWorldHint: true } : tool.annotations,
     }, async (args, context) => {
+      let held=false;
+      const receipt=account?.recheck && tool.name==='scan_changed'?randomBytes(32).toString('hex'):undefined;
       if (account && ['status', 'scan_changed'].includes(tool.name)) {
         try {
           if (tool.name === 'status') {
             const usage = await account('status', context.mcpReq.signal);
-            return textResult({ ...await statusTool(), account: usage });
+            return textResult({ ...await statusTool(), account: {...usage,...(account.accountHint?{accountPrefix:account.accountHint}:{})} });
           }
           await authorizeWorkspace(args.workspace, { signal: context.mcpReq.signal, authorizedRoots });
-          await account('consume', context.mcpReq.signal);
+          held=(await account('consume', context.mcpReq.signal,undefined,receipt))?.held===true;
         } catch (error) {
           return textResult({ status: 'UNKNOWN', note: error.message }, true);
         }
       }
+      if(account?.resume && tool.name==='verify_remediation' && !passes.has(args.baseline_id)){
+        try {
+          const root=await authorizeWorkspace(args.workspace,{authorizedRoots,signal:context.mcpReq.signal});
+          const saved=await account.resume(args.baseline_id,root);
+          if(saved){
+            const restored=await restoreBaseline(saved.baseline);
+            const active=await getBaseline(args.baseline_id,root);
+            if(restored || (active && !active.stale && active.fingerprint===saved.baseline.fingerprint))
+              rememberPass(args.baseline_id,saved.pass);
+          }
+        }catch{/* missing, corrupt or stale records cannot grant a pass */}
+      }
       const response = await handleMessage({ jsonrpc: '2.0', id: context.mcpReq.id,
         method: 'tools/call', params: { name: tool.name, arguments: args } }, { signal: context.mcpReq.signal, authorizedRoots });
+      if(account?.recheck && response?.result) {
+        const text=response.result.content?.[0];
+        let result;
+        try {result=JSON.parse(text.text);} catch {}
+        const outcome=result?.status!=='complete'?'failed':result.verifyAfterEdit&&result.scanId?'findings':'complete';
+        const settled=held && await account.finish(receipt,outcome).catch(()=>false);
+        if(held&&!settled && text?.text){
+          if(result){result.usageNotice='Capacity settlement unconfirmed. Check usage before retrying.';text.text=JSON.stringify(result);}
+          else text.text+=' Capacity settlement unconfirmed.';
+        }
+        if(settled && outcome==='findings'){
+          const persistent=await persist(result.scanId,{receipt,expires:Date.now()+Math.min(1800000,result.baselineExpiresInMs)},args.workspace);
+          result.fixPass={persistent,localRechecks:'included', reportingLimit:5, windowMinutes:30};
+          text.text=JSON.stringify(result);
+        }
+        if(tool.name==='verify_remediation' && result?.currentScanId && result.evidence?.currentFingerprint){
+          const pass=passes.get(result.baselineId);
+          if(pass && pass.expires>Date.now()){
+            const root=await authorizeWorkspace(args.workspace,{authorizedRoots});
+            const base=await getBaseline(result.baselineId,root);
+            const current=await getBaseline(result.currentScanId,root);
+            const paths=pass.paths??base?.result.findings.map(f=>f.filePath)??[];
+            const changes=paths.filter(f=>base?.result.contentHashes?.[f] && current?.result.contentHashes?.[f]
+              && base.result.contentHashes[f]!==current.result.contentHashes[f]);
+            const related=base && current && !base.stale && !current.stale && changes.length>0;
+            const persistent=related && await persist(result.currentScanId,{...pass,paths},args.workspace);
+            const revision=related && JSON.stringify([...new Set(paths)].sort().map(f=>[f,current.result.contentHashes[f]]));
+            const receiptStatus=related ? await account.recheck(pass.receipt,revision).catch(()=>'unavailable') : 'unrelated';
+            result.fixPass={persistent,localRecheck:'included',receiptStatus};
+            text.text=JSON.stringify(result);
+          }
+        }
+      }
       return response?.result || textResult({ status: 'error', note: 'Tool returned no response.' }, true);
     });
   }
@@ -104,11 +211,17 @@ export function createFoxyServer(queue, { authorizedRoots, account } = {}) {
           const snapshot = args.scope === 'full'
             ? await fullWorkspaceSnapshot(workspace, context.mcpReq.signal, authorizedRoots)
             : await workspaceSnapshot(workspace, context.mcpReq.signal, args.base_ref ?? null, authorizedRoots);
-          const admit = account ? async () => {
+          const admit = account ? async (jobId) => {
             const retryKey = args.idempotency_key
               ? JSON.stringify([workspace, args.scope ?? 'changed', args.base_ref ?? null, args.idempotency_key])
               : undefined;
-            await account('consume', context.mcpReq.signal, retryKey);
+            const receipt=account.prepareJob ? await account.prepareJob(jobId) :
+              account.recheck ? randomBytes(32).toString('hex') : undefined;
+            const decision=await account('consume',context.mcpReq.signal,retryKey,receipt);
+            if(receipt && decision?.held){
+              pending.set(jobId,receipt);
+              setTimeout(()=>pending.delete(jobId),600000).unref();
+            } else await account.ackJob?.(jobId);
           } : undefined;
           result = await queue.submit({
             ...args,
@@ -165,9 +278,11 @@ export async function serveFoxyStdio({ env = process.env } = {}) {
   }
   const baselineProvenance = await getBaselineProvenance();
   const account = await connectedAccount(env);
+  // Never import an unscoped offline queue into an authenticated device.
+  const scopedDir=account?.scope ? path.join(storeDir,account.scope) : storeDir;
   const queue = new ScanJobQueue({
-    storeDir,
-    legacyStoreDir,
+    storeDir:scopedDir,
+    legacyStoreDir:account?.scope ? scopedDir : legacyStoreDir,
     authorizedRoots,
     baselineProvenance,
     concurrency: Number(env.VIBESANE_JOB_CONCURRENCY || 2),

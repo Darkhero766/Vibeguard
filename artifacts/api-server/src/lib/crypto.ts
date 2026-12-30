@@ -10,13 +10,12 @@ function getKey(): Buffer {
       `${KEY_ENV} is not set. Generate a 64-character hex string and add it as a Replit Secret.`,
     );
   }
-  const buf = Buffer.from(raw, "hex");
-  if (buf.length !== 32) {
-    throw new Error(
-      `${KEY_ENV} must be exactly 64 hex characters (32 bytes). Got ${buf.length} bytes.`,
-    );
+  // Decode only after validating the entire string. A hex decoder alone
+  // can silently accept a valid prefix followed by malformed data.
+  if (!/^[0-9a-fA-F]{64}$/.test(raw)) {
+    throw new Error(`${KEY_ENV} must be exactly 64 hex characters (32 bytes).`);
   }
-  return buf;
+  return Buffer.from(raw, "hex");
 }
 
 /**
@@ -43,10 +42,16 @@ export function decryptToken(stored: string): string {
   const parts = stored.split(":");
   if (parts.length !== 3) throw new Error("Invalid encrypted token format");
   const [ivHex, tagHex, ctHex] = parts;
+  // Preserve the writer's 12-byte IV, 16-byte tag and whole-byte payload.
+  if (!/^[0-9a-fA-F]{24}$/.test(ivHex) ||
+      !/^[0-9a-fA-F]{32}$/.test(tagHex) ||
+      ctHex.length % 2 !== 0 || !/^[0-9a-fA-F]*$/.test(ctHex)) {
+    throw new Error("Invalid encrypted token format");
+  }
   const iv = Buffer.from(ivHex, "hex");
   const tag = Buffer.from(tagHex, "hex");
   const ct = Buffer.from(ctHex, "hex");
   const decipher = createDecipheriv(ALGORITHM, key, iv);
   decipher.setAuthTag(tag);
-  return decipher.update(ct).toString("utf8") + decipher.final("utf8");
+  return Buffer.concat([decipher.update(ct), decipher.final()]).toString("utf8");
 }
