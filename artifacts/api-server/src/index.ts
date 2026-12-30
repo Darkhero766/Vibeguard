@@ -1,7 +1,10 @@
+import { checkReleaseBoundary } from "./lib/stagingIsolation";
+import { runReportWorker } from "./lib/workspace";
 import app from "./app";
 import { logger } from "./lib/logger";
 import { ensureTables, pool } from "@workspace/db";
 
+checkReleaseBoundary();
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {
@@ -25,11 +28,27 @@ const server = app.listen(port, () => {
   logger.info({ port }, "Server listening");
 
   void ensureTables().then(() => {
-    logger.info("Database initialization completed");
+    logger.info("Database schema verified (read-only)");
+    void runReportWorker();
+    if (process.env.VIBEFLOW_SWEEP === "true") {
+      let running=false;
+      const sweep = async () => {
+        if(running)return;
+        running=true;
+        try {
+          await pool.query("select vf.sweep()");
+          const drift=await pool.query("select 1 from vf.discrepancies limit 1");
+          if(drift.rowCount)logger.error("VibeFlow reconciliation mismatch. Halt pilot enrollment.");
+        } catch { logger.error("VibeFlow reconciliation unavailable"); }
+        finally { running=false; }
+      };
+      void sweep();
+      setInterval(sweep,60_000).unref();
+    }
   }).catch((error) => {
     // ensureTables is intentionally non-fatal. Individual API operations
     // will surface database errors if the database is unavailable.
-    logger.warn({ err: error }, "Database initialization failed");
+    logger.warn({ err: error }, "Database schema verification failed");
   });
 });
 

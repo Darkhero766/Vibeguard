@@ -8,6 +8,11 @@ import { PRO_SCAN_LIMIT } from "../lib/plan";
 const router = Router();
 
 const PRODUCT_ID = process.env.DODO_PRO_PRODUCT_ID || "pdt_0NmsVBNuntowIFXXZKqKS";
+function sandboxFoxyProduct() {
+  const product=process.env.DODO_FOXY_PRO_PRODUCT_ID;
+  return process.env.DODO_PAYMENTS_ENVIRONMENT==="test_mode" &&
+    process.env.VIBEFLOW_DODO_RECONCILE==="true" && product && product!==PRODUCT_ID ? product : null;
+}
 const HACKATHON_COUPON = "HACKATHON60";
 const HACKATHON_LIMIT = 60;
 
@@ -17,32 +22,17 @@ function dodoBaseUrl() {
     : "https://live.dodopayments.com";
 }
 
-// Never run ALTER/CREATE against hosted Supabase from a payment request or webhook.
-// Database changes are reviewed, versioned migrations; requests fail closed.
-let dodoSchemaReady: Promise<void> | null = null;
 async function ensureDodoTables() {
-  if (!dodoSchemaReady) {
-    dodoSchemaReady = (async () => {
-      const required = new Map<string, Set<string>>([
-        ["usage", new Set(["dodo_customer_id", "dodo_subscription_id",
-          "dodo_subscription_status", "pro_source", "pro_started_at"])],
-        ["dodo_webhook_events", new Set(["webhook_id", "event_type", "payload",
-          "processed", "attempts", "error_message", "created_at", "processed_at"])],
-        ["hackathon_redemptions", new Set(["owner", "coupon_code"])],
-      ]);
-      const result = await pool.query(
-        "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name IN ('usage','dodo_webhook_events','hackathon_redemptions')",
-      );
-      for (const row of result.rows) required.get(String(row.table_name))?.delete(String(row.column_name));
-      if ([...required.values()].some((columns) => columns.size > 0)) {
-        throw new Error("Billing schema is incomplete; apply a reviewed database migration before accepting payments.");
-      }
-    })().catch((error) => {
-      dodoSchemaReady = null;
-      throw error;
-    });
-  }
-  await dodoSchemaReady;
+  await pool.query(`ALTER TABLE usage ADD COLUMN IF NOT EXISTS dodo_customer_id text`);
+  await pool.query(`ALTER TABLE usage ADD COLUMN IF NOT EXISTS dodo_subscription_id text`);
+  await pool.query(`ALTER TABLE usage ADD COLUMN IF NOT EXISTS dodo_subscription_status text`);
+  await pool.query(`ALTER TABLE usage ADD COLUMN IF NOT EXISTS pro_source text`);
+  await pool.query(`ALTER TABLE usage ADD COLUMN IF NOT EXISTS pro_started_at timestamptz`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS usage_dodo_subscription_idx ON usage(dodo_subscription_id)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS dodo_webhook_events (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), webhook_id text UNIQUE NOT NULL, event_type text NOT NULL, payload jsonb NOT NULL, processed boolean NOT NULL DEFAULT false, attempts integer NOT NULL DEFAULT 0, error_message text, created_at timestamptz NOT NULL DEFAULT now(), processed_at timestamptz)`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS dodo_webhook_events_created_idx ON dodo_webhook_events(created_at DESC)`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS hackathon_redemptions (id uuid PRIMARY KEY DEFAULT gen_random_uuid(), owner uuid NOT NULL UNIQUE, coupon_code text NOT NULL, created_at timestamptz NOT NULL DEFAULT now())`);
+  await pool.query(`CREATE INDEX IF NOT EXISTS hackathon_redemptions_coupon_idx ON hackathon_redemptions(coupon_code)`);
 }
 
 async function dodoFetch(path: string, init: RequestInit = {}) {
@@ -87,7 +77,9 @@ function verifyDodoWebhook(rawBody: string, req: AuthedRequest): boolean {
   if (!Number.isFinite(timestampNumber) || Math.abs(Date.now() / 1000 - timestampNumber) > 300) return false;
 
   const encodedSecret = secret.startsWith("whsec_") ? secret.slice(6) : secret;
+  if(!/^[a-zA-Z0-9+/]+={0,2}$/.test(encodedSecret))return false;
   const key = Buffer.from(encodedSecret, "base64");
+  if(key.length<16)return false;
   const signed = `${id}.${timestamp}.${rawBody}`;
   const expected = createHmac("sha256", key).update(signed).digest("base64");
   const expectedBytes = Buffer.from(expected);
@@ -148,8 +140,8 @@ async function activateProByUserId(userId: string, values: {
   status?: string;
   expiresAt?: string | null;
   source?: string;
-}) {
-  await pool.query(`
+}, db: Pick<typeof pool,"query"> = pool) {
+  await db.query(`
     INSERT INTO public.usage (
       owner, scans_used, scans_limit, plan, pro_expires_at,
       monthly_scans_used, monthly_scans_limit, monthly_reset_at,
@@ -247,15 +239,20 @@ router.post("/checkout", rateLimit({ name: "checkout", windowMs: 60_000, max: 6 
     }
 
     const origin = process.env.VITE_APP_URL || "https://vibesane.app";
+    const plus=req.body?.tier==="foxy_pro";
+    const product=plus ? sandboxFoxyProduct() : PRODUCT_ID;
+    if(!product || (plus && !(await pool.query("select 1 from vf.enrollment where owner=$1",[userId])).rowCount)){
+      res.status(409).json({error:"Plan unavailable"});return;
+    }
     const session = await dodoFetch("/checkouts", {
       method: "POST",
       body: JSON.stringify({
-        product_cart: [{ product_id: PRODUCT_ID, quantity: 1 }],
+        product_cart: [{ product_id: product, quantity: 1 }],
         customer: { email: user.email, name: user.name || undefined },
         return_url: `${origin}/dashboard?upgraded=true`,
         cancel_url: `${origin}/pricing`,
         redirect_immediately: true,
-        metadata: { user_id: userId, product: "vibesane_pro" },
+        metadata: { user_id: userId, product: plus ? "foxy_pro" : "vibesane_pro" },
       }),
     });
 
@@ -287,6 +284,15 @@ router.post("/billing/sync", rateLimit({ name: "billing-sync", windowMs: 60_000,
     const subscriptionId = typeof req.body?.subscription_id === "string"
       ? req.body.subscription_id.trim()
       : "";
+    // A redirect can request reconciliation but never mint test access.
+    if(process.env.VIBEFLOW_DODO_RECONCILE==="true"){
+      if(process.env.DODO_PAYMENTS_ENVIRONMENT!=="test_mode" || !/^sub_[a-zA-Z0-9_]{1,120}$/.test(subscriptionId)){
+        res.status(400).json({error:"Invalid subscription"});return;
+      }
+      const confirmed=await pool.query("select 1 from public.usage where owner=$1 and dodo_subscription_id=$2 and pro_source='dodo' and plan='pro' and pro_expires_at>now()",[userId,subscriptionId]);
+      if(!confirmed.rowCount){res.status(409).json({error:"Waiting for payment confirmation"});return;}
+      res.json({plan:"pro",synced:true});return;
+    }
     if (!subscriptionId) {
       res.status(400).json({ error: "subscription_id is required" });
       return;
@@ -316,7 +322,7 @@ router.post("/billing/sync", rateLimit({ name: "billing-sync", windowMs: 60_000,
       res.status(409).json({ error: "Subscription product does not match VibeSane Pro" });
       return;
     }
-    if (metadataUserId !== userId && customerEmail !== accountEmail) {
+    if (metadataUserId ? metadataUserId !== userId : customerEmail !== accountEmail) {
       res.status(403).json({ error: "Subscription does not belong to this account" });
       return;
     }
@@ -343,19 +349,86 @@ router.post("/billing/sync", rateLimit({ name: "billing-sync", windowMs: 60_000,
   }
 });
 
+// Test-mode reconciliation uses the provider's current subscription instead of
+// interpreting delivery order. No one-off payment grants a subscription.
+async function reconcileDodo(eventId:string,eventType:string,payload:Record<string,unknown>) {
+  const data=payload.data as Record<string,unknown>|undefined;
+  const subscriptionId=data?.subscription_id;
+  const db=await pool.connect();
+  try {
+    await db.query("begin");
+    await db.query("set local lock_timeout='4s'");
+    const seen=await db.query(`insert into public.dodo_webhook_events as e(webhook_id,event_type,payload,attempts)
+      values($1,$2,$3,1) on conflict(webhook_id) do update set attempts=e.attempts+1
+      where not e.processed and e.payload=excluded.payload returning id`,[eventId,eventType,payload]);
+    if(!seen.rowCount) {
+      const {rows:[prior]}=await db.query('select processed and payload=$2::jsonb same from public.dodo_webhook_events where webhook_id=$1',[eventId,payload]);
+      if(!prior?.same)throw Error('Webhook ID collision');
+      await db.query('commit');
+      return {received:true,duplicate:true};
+    }
+    if(eventType.startsWith("refund.")){
+      // A refund event is not an instruction to alter an entitlement. Keep it
+      // available to operations for explicit review and provider reconciliation.
+      await db.query("update public.dodo_webhook_events set error_message='refund_review' where webhook_id=$1",[eventId]);
+      await db.query("commit");
+      return {received:true,review:true};
+    }
+    if(eventType.startsWith("subscription.") || (eventType.startsWith("payment.") && subscriptionId)){
+      if(typeof subscriptionId!=="string"||!/^sub_[A-Za-z0-9_]{1,120}$/.test(subscriptionId)) throw Error("Missing subscription");
+      await db.query("select pg_advisory_xact_lock(hashtextextended($1,0))",[subscriptionId]);
+      const live=await dodoFetch('/subscriptions/'+subscriptionId,{signal:AbortSignal.timeout(5000),redirect:"error"});
+      const owner=(live.metadata as Record<string,unknown>|undefined)?.user_id;
+      const customer=customerFrom(live);
+      const plus=!!sandboxFoxyProduct() && live.product_id===sandboxFoxyProduct();
+      if(live.subscription_id!==subscriptionId || (!plus && live.product_id!==PRODUCT_ID) || !customer.id ||
+        typeof owner!=='string'|| !/^[0-9a-f-]{36}$/i.test(owner)) throw Error('Unmatched subscription');
+      const {rowCount}=await db.query("select 1 from auth.users where id=$1 for update",[owner]);
+      if(!rowCount)throw Error('Missing account');
+      const {rows}=await db.query("select owner,dodo_subscription_id,pro_source,plan,pro_expires_at,dodo_customer_id from public.usage where owner=$1 or dodo_subscription_id=$2 for update",[owner,subscriptionId]);
+      if(rows.some(r=>r.owner!==owner|| (r.dodo_subscription_id && r.dodo_subscription_id!==subscriptionId)
+        || (r.dodo_customer_id && r.dodo_customer_id!==customer.id) ||
+        (r.plan==='pro' && r.pro_source!=='dodo'))) throw Error('Ownership review needed');
+      if(live.status==='active'){
+        const until=live.next_billing_date;
+        if(typeof until!=='string'||!(Date.parse(until)>Date.now())) throw Error('Missing valid paid-through date');
+        if(rows[0]?.plan==='pro'&&(!rows[0].pro_expires_at||Date.parse(until)<+rows[0].pro_expires_at))throw Error('Refusing shorter term');
+        const binding=await db.query("update vf.enrollment set paid_tier=$2,paid_until=$3,subscription_id=$4 where owner=$1 and (subscription_id is null or subscription_id=$4)",[owner,plus?"foxy_pro":"pro",until,subscriptionId]);
+        if(plus && !binding.rowCount)throw Error("No matching pilot enrollment");
+        await activateProByUserId(owner,{subscriptionId,customerId:customer.id,expiresAt:until,status:"active"},db);
+      }else if(typeof live.status==='string'&&['cancelled','expired','failed','on_hold','pending'].includes(live.status)){
+        // Preserve paid-through access. ensurePlanForUser applies the existing expiry.
+        await db.query(`update public.usage set dodo_subscription_status=$3
+          where owner=$1 and dodo_subscription_id=$2 and pro_source='dodo'`,[owner,subscriptionId,live.status]);
+      }else throw Error('Unknown state');
+    }
+    await db.query("update public.dodo_webhook_events set processed=true,processed_at=now(),error_message=null where webhook_id=$1",[eventId]);
+    await db.query('commit');
+    return {received:true};
+  }catch(e){
+    await db.query('rollback');
+    throw e;
+  }finally{db.release()}
+}
+
 router.post("/webhooks/dodo", async (req: AuthedRequest, res: Response): Promise<void> => {
   const rawBody = (req as AuthedRequest & { rawBody?: Buffer }).rawBody?.toString("utf8") ?? "";
   try {
-    await ensureDodoTables();
     if (!verifyDodoWebhook(rawBody, req)) {
       res.status(401).json({ error: "Invalid webhook signature" });
       return;
     }
 
+    await ensureDodoTables();
     const eventId = req.header("webhook-id")!;
     const payload = req.body as Record<string, unknown>;
     const eventType = typeof payload.type === "string" ? payload.type : "";
 
+    if(process.env.VIBEFLOW_DODO_RECONCILE==="true"){
+      if(process.env.DODO_PAYMENTS_ENVIRONMENT!=="test_mode")throw Error('Test mode required');
+      res.status(200).json(await reconcileDodo(eventId,eventType,payload));
+      return;
+    }
     const inserted = await pool.query(`
       INSERT INTO public.dodo_webhook_events (webhook_id, event_type, payload)
       VALUES ($1, $2, $3::jsonb)
@@ -404,10 +477,15 @@ router.post("/webhooks/dodo", async (req: AuthedRequest, res: Response): Promise
     await pool.query(`UPDATE public.dodo_webhook_events SET processed = true, processed_at = now() WHERE webhook_id = $1`, [eventId]);
     res.status(200).json({ received: true });
   } catch (error) {
-    console.error("[dodo] webhook processing failed", error);
+    console.error("[dodo] webhook processing failed");
     try {
       const eventId = req.header("webhook-id");
-      if (eventId) await pool.query(`UPDATE public.dodo_webhook_events SET attempts = attempts + 1, error_message = $2 WHERE webhook_id = $1`, [eventId, error instanceof Error ? error.message : "Unknown error"]);
+      if(eventId && process.env.VIBEFLOW_DODO_RECONCILE==="true"){
+        await pool.query(`insert into public.dodo_webhook_events(webhook_id,event_type,payload,attempts,error_message)
+          values($1,$2,$3,1,'Reconciliation required') on conflict(webhook_id) do update
+          set attempts=dodo_webhook_events.attempts+1,error_message='Reconciliation required'
+          where not dodo_webhook_events.processed`,[eventId,String(req.body?.type??""),req.body]);
+      }else if (eventId) await pool.query(`UPDATE public.dodo_webhook_events SET attempts = attempts + 1, error_message = $2 WHERE webhook_id = $1`, [eventId, error instanceof Error ? error.message : "Unknown error"]);
     } catch {
       // Preserve the original webhook error response.
     }

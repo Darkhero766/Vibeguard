@@ -1,48 +1,49 @@
-## 2026-11-19 — AgentShield Week 5 launch readiness (feature branch, not deployed)
+## Foxy beta.13 owner preview
 
-- Added a dedicated AgentShield developer-preview page to the existing VibeSane web app, with desktop/mobile navigation, crawlable metadata, and explicit separation of local Claude Code integration from GitHub web scanning.
-- Fixed release-build and type-check errors in the API, including duplicated readiness routing, GitHub headers, scan types, SUE evidence typing, and proper modeling of Low static-scan severity at the API boundary.
-- Added strict frontend/backend build and TypeScript verification to Week 5 branch-only CI; existing SUE and Weeks 1–4 regressions remain mandatory.
-- Added 11 Week 5 tests and a new 48-case synthetic Next.js/Supabase evaluation, plus web-to-local demo and manual authenticated Claude Code acceptance instructions.
-- Production deployment, default-branch merge, npm publication, real Claude interaction and private beta recruitment remain unperformed and require explicit authorization.
+- Promote the verified beta.13 archive to the branded installer. Preserve the previous bootstrap at d69df9a and keep the same default command for future releases. Show browser pairing, logout and noninteractive setup on the Foxy page.
 
-## 2026-11-19
+- Include the login module in the archive and exercise the installed CLI in an isolated home with a simulated account service. Preserve login destination across browser authentication.
+- Reuse an active SQLite job before asking for another connected admission. Coalesce simultaneous keyed retries in the same worker and refuse stale terminal keys. Durable cross-process billing receipts require the separate operations rollout.
+- Allow BestOne69 as an additional publisher on the protected main workflow. Keep source, archive digest and host qualification checks.
 
-### AgentShield Week 4 — offline private-beta build and labeled accuracy assessment (feature branch)
+- Add browser pairing with a five-minute code, manual key login and local logout for macOS/Linux and current-user DPAPI storage on Windows. Host secrets take precedence. Codespaces prints a manual URL. Android/Termux remains experimental.
+- Mark unresolved Python database statements at supported receivers as partial coverage. Preserve Python offsets across comment masking. Combine matching password and generic secret alerts for single literal assignments, keeping the related rule ID.
 
-- Added 120 curated and 24 challenge synthetic labeled scanner cases with transparent confusion matrices, category-level precision, recall, and false-positive reporting.
-- Strengthened existing scanner checks for typed JWT signing keys, explicitly checked authorization guards (ignoring commented-out guards), staging environment files, browser-global privileged-key use, and quoted SQL table references; extended local SQL interpolation heuristics to string concatenation.
-- Added a versioned, locally packable npm tarball with a strict 11-file manifest, no install scripts, private-only metadata and offline installation/regression testing; no publication or distribution.
-- Added local expiring file/rule acknowledgements without suppressing findings or security gates, plus human-readable verification reporting and synthetic performance measurements.
-- Added private-beta demo fixtures, first-run instructions, feedback/bug-report templates and a fail-closed release checklist.
-- All changes remain on an isolated feature branch; no production deploy, npm publish, external pilot invitation or default-branch merge. Live authenticated Claude Code validation and pre-existing API-wide TypeScript errors remain release blockers.
+## Unreleased — Codex user registration
 
-## 2026-11-19
+- Offer one-time Codex CLI registration during interactive Bash installation inside a Git project. Preserve project setup, explicit arguments and noninteractive behavior. No release archive changes.
 
-### AgentShield Week 3 — local final gate and reliability hardening (feature branch only)
+## Foxy activity on the website
 
-- Added a Stop-time, race-aware static security gate that rescans supported Git-visible changes, including staged/unstaged/untracked files and Bash-created sources.
-- Added explicit incomplete/no-changes results, final-report coverage checks, bounded Auto-fix continuations and nonblocking Monitor/Assist behavior.
-- Hardened session locks with conservative abandoned-lock recovery, retention-based local cleanup and a 200-file metadata cap that reports partial coverage.
-- Added a unified local developer command, diagnostics, idempotent installation checks, and new safety/acceptance tests.
-- Production source routes, secrets, deployments and the default branch were not changed. Live authenticated Claude Code operation still requires acceptance testing; API-wide pre-existing TypeScript errors remain.
+- Show connected request usage and locally preview a beta.13 static recheck from a count-only link or pasted review summary. Saving the latest review on the current device is optional. The homepage links to the activity card.
 
-## 2026-11-19 — AgentShield Week 2 (feature branch)
+## Unreleased — scanner coverage
 
-- Added per-project AgentShield Monitor/Assist/Auto-fix configuration, optional parse-only verification, per-session repair state, safe Stop-hook continuation and explicit manual status/verify commands.
-- Kept repair requests bounded by attempts and elapsed time, using existing Claude Code permissions and the Week 1 scanner. No source files or secrets are persisted by the coordinator.
-- Added narrow independent JWT configuration regression verification and clearly marked unsupported dynamic security checks as unverified.
-- Extended reversible Claude Code setup with a Stop hook, added Week 2 security and hook test fixtures, documented rollback, and created read-only branch-only CI.
-- Baseline API-wide TypeScript errors remain separate from the passing AgentShield-specific and SUE regression suites. No default-branch change or deployment.
+- Show Foxy on the signed-in home dashboard and include a final static review summary in remediation responses.
+- Beta.12 candidate adds compact pre-finish MCP feedback, Python HTTPX client checks, and opt-in account keys and monthly scan admission.
+- Beta.12 candidate distinguishes empty scanner output, invalid reports, process failures and queue access errors. The public installer was promoted to beta.12 in #94.
+- Promote Foxy 0.7.0-beta.11 to the public installer after verifying the published archive.
 
-## 2026-11-19
+- Report unresolved_findings on partial or ambiguous rechecks. Reserve disappearance evidence for a clean static rescan after a detected baseline.
+- Accept the exact VS Code merge-base and Git LFS repository-format metadata in Foxy's fail-closed Git preflight. Preserve repository configuration; reject LFS filters/custom transfers and all previously blocked command-capable settings. Add Codespaces-shaped source and installed-package regression tests. New candidate package hashes must be measured before publication.
 
-### AgentShield Week 1 — local Claude Code integration (feature branch only)
+- Foxy returns repair guidance once per distinct finding rule and ready-to-use verification arguments for complete synchronous scans with findings.
+- PR review recognizes findings that follow a Git rename and still reports findings in newly copied files.
+- Public reports show the check count when available and withhold the clean verdict on partial or empty scans.
+- Foxy local qualification now runs the existing CLI output regression suite.
 
-- Reused existing API and extended VibeSane security checks for local source-file analysis without changing the GitHub scanning routes.
-- Added an independent changed-file CLI with JSON findings, explicit error exit codes, source-file limits, and a local experimental interpolated-SQL warning.
-- Added a Claude Code PostToolUse hook, reversible project-local installation, tests for vulnerable and clean fixtures, and a branch-only test workflow.
-- No production deployment, merge, or credentials change; manual and CI validation are reported separately in the AgentShield Week 1 documentation.
+- PR scanning uses the comparison merge base so target-branch changes cannot distort the baseline.
+- Homepage scans share one GitHub read between rule engines and label incomplete coverage. PR checks compare the core and extended rules and preserve the last successful baseline on scan failure. Foxy beta.9 candidate adds scoped AWS key ID detection.
+
+## Unreleased
+
+- Foxy’s product page honors the saved appearance preference and follows system theme changes.
+
+- Foxy now returns verification_incomplete when a file with a baseline finding falls outside the changed-file rescan after a commit.
+
+## 2026-12-06
+
+- Prepared Foxy beta.7 with a reproduced installer manifest pin. Release checks discover the merged candidate PR by tag SHA, compare its tree with the reviewed head and load signed benchmark evidence from a separate pinned commit. Publication and public installation remain pending.
 
 ## 2026-10-13
 
@@ -283,3 +284,26 @@ Final verification scan (Darkhero766/Vibeguard): 0 findings, 100 files scanned.
 
 Do not treat a green build alone as proof that SUE is correct. Changes must be validated at three levels: deterministic regression tests, real-world crawl/benchmark behavior, and production deployment/runtime behavior. Preserve the existing 50-check applicability contract unless a requirement is intentionally changed and covered by a new regression scenario.
 
+
+### Foxy 0.7.0-beta.9 preview preparation
+Recorded the exact release source, archive digest, package-content pin and owner-signing statement. The public installer promotion is pending publication and a clean installation test.
+
+### Foxy beta.9 owner preview
+Published and installed in clean Linux CI with the pinned archive digest. Corrected the post-install smoke command and added scoped verification evidence on the development branch.
+
+### Public installer qualification
+Added a deployed-installer MCP smoke check, cosmetic-edit regression, bounded non-progress feedback and onboarding diagnostics.
+
+### Foxy beta.10 candidate
+Reserve exact line matches before pairing moved duplicates. The preview workflow now qualifies three OS runners before publishing the digest-pinned package from its dispatch commit. The public channel stays on beta.9 pending published-asset verification.
+
+### Release qualification and product navigation
+Fixed archive inspection on Windows Git Bash, shared the revision-local occurrence key between PR and repository scans, linked the three product surfaces, and replaced static dashboard coverage percentages with observed finding counts.
+
+Promoted the published beta.10 installer and linked the qualification replay from the Foxy hero.
+
+### Verification clarity
+Foxy distinguishes an empty static recheck from a detected pattern disappearing. Added a release audit command that hashes the downloaded preview archive against the checked-in pin.
+
+### Beta.11 qualification diagnostics
+Use the full connection budget for one pinned MCP discovery probe. Record package startup time and stderr byte count without recording its contents.

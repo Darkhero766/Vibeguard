@@ -1,9 +1,17 @@
+import {flowEnabled,summary} from "../lib/vibeFlow";
 import { Router } from "express";
 import { requireAuth, type AuthedRequest } from "../middlewares/auth";
-import { adminCheck, ensurePlanForUser, PRO_REPO_LIMIT, PRO_SCAN_LIMIT } from "../lib/plan";
+import { z } from "zod";
+import { tractionSQL, customerSQL } from "../lib/adminAnalytics";
+import { ADMIN_EMAIL, FREE_SCAN_LIMIT, adminCheck, ensurePlanForUser, PRO_REPO_LIMIT, PRO_SCAN_LIMIT } from "../lib/plan";
 import { pool } from "@workspace/db";
 
 const router = Router();
+
+router.use("/admin", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
 
 async function requireAdmin(req: AuthedRequest, res: any, next: any) {
   if (!req.userId || !(await adminCheck(req.userId))) {
@@ -12,6 +20,44 @@ async function requireAdmin(req: AuthedRequest, res: any, next: any) {
   }
   next();
 }
+
+const since = z.iso.datetime().optional();
+const directory = z.object({
+  search: z.string().trim().max(254).default(""),
+  plan: z.enum(["all", "free", "pro"]).default("all"),
+  day: z.iso.date().optional(),
+  since,
+  id: z.uuid().optional(),
+  page: z.number().int().min(0).max(100000).default(0),
+}).strict();
+
+router.get("/admin/traction", requireAuth, requireAdmin, async (req, res) => {
+  const input = since.safeParse(req.query.since);
+  if (!input.success) return void res.status(400).json({ error: "Invalid timestamp" });
+  try {
+    const { rows } = await pool.query(tractionSQL, [ADMIN_EMAIL, input.data ?? null]);
+    res.json({ ...rows[0], proLimit: PRO_SCAN_LIMIT, freeLimit: FREE_SCAN_LIMIT, repoLimit: PRO_REPO_LIMIT });
+  } catch {
+    req.log.error("Could not read customer trends");
+    res.status(503).json({ error: "Customer trends unavailable" });
+  }
+});
+
+// Keep email searches out of URLs and access logs. This endpoint is read-only.
+router.post("/admin/customers", requireAuth, requireAdmin, async (req, res) => {
+  const input = directory.safeParse(req.body);
+  if (!input.success) return void res.status(400).json({ error: "Invalid customer filter" });
+  const { search, plan, day, since, id, page } = input.data;
+  try {
+    const { rows } = await pool.query(customerSQL, [
+      ADMIN_EMAIL, search, plan, day ?? null, since ?? null, id ?? null, page * 20,
+    ]);
+    res.json({ users: rows.slice(0, 20), more: rows.length > 20 });
+  } catch {
+    req.log.error("Could not read customer directory");
+    res.status(503).json({ error: "Customer directory unavailable" });
+  }
+});
 
 router.get("/admin/overview", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
   try {
@@ -90,6 +136,38 @@ router.post("/admin/users/:userId/revoke-pro", requireAuth, requireAdmin, async 
 router.get("/admin/me", requireAuth, requireAdmin, async (req: AuthedRequest, res) => {
   try { res.json(await ensurePlanForUser(req.userId!)); }
   catch { res.status(500).json({ error: "Could not load admin plan" }); }
+});
+
+// Private simulation only. Never mutate the payment provider or purchased limits.
+const adjustment=z.object({
+  owner:z.uuid(),id:z.uuid(),shared:z.int().min(-100000).max(100000),
+  energy:z.int().min(-100000).max(100000),reason:z.string().trim().min(5).max(200)
+}).strict();
+
+router.post("/admin/vibeflow/adjust", requireAuth,requireAdmin,async(req:AuthedRequest,res)=>{
+  if(!flowEnabled||process.env.VIBEFLOW_ADJUSTMENTS!=="true"||process.env.VIBEFLOW_OPERATOR_ID!==req.userId)
+    return void res.sendStatus(403);
+  const parsed=adjustment.safeParse(req.body);
+  if(!parsed.success)return void res.sendStatus(400);
+  const x=parsed.data;
+  try{
+    const {rows:[row]}=await pool.query("select vf.adjust($1,$2,$3,$4,$5,$6) applied",
+      [x.owner,x.id,req.userId,x.shared,x.energy,x.reason]);
+    res.json(row);
+  }catch{res.status(409).json({error:"Adjustment not confirmed. Reconcile before retrying."})}
+});
+router.post("/admin/vibeflow/review",requireAuth,requireAdmin,async(req,res)=>{
+  if(!flowEnabled)return void res.sendStatus(404);
+  const input=z.object({owner:z.uuid()}).strict().safeParse(req.body);
+  if(!input.success)return void res.sendStatus(400);
+  const owner=input.data.owner;
+  const meter=await summary(owner);
+  const {rows:[health]}=await pool.query(`select
+    (select count(*)::integer from vf.discrepancies where owner=$1) as drift,
+    (select count(*)::integer from vf.entry where owner=$1 and kind='deny' and occurred>now()-interval '24 hours') as denials,
+    (select count(*)::integer from vf.entry where owner=$1 and kind='expire' and occurred>now()-interval '24 hours') as expired,
+    (select count(*)::integer from public.dodo_webhook_events where not processed) as unapplied_events`,[owner]);
+  res.json({health,meter});
 });
 
 export default router;

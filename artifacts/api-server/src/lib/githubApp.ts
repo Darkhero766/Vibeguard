@@ -82,7 +82,7 @@ export async function getInstallationToken(installationId: number, forceRefresh 
   if (!forceRefresh && pending) return pending;
 
   const request = (async () => {
-    const response = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, { method: "POST", headers: githubHeaders(createAppJwt()) });
+    const response = await fetch(`https://api.github.com/app/installations/${installationId}/access_tokens`, { method: "POST", headers: githubHeaders(createAppJwt()), signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error(`GitHub installation token failed: ${response.status} ${await response.text()}`);
     const data = (await response.json()) as { token?: string; expires_at?: string };
     if (!data.token) throw new Error("GitHub did not return an installation token");

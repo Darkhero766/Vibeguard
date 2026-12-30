@@ -1,3 +1,4 @@
+import { FlowCards } from "@/components/FlowCards";
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ExternalLink, Github, Loader2, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { Link } from 'wouter';
@@ -9,7 +10,7 @@ const githubUrlPattern = /^https:\/\/github\.com\/[-A-Za-z0-9_.]+\/[-A-Za-z0-9_.
 
 type FindingSeverity = 'Critical' | 'High' | 'Medium';
 type Finding = { id: string; severity: FindingSeverity; title: string; description: string; filePath: string; line: number; check: string };
-type ScanReport = { repo: string; repoUrl: string; findings: Finding[]; filesScanned: number; scannedAt: string };
+type ScanReport = { checksRun?: number; coverageStatus?: "complete" | "partial"; repo: string; repoUrl: string; findings: Finding[]; filesScanned: number; scannedAt: string };
 
 function severityClass(severity: FindingSeverity) {
   if (severity === 'Critical') return 'border-[#e5c8c1] bg-[#f6e9e5] text-[#963f34]';
@@ -80,7 +81,7 @@ export default function PublicScanPage() {
   const critical = findings.filter((f) => f.severity === 'Critical').length;
   const high = findings.filter((f) => f.severity === 'High').length;
   const medium = findings.filter((f) => f.severity === 'Medium').length;
-  const clean = report != null && findings.length === 0;
+  const clean = report?.coverageStatus === 'complete' && report.filesScanned > 0 && findings.length === 0;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -92,7 +93,7 @@ export default function PublicScanPage() {
 
         <header className="mt-8 max-w-3xl">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">Public repository scan</p>
-          <h1 className="mt-3 text-[34px] font-bold tracking-[-0.045em] sm:text-[48px]">Scan a repository without protecting it.</h1>
+          <h1 className="mt-3 text-[34px] font-bold sm:text-[48px]">Scan a repository without protecting it.</h1>
           <p className="mt-4 max-w-2xl text-[15px] leading-7 text-muted-foreground">Paste a public GitHub URL for a one-time security scan. This result is temporary and is not added to your protected repositories or saved as repository history.</p>
         </header>
 
@@ -105,6 +106,7 @@ export default function PublicScanPage() {
             <div className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">Protected repos are unaffected</div>
           </div>
 
+        {session && <FlowCards token={session.access_token} product="public" plan="Account" />}
           <form onSubmit={runScan} className="mt-6 flex flex-col gap-3 sm:flex-row">
             <div className="relative min-w-0 flex-1">
               <Github className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} />
@@ -138,7 +140,7 @@ export default function PublicScanPage() {
               <div className="flex flex-wrap items-start justify-between gap-5">
                 <div className="min-w-0">
                   <p className="font-mono text-[10px] uppercase tracking-[0.15em] text-primary">Temporary scan result</p>
-                  <h2 className="mt-3 break-all text-[26px] font-bold tracking-[-0.035em]">{report.repo}</h2>
+                  <h2 className="mt-3 break-all text-[26px] font-bold">{report.repo}</h2>
                   <a href={report.repoUrl} target="_blank" rel="noreferrer" className="vg-focus mt-2 inline-flex max-w-full items-center gap-1.5 break-all font-mono text-[10px] text-muted-foreground underline underline-offset-4 hover:text-primary">{report.repoUrl}<ExternalLink size={11} /></a>
                 </div>
                 <div className={`flex h-14 w-14 items-center justify-center border ${clean ? 'border-[#aebe8c] bg-[#eef1e4] text-[#66763e]' : 'border-[#e5c8c1] bg-[#f6e9e5] text-[#963f34]'}`}>{clean ? <ShieldCheck size={24} /> : <ShieldAlert size={24} />}</div>
@@ -150,10 +152,11 @@ export default function PublicScanPage() {
                 <div className="bg-card p-4"><p className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">Critical</p><p className="mt-2 text-[22px] font-bold">{critical}</p></div>
                 <div className="bg-card p-4"><p className="font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">High</p><p className="mt-2 text-[22px] font-bold">{high}</p></div>
               </div>
-              <div className="mt-4 flex flex-wrap gap-2"><span className="border border-[#e7d3b3] bg-[#f8efe1] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#a06427]">{medium} medium</span><span className="border border-border bg-background px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">not saved to repository history</span></div>
+              <div className="mt-4 flex flex-wrap gap-2"><span className="border border-[#e7d3b3] bg-[#f8efe1] px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-[#a06427]">{medium} medium</span>{typeof report.checksRun === 'number' && <span className="border border-border px-2.5 py-1 font-mono text-[9px] uppercase">{report.checksRun} checks run</span>}<span className="border border-border bg-background px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] text-muted-foreground">not saved to repository history</span></div>
             </div>
 
-            {clean ? <div className="p-7 sm:p-8"><h3 className="text-[22px] font-bold">No high-signal issues found.</h3><p className="mt-2 text-[14px] leading-6 text-muted-foreground">The public repository completed its one-time scan cleanly. This report is temporary and is not turned into a protected repository.</p></div> : <>
+            {(report.coverageStatus !== "complete" || report.filesScanned === 0) && <p role="status" className="border-b border-border bg-muted p-5 text-sm">Full scan coverage could not be confirmed. Findings below apply only to the files and checks that ran.</p>}
+            {findings.length === 0 ? <div className="p-7 sm:p-8"><h3 className="text-[22px] font-bold">{clean ? 'No high-signal issues found.' : 'Coverage incomplete'}</h3><p className="mt-2 text-[14px] leading-6 text-muted-foreground">{report.filesScanned > 0 ? 'The checks that ran returned zero findings.' : 'No files were scanned.'}</p></div> : <>
               <div className="border-b border-border bg-[#f6e9e5] p-5 sm:p-6"><p className="font-mono text-[10px] uppercase tracking-[0.13em] text-[#963f34]">Security findings</p><p className="mt-2 text-[13px] text-[#7f3a31]">Review these findings now. Nothing from this public scan is added to your protected-repository history.</p></div>
               <div>{findings.map((finding) => <article key={finding.id} className="border-b border-border p-6 last:border-b-0 sm:p-7"><div className="flex flex-wrap items-center justify-between gap-3"><span className={`border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.12em] ${severityClass(finding.severity)}`}>{finding.severity}</span><span className="font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">{finding.check.replaceAll('_', ' ')}</span></div><h3 className="mt-4 text-[18px] font-bold">{finding.title}</h3><p className="mt-2 text-[13px] leading-6 text-muted-foreground">{finding.description}</p><p className="mt-5 font-mono text-[10px] text-muted-foreground"><span className="text-primary">file</span> {finding.filePath} <span className="ml-4 text-primary">line</span> {finding.line}</p></article>)}</div>
               <div className="flex flex-wrap gap-3 border-t border-border p-6 sm:p-7"><Link href="/" className="vg-button inline-flex items-center gap-2 border border-foreground bg-primary px-4 py-2.5 text-[12px] font-bold text-primary-foreground">Back to security center <ArrowRight size={14} /></Link><button type="button" onClick={() => { setReport(null); setRepoUrl(''); window.history.replaceState(null, '', '/scan-public'); }} className="vg-button inline-flex items-center gap-2 border border-border bg-card px-4 py-2.5 text-[12px] font-semibold hover:border-primary/50">Scan another public repo</button></div>

@@ -4,6 +4,13 @@
 -- production SQL security classification; this is NOT a deployable migration.
 -- NEVER point this script at a real Supabase database.
 \set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL apex.fixture = 'isolated';
+DO $$ BEGIN
+ IF current_database() <> 'foxy_apex_fixture' OR current_user <> 'postgres' THEN
+   RAISE EXCEPTION 'Disposable fixture database required';
+ END IF;
+END; $$;
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE SCHEMA auth;
@@ -84,3 +91,4 @@ END
 $do$;
 RESET ROLE;
 SELECT 'CI_PRIVILEGE_TEST_PASSED' AS result;
+ROLLBACK;

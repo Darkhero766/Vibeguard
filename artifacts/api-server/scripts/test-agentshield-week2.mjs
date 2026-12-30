@@ -2,11 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, rm, utimes, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
+import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { freshState, parseConfig, trackFile, keyForFinding, guidanceFor } from './agentshield-policy.mjs';
+import { verifyNow, readHookInput, appendStateEvent } from './agentshield-controller.mjs';
 
 const scripts = path.dirname(fileURLToPath(import.meta.url));
 const controller = path.join(scripts, 'agentshield-controller.mjs');
@@ -50,6 +53,18 @@ async function fixture(t, rel, content) {
 const fakeJWT = 'const JWT_SECRET = "' + 'Z'.repeat(36) + '";\n';
 const sqlExpression = "db.query(" + String.fromCharCode(96) + "SELECT * FROM users WHERE id = $" + "{userId}" + String.fromCharCode(96) + ");\n";
 const jsonContext = (r) => r.output?.hookSpecificOutput?.additionalContext || '';
+const pathDigest = (value) => createHash('sha256').update(String(value)).digest('hex').slice(0, 28);
+
+test('controller state event appends preserve the bounded 16-entry history invariant', () => {
+  const entry = { history: Array.from({ length: 16 }, (_, i) => ({ event: 'event-' + i, at: i })) };
+  appendStateEvent(entry, 'verification_passed', 99);
+  assert.equal(entry.history.length, 16);
+  assert.equal(entry.history[0].event, 'event-1');
+  assert.deepEqual(entry.history.at(-1), { event: 'verification_passed', at: 99 });
+  const empty = {};
+  appendStateEvent(empty, 'detected', 100);
+  assert.deepEqual(empty.history, [{ event: 'detected', at: 100 }]);
+});
 
 test('config validation defaults to monitor and rejects unsafe settings', () => {
   assert.equal(parseConfig({}).mode, 'monitor');
@@ -128,7 +143,8 @@ test('Stop hook asks once for a bounded continuation but never if already active
   await f.cmd('config', '--mode', 'auto-fix');
   await f.hook();
   const stopPayload = f.event('Stop', { stop_hook_active: false });
-  assert.match(jsonContext(await f.hook(stop, stopPayload)), /bounded continuation/);
+  const stopResult = await f.hook(stop, stopPayload);
+  assert.match(stopResult.output?.reason || jsonContext(stopResult), /bounded continuation/);
   assert.equal((await f.hook(stop, stopPayload)).output, null);
   assert.equal((await f.hook(stop, f.event('Stop', { stop_hook_active: true }))).output, null);
 });
@@ -156,10 +172,17 @@ test('SQL repair statically disappears but independent security verification sta
   assert.equal(state.output.summary.files[0].verificationState, 'unverified');
 });
 
-test('missing API authorization remains detectable until a guard is introduced', async (t) => {
+test('missing API authorization remains detectable until actual user identity is checked', async (t) => {
   const f = await fixture(t, 'app/api/orders/route.ts', "export async function POST() { return supabase.from('orders').insert({ total: 1 }); }\n");
   assert.match(jsonContext(await f.hook()), /unauthenticated_write/);
+  // A successful auth.getUser() call returns a response object even when
+  // data.user is null. This old fixture was incorrectly considered repaired.
   await writeFile(f.target, "export async function POST() { const session = await auth.getUser(); if (!session) return; return supabase.from('orders').insert({ total: 1 }); }\n");
+  await f.hook();
+  const failed = await f.cmd('status', '--session', 'test-session');
+  assert.equal(failed.output.summary.files[0].scanState, 'rescan_failed');
+  // Deny based on the actual user value, not the always-truthy wrapper.
+  await writeFile(f.target, "export async function POST() { const session = await auth.getUser(); if (!session.data.user) return; return supabase.from('orders').insert({ total: 1 }); }\n");
   assert.match(jsonContext(await f.hook()), /unverified/);
 });
 
@@ -248,6 +271,101 @@ test('time budgets and privacy retention are configured with validated limits', 
   assert.equal(r.output.configuration.privacy.retentionHours, 12);
   assert.equal(r.output.configuration.blockingSeverity, 'Medium');
   assert.equal((await f.cmd('config', '--budget-seconds', '-1')).code, 2);
+});
+
+
+
+test('legacy state-lock metadata without host and ownership token is never auto-reclaimed', async (t) => {
+  const f = await fixture(t, 'src/auth.ts', fakeJWT);
+  await f.cmd('config', '--mode', 'auto-fix', '--retention-hours', '12');
+
+  const stateDir = path.join(f.env.VIBESANE_AGENTSHIELD_STATE_HOME, pathDigest(await realpath(f.root)));
+  const stateFile = path.join(stateDir, pathDigest('test-session') + '.json');
+  const lockDir = stateFile + '.lock';
+  await mkdir(lockDir, { recursive: true });
+  const legacyOwner = JSON.stringify({ pid: 2147483000, createdAt: Date.now() - 120_000 });
+  await writeFile(path.join(lockDir, 'owner.json'), legacyOwner, { flag: 'wx' });
+  const stale = new Date(Date.now() - 120_000);
+  await utimes(lockDir, stale, stale);
+
+  const result = await f.hook();
+  assert.match(jsonContext(result), /UNKNOWN/);
+  assert.equal(await readFile(path.join(lockDir, 'owner.json'), 'utf8'), legacyOwner);
+});
+test('aged malformed state locks remain indeterminate and are never reclaimed', async (t) => {
+  const f = await fixture(t, 'src/auth.ts', fakeJWT);
+  await f.cmd('config', '--mode', 'auto-fix');
+
+  const stateDir = path.join(f.env.VIBESANE_AGENTSHIELD_STATE_HOME, pathDigest(await realpath(f.root)));
+  const stateFile = path.join(stateDir, pathDigest('test-session') + '.json');
+  const lockDir = stateFile + '.lock';
+  await mkdir(lockDir, { recursive: true });
+  const malformedOwner = '{"pid":"not-a-pid"}';
+  await writeFile(path.join(lockDir, 'owner.json'), malformedOwner, { flag: 'wx' });
+  const stale = new Date(Date.now() - 120_000);
+  await utimes(lockDir, stale, stale);
+
+  const result = await f.hook();
+  assert.match(jsonContext(result), /UNKNOWN/);
+  assert.equal(await readFile(path.join(lockDir, 'owner.json'), 'utf8'), malformedOwner);
+});
+
+
+
+test('explicit-session verify merges against state acquired after a concurrent hook update', async () => {
+  const config = parseConfig({});
+  const finding = {
+    filePath: 'src/auth.js',
+    ruleId: 'hardcoded_jwt_secret',
+    title: 'Hardcoded JWT secret',
+    severity: 'Critical',
+    count: 1,
+  };
+  const staleState = trackFile(freshState(), 'src/auth.js', [finding], config,
+    { now: 1_000, edited: true }).state;
+  let currentState = structuredClone(staleState);
+  let scanCompleted = false;
+  let staleReaderCalled = false;
+
+  const scanImpl = async () => {
+    // A hook commits a newer attempt after scan starts but before the verifier
+    // acquires the session lock.
+    currentState = trackFile(currentState, 'src/auth.js', [finding], config,
+      { now: 2_000, edited: true }).state;
+    assert.equal(currentState.files['src/auth.js'].attempts, 1);
+    scanCompleted = true;
+    return {
+      status: 'complete',
+      filesScanned: 1,
+      scannedPaths: ['src/auth.js'],
+      findings: [finding],
+    };
+  };
+  const stateReader = async () => {
+    staleReaderCalled = true;
+    return structuredClone(staleState);
+  };
+  const stateLock = async (_root, _session, _config, callback) => {
+    const result = await callback(currentState, true);
+    if (result?.state) currentState = result.state;
+    return result;
+  };
+
+  const verification = await verifyNow('/synthetic-root', {
+    session: 'test-session', changed: false, file: 'src/auth.js',
+  }, config, { scanImpl, stateReader, stateLock });
+  assert.equal(scanCompleted, true);
+  assert.equal(staleReaderCalled, false);
+  assert.equal(verification.result.files[0].attempts, 1);
+  assert.equal(currentState.files['src/auth.js'].attempts, 1);
+});
+
+test('hook input rejects UTF-8 payloads above the byte budget and stops reading', async () => {
+  const stream = new PassThrough();
+  const pending = readHookInput(stream);
+  stream.end('{"value":"' + 'é'.repeat(64_001) + '"}');
+  await assert.rejects(pending, /Hook input is too large/);
+  assert.equal(stream.destroyed, true);
 });
 
 test('prompt injection in scanned source is never repeated as repair instructions', async (t) => {

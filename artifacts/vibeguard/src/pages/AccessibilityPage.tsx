@@ -9,7 +9,7 @@ export default function AccessibilityPage() {
       <main className="mx-auto w-full max-w-[760px] flex-1 px-5 py-12 sm:px-8 sm:py-20">
         <article className="border-2 border-foreground bg-card p-6 shadow-[6px_6px_0_hsl(var(--foreground))] sm:p-9">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">VibeSane · Access</p>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight">Accessibility Statement</h1>
+          <h1 className="mt-4 text-3xl font-extrabold">Accessibility Statement</h1>
           <p className="mt-5 leading-7 text-muted-foreground">VibeSane aims to make its website usable with keyboard navigation and assistive technologies. This statement is not a claim of WCAG conformance or an accessibility certification. Automated checks cannot establish accessibility conformance on their own; meaningful evaluation also requires manual testing with keyboard navigation and screen readers.</p>
           <section className="mt-7 border-t border-border pt-6">
             <h2 className="text-lg font-bold">Report an accessibility barrier</h2>

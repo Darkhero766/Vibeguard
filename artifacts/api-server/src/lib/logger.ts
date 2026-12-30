@@ -7,6 +7,9 @@ export const logger = pino({
   redact: [
     "req.headers.authorization",
     "req.headers.cookie",
+    "req.headers['x-foxy-context']",
+    "req.body.verifier",
+    "req.body.code",
     "res.headers['set-cookie']",
   ],
   ...(isProduction

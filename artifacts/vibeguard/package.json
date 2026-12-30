@@ -5,9 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite --config vite.config.ts --host 0.0.0.0",
-    "build": "vite build --config vite.config.ts && node ./scripts/generate-seo-pages.mjs",
+    "build": "vite build --config vite.config.ts && node ./scripts/generate-seo-pages.mjs && node ./scripts/test-foxy-page.mjs",
     "serve": "vite preview --config vite.config.ts --host 0.0.0.0",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:foxy:page": "node ./scripts/test-foxy-page.mjs",
+    "test:foxy:preview": "node ./scripts/test-foxy-preview.mjs",
+    "verify:foxy:installer": "node ./scripts/verify-foxy-public-installer.mjs"
   },
   "devDependencies": {
     "@hookform/resolvers": "^3.10.0",
@@ -75,6 +78,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@sentry/react": "^11.23.0",
     "@supabase/supabase-js": "^2.110.8"
   }
 }

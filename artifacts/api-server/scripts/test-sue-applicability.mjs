@@ -2,6 +2,7 @@ import { build } from "esbuild";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import assert from "node:assert/strict";
 
 const dir=await mkdtemp(join(tmpdir(),"vibesane-sue-"));
@@ -16,7 +17,7 @@ try {
     external:["node:*"],
     logLevel:"silent"
   });
-  const {runApplicabilityAwareChecks,definitionsCount,CORE_CHECK_IDS,unverifiedPolicyRouteRelevant}=await import(outfile);
+  const {runApplicabilityAwareChecks,definitionsCount,CORE_CHECK_IDS,unverifiedPolicyRouteRelevant}=await import(pathToFileURL(outfile).href);
   assert.equal(definitionsCount(),50,"SUE must retain exactly 50 checks");
   assert.equal(CORE_CHECK_IDS.length,12,"V1 must expose exactly 12 core checks");
   assert.equal(new Set(CORE_CHECK_IDS).size,12,"Core check IDs must be unique");

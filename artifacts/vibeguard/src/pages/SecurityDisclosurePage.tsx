@@ -9,7 +9,7 @@ export default function SecurityDisclosurePage() {
       <main className="mx-auto w-full max-w-[760px] flex-1 px-5 py-12 sm:px-8 sm:py-20">
         <article className="border-2 border-foreground bg-card p-6 shadow-[6px_6px_0_hsl(var(--foreground))] sm:p-9">
           <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-primary">VibeSane · Trust</p>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight">Security Disclosure</h1>
+          <h1 className="mt-4 text-3xl font-extrabold">Security Disclosure</h1>
           <p className="mt-5 leading-7 text-muted-foreground">VibeSane welcomes responsible disclosure of suspected security vulnerabilities.</p>
           <section className="mt-7">
             <h2 className="text-lg font-bold">How to report a vulnerability</h2>

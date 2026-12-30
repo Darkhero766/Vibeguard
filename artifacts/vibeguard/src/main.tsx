@@ -9,6 +9,32 @@ import './index.css';
 // Keep the dedicated public-scan route at the entry point as a hard fallback.
 // This prevents the legacy Wouter router in AppOriginal from ever turning
 // /scan-public into its 404 page, including after repeated mobile scans.
+if (import.meta.env.VITE_SENTRY_DSN) {
+  void import('@sentry/react').then(({ init }) => init({
+    dsn: import.meta.env.VITE_SENTRY_DSN,
+    beforeBreadcrumb: () => null,
+    beforeSend(event) {
+      // Keep auth callbacks, repository names and scan contents out of telemetry.
+      return {
+        type: event.type, event_id: event.event_id, timestamp: event.timestamp, level: event.level,
+        platform: 'javascript', message: 'Unhandled frontend error',
+        exception: { values: event.exception?.values?.map(error => ({
+          type: 'ApplicationError', value: 'Frontend exception',
+          stacktrace: { frames: error.stacktrace?.frames?.flatMap(frame => {
+            try {
+              const url = new URL(frame.filename ?? '', location.origin);
+              if (url.origin === location.origin && /^\/assets\/[\w.-]+\.js$/.test(url.pathname)) {
+                return [{ filename: url.pathname, lineno: frame.lineno, colno: frame.colno }];
+              }
+            } catch { /* Ignore malformed frame URLs. */ }
+            return [];
+          }) },
+        })) },
+      };
+    },
+  })).catch(() => {});
+}
+
 const path = window.location.pathname.replace(/\/$/, '') || '/';
 const root = createRoot(document.getElementById('root')!);
 

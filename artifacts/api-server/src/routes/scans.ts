@@ -1,9 +1,12 @@
+import { reserveWeb, releaseWeb, CapacityError, type WebHold } from "../lib/vibeFlow";
+import { findingOccurrenceKey } from "../lib/findingOccurrence";
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
 import { scanPublicRepository } from "../lib/scanner";
-import { scanRepositoryViaApi } from "../lib/apiScanner";
-import { runExtendedSecurityChecksV2 } from "../lib/extendedScannerV2";
-import { TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
+import { scanApiFiles } from "../lib/apiScanner";
+import { readRepositoryFilesWithStats } from "../lib/githubRepoReader";
+import { scanExtendedFilesV2 } from "../lib/extendedScannerV2";
+import { CORE_SECURITY_CHECKS, TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
 import { optionalAuth, type AuthedRequest } from "../middlewares/auth";
 import { getGithubTokenForUser } from "../lib/github";
 import { cacheScanResult } from "../lib/scanCache";
@@ -11,7 +14,6 @@ import { ensurePlanForUser, consumePublicScan } from "../lib/plan";
 import { rateLimit } from "../middlewares/rateLimit";
 
 const router: IRouter = Router();
-const CORE_SECURITY_CHECKS = 8;
 
 function errorStatus(error: unknown): number | null {
   if (typeof error === "object" && error !== null && "status" in error) {
@@ -41,9 +43,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
         return;
       }
     } catch (error) {
-      req.log.error({ err: error }, "Could not verify account scan quota; refusing to scan.");
-      res.status(503).json({ error: "Unable to verify scan allowance. Please retry later." });
-      return;
+      req.log.warn({ err: error }, "Could not load plan; continuing scan for compatibility");
     }
   }
 
@@ -56,28 +56,41 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     }
   }
 
+  let hold:WebHold|undefined;
   try {
+    if(req.userId) hold=await reserveWeb(req.userId!,"public",req.get("Idempotency-Key"));
     let report;
-    let tokenUsed = Boolean(githubToken);
 
-    const extendedPromise = runExtendedSecurityChecksV2(parsed.data.repoUrl, githubToken);
+    let extendedFindings: ReturnType<typeof scanExtendedFilesV2> = [];
+    let extendedSucceeded = false;
+    let complete = false;
+    async function scanSnapshot(token?: string) {
+      const { owner, repo, files, coverage } = await readRepositoryFilesWithStats(parsed.data!.repoUrl, token);
+      const findings = scanApiFiles(files);
+      try {
+        extendedFindings = scanExtendedFilesV2(files);
+        extendedSucceeded = true;
+        complete = coverage.complete && files.length > 0;
+      } catch (error) {
+        req.log.warn({ err: error }, "Extended checks unavailable");
+      }
+      return { repo: owner + "/" + repo, repoUrl: parsed.data!.repoUrl, findings, filesScanned: files.length, scannedAt: new Date().toISOString() };
+    }
 
     try {
-      report = await scanRepositoryViaApi(parsed.data.repoUrl, githubToken);
+      report = await scanSnapshot(githubToken);
     } catch (firstError) {
       const status = errorStatus(firstError);
       const message = errorMessage(firstError);
       req.log.warn({ err: firstError, status }, "GitHub API scan failed; falling back to Git clone");
       try {
         report = await scanPublicRepository(parsed.data.repoUrl, githubToken);
-        tokenUsed = Boolean(githubToken);
       } catch (cloneError) {
         const cloneStatus = errorStatus(cloneError);
         const cloneMessage = errorMessage(cloneError);
         if (githubToken && (cloneStatus === 401 || cloneStatus === 403 || cloneStatus === 404)) {
           req.log.warn({ err: cloneError, status: cloneStatus }, "Authenticated Git clone failed; retrying API anonymously");
-          report = await scanRepositoryViaApi(parsed.data.repoUrl, undefined);
-          tokenUsed = false;
+          report = await scanSnapshot();
         } else {
           const wrapped = new Error(cloneMessage || message);
           Object.assign(wrapped, { status: cloneStatus ?? status ?? 502 });
@@ -86,24 +99,15 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       }
     }
 
-    let extendedFindings: Awaited<ReturnType<typeof runExtendedSecurityChecksV2>> = [];
-    let extendedSucceeded = false;
-    try {
-      extendedFindings = await extendedPromise;
-      extendedSucceeded = true;
-    } catch (extendedError) {
-      req.log.warn({ err: extendedError }, "Extended security checks failed; returning core findings");
-    }
-
     const normalizedExtended = extendedFindings.map((item) => ({
       ...item,
       severity: item.severity === "Low" ? "Medium" : item.severity,
     }));
 
-    const seen = new Set(report.findings.map((f) => `${f.filePath}:${f.line}:${f.check}:${f.title}`));
+    const seen = new Set(report.findings.map(f => findingOccurrenceKey(f)));
     const findings = [...report.findings];
     for (const item of normalizedExtended) {
-      const key = `${item.filePath}:${item.line}:${item.check}:${item.title}`;
+      const key = findingOccurrenceKey(item);
       if (!seen.has(key)) {
         seen.add(key);
         findings.push(item);
@@ -116,37 +120,19 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       findings,
       checksRun: extendedSucceeded ? TOTAL_SECURITY_CHECKS : CORE_SECURITY_CHECKS,
     };
-    // Validate output, then charge the authenticated account before returning or
-    // caching a result. A database failure or exhausted quota must not grant a free scan.
-    const response = CreateScanResponse.parse(finalReport);
+    if (complete) cacheScanResult(finalReport.repo, finalReport);
     if (req.userId) {
-      try {
-        await consumePublicScan(req.userId);
-      } catch (error) {
-        const status = errorStatus(error);
-        req.log.error({ err: error }, "Scan quota could not be recorded; refusing to deliver result.");
-        res.status(status === 429 ? 429 : 503).json({
-          error: status === 429 ? "Scan allowance exhausted. Please check your plan."
-            : "Unable to record scan usage. Please retry later.",
-        });
-        return;
-      }
+      try { await consumePublicScan(req.userId,hold); } catch (error) { if(hold)throw error;req.log.warn({ err: error }, "Could not record public scan usage"); }
     }
-    cacheScanResult(finalReport.repo, finalReport);
-    res.json(response);
+    res.json(CreateScanResponse.parse({ ...finalReport, coverageStatus: complete ? "complete" : "partial" }));
   } catch (error) {
+    await releaseWeb(hold);
+    if(error instanceof CapacityError){res.status(error.status).json({error:error.message});return;}
+    if(hold){res.status(502).json({error:"Could not confirm completion. Check usage history before retrying."});return;}
     const status = errorStatus(error);
     const message = errorMessage(error);
     req.log.error({ err: error, repoUrl: parsed.data.repoUrl, status }, "Repository scan failed");
 
-    if (status === 429) {
-      res.status(429).json({ error: "Scan allowance exhausted. Please check your plan." });
-      return;
-    }
-    if (!status && /quota|allowance|account not found|database|connection/i.test(message)) {
-      res.status(503).json({ error: "Scan allowance could not be recorded; please retry." });
-      return;
-    }
     if (status === 409 || /repository is empty|empty repository/i.test(message)) {
       res.status(422).json({ error: "This GitHub repository is empty. Add at least one committed file before scanning." });
       return;

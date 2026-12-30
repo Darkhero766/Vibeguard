@@ -1,3 +1,4 @@
+import { stagingAccess } from "./lib/stagingAccess";
 import express, { type Express, type Request } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";
@@ -26,7 +27,13 @@ app.use(
     },
   }),
 );
-app.use(cors());
+// Cache the browser's preflight permission only. The authenticated responses
+// still go through requireAuth on every read and the client uses no-store.
+const allowedOrigin=process.env.VIBESANE_DEPLOYMENT_ENV==="staging"
+  ? "https://vibesane-phase12-staging-web.onrender.com" : "*";
+app.options(["/api/protection", "/api/github/app/repos"], cors({ origin: allowedOrigin, maxAge: 300 }));
+app.options("/api/workspace/:view", cors({ origin: allowedOrigin, maxAge: 300 }));
+app.use(cors({origin:allowedOrigin}));
 app.use(
   express.json({
     limit: "2mb",
@@ -42,6 +49,7 @@ app.get("/", (_req, res) => {
   res.status(200).json({ status: "ok", service: "vibeguard-api" });
 });
 
+app.use(stagingAccess);
 app.use("/api", router);
 
 export default app;

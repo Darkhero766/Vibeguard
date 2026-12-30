@@ -1,0 +1,116 @@
+/* Shared page typography and paper texture outside the marketing hero. */
+:where(div:has(> .ws-site), div:has(> .public-bar)) {
+  background-color: hsl(var(--background));
+  background-image:
+    linear-gradient(90deg, #58402006 1px, transparent 1px),
+    linear-gradient(#58402006 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+.ws-site ~ main,
+.public-bar ~ main {
+  overflow-wrap: anywhere;
+  --page-space: clamp(56px, 7vw, 96px);
+}
+:is(.ws-site, .public-bar) ~ main :is(h1, h2, h3):not(.vg-display) {
+  font-family: var(--app-font-sans);
+  font-weight: 800;
+  letter-spacing: normal;
+  word-spacing: normal;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+.ws-site ~ main h1,
+.public-bar ~ main:not(:has(#report-example)) h1:not(.vg-display) {
+  font: 800 clamp(32px, 4vw, 46px)/1.22 var(--app-font-sans);
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+.ws-site ~ main .home-wrap {
+  width: min(1100px, calc(100% - 48px));
+}
+.ws-site ~ main .home-body {
+  --section-gap: var(--page-space);
+}
+.ws-site ~ main .settings-section {
+  background: hsl(var(--card));
+  border: 2px solid hsl(var(--foreground));
+  box-shadow: 5px 5px hsl(var(--foreground));
+  padding: clamp(18px, 3vw, 36px);
+}
+.ws-site ~ main .settings-section:target {
+  box-shadow: 5px 5px #d74231;
+}
+.settings-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding-inline: 12px;
+  border: 1px solid hsl(var(--border));
+  background: hsl(var(--card));
+}
+.settings-tabs a:hover,
+.settings-tabs a:focus-visible {
+  background: #f9cf38;
+  color: #201a17;
+}
+.dark .ws-site {
+  color: #faf7ef;
+}
+.dark .ws-site .ws-switch {
+  color: var(--ink);
+}
+.dark .ws-site #product-menu {
+  color: var(--ink);
+}
+.sue-page > section {
+  margin-top: var(--page-space);
+}
+.sue-page .sue-topline {
+  background: #201a17;
+  color: #faf7ef;
+  box-shadow: 5px 5px #e64233;
+}
+.sue-page .sue-categories article {
+  box-shadow: 5px 5px #201a17;
+}
+.sue-categories article:nth-child(1) {
+  background: #d6eadf;
+}
+.sue-categories article:nth-child(2) {
+  background: #e6e2f5;
+}
+.sue-categories article:nth-child(3) {
+  background: #faedbd;
+}
+.sue-categories article:nth-child(4) {
+  background: #f9e2d2;
+}
+.sue-categories article:nth-child(5) {
+  background: #dae6f2;
+}
+.sue-categories article:nth-child(6) {
+  background: #e0eacb;
+}
+.sue-page :is(input, button, a):focus-visible {
+  outline: 3px solid #1173ae;
+  outline-offset: 3px;
+}
+.sue-page .sue-categories p {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #493f39;
+}
+.sue-page .sue-categories h3 {
+  font-size: 22px;
+}
+.sue-page .sue-categories article > div {
+  color: #893226;
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ws-site ~ main > header,
+  .ws-site ~ main > section,
+  .settings-section {
+    animation: vg-rise 320ms ease-out backwards;
+  }
+}
