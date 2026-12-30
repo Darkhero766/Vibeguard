@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
 import { useLocation } from 'wouter';
 import OriginalApp from './AppOriginal';
 import AffiliatePage from './pages/AffiliatePage';
@@ -6,7 +6,6 @@ import AffiliateWelcomePopup from './components/AffiliateWelcomePopup';
 import SEOPage from './pages/SEOPage';
 import CheckoutPage from './pages/CheckoutPage';
 import PublicScanPage from './pages/PublicScanPage';
-import AdminPage from './pages/AdminPage';
 import SettingsPage from './pages/SettingsPage';
 import TermsPage from './pages/TermsPage';
 import AuditPage from './pages/AuditPage';
@@ -14,10 +13,11 @@ import AuditReportPage from './pages/AuditReportPage';
 import ContactPage from './pages/ContactPage';
 import SecurityDisclosurePage from './pages/SecurityDisclosurePage';
 import AccessibilityPage from './pages/AccessibilityPage';
-import AgentShieldPage from './pages/AgentShieldPage';
+import FoxyPage from './pages/FoxyPage';
 import { AuthProvider } from './contexts/AuthContext';
 import { supabase } from './lib/supabase';
 
+const AdminPage = lazy(() => import('./pages/AdminPage'));
 const REFERRAL_STORAGE_KEY = 'vs_referral_code';
 const SEO_PATHS = new Set(['/github-security-scanner','/github-protection','/vibe-coding-security','/supabase-security','/nextjs-security']);
 
@@ -28,7 +28,7 @@ function BrandMigration() {
       const nodes: Text[] = [];
       let node: Node | null;
       while ((node = walker.nextNode())) nodes.push(node as Text);
-      for (const text of nodes) if (text.nodeValue?.includes('VibeGuard')) text.nodeValue = text.nodeValue.replaceAll('VibeGuard', 'VibeSane');
+      for (const text of nodes) if (text.nodeValue?.includes('VibeGuard') && !text.parentElement?.closest('[data-preserve-text]')) text.nodeValue = text.nodeValue.replaceAll('VibeGuard', 'VibeSane');
       if (document.title.includes('VibeGuard')) document.title = document.title.replaceAll('VibeGuard', 'VibeSane');
     };
     replaceBrand();
@@ -84,9 +84,21 @@ export default function App() {
   // This prevents the one-frame low-contrast/glitched dashboard seen after
   // Settings → VibeSane navigation on mobile.
   useLayoutEffect(() => {
+    if (path === '/foxy') {
+      const preference = window.matchMedia('(prefers-color-scheme: dark)');
+      const apply = () => {
+        let theme = 'system';
+        try { theme = localStorage.getItem('vibesane-theme') ?? 'system'; } catch { /* Storage can be disabled. */ }
+        document.documentElement.classList.toggle('dark', theme === 'dark' || (theme === 'system' && preference.matches));
+      };
+      apply();
+      preference.addEventListener('change', apply);
+      return () => preference.removeEventListener('change', apply);
+    }
     if (path !== '/settings') {
       document.documentElement.classList.remove('dark');
     }
+    return undefined;
   }, [path]);
 
   if (rawPath === '/dashboard') window.history.replaceState(null, '', `/?${window.location.search.replace(/^\?/, '') || 'upgraded=true'}`);
@@ -100,10 +112,10 @@ export default function App() {
   const isAuditReportPage = path === '/audit/report';
   const isContactPage = path === '/contact';
   const isSecurityDisclosurePage = path === '/security-disclosure';
-  const isAgentShieldPage = path === '/agentshield';
   const isAccessibilityPage = path === '/accessibility';
+  const isFoxyPage = path === '/foxy';
 
-  if (isAdminPage) return <><BrandMigration /><AuthProvider><AdminPage /></AuthProvider></>;
+  if (isAdminPage) return <><BrandMigration /><AuthProvider><Suspense fallback={<p role="status">Opening dashboard…</p>}><AdminPage /></Suspense></AuthProvider></>;
   if (isCheckoutPage) return <><BrandMigration /><AuthProvider><CheckoutPage /></AuthProvider></>;
   if (isPublicScanPage) return <><BrandMigration /><AuthProvider><PublicScanPage /></AuthProvider></>;
   if (isAffiliatePage) return <><BrandMigration /><ReferralAttribution /><AuthProvider><AffiliatePage /></AuthProvider></>;
@@ -111,8 +123,8 @@ export default function App() {
   if (isTermsPage) return <><BrandMigration /><AuthProvider><TermsPage /></AuthProvider></>;
   if (isContactPage) return <><BrandMigration /><AuthProvider><ContactPage /></AuthProvider></>;
   if (isSecurityDisclosurePage) return <><BrandMigration /><AuthProvider><SecurityDisclosurePage /></AuthProvider></>;
-  if (isAgentShieldPage) return <><BrandMigration /><AuthProvider><AgentShieldPage /></AuthProvider></>;
   if (isAccessibilityPage) return <><BrandMigration /><AuthProvider><AccessibilityPage /></AuthProvider></>;
+  if (isFoxyPage) return <><BrandMigration /><AuthProvider><FoxyPage /></AuthProvider></>;
   if (isAuditReportPage) return <><BrandMigration /><AuthProvider><AuditReportPage /></AuthProvider></>;
   if (isAuditPage) return <><BrandMigration /><AuthProvider><AuditPage /></AuthProvider></>;
   if (SEO_PATHS.has(path)) return <AuthProvider><SEOPage path={path} /></AuthProvider>;

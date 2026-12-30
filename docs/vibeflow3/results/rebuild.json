@@ -1,0 +1,23 @@
+{
+  "webFiles": 30,
+  "difference": [
+    "foxy-build-meta.json"
+  ],
+  "changedKey": "generatedAt",
+  "dates": [
+    "2026-12-30T10:04:57.227Z",
+    "2026-12-30T10:08:55.369Z"
+  ],
+  "metadata": {
+    "product": "Foxy",
+    "application": "VibeSane",
+    "release": "0.7.0-beta.13",
+    "environment": "development",
+    "installEnabled": true,
+    "sourceRevision": "65d8d647d6c3aa2f93f5b76ccfd3b2066a901659"
+  },
+  "packageSHA256": "c85908118cc50f5e980fce1096f8a33d9e717610a8f498498f99e2ba4d22c69b",
+  "pnpm": "10.34.9",
+  "types": "libs + api + web passed",
+  "sue": "19 scenarios, 950 evaluations passed"
+}

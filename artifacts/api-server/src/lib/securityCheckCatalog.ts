@@ -55,4 +55,5 @@ export const SECURITY_CHECK_CATALOG = [
   { id: "command_injection", name: "Request-controlled command execution", engine: "extended" },
 ] as const;
 
+export const CORE_SECURITY_CHECKS = SECURITY_CHECK_CATALOG.filter((check) => check.engine === "core").length;
 export const TOTAL_SECURITY_CHECKS = SECURITY_CHECK_CATALOG.length;

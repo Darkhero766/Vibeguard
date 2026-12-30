@@ -1,0 +1,5 @@
+{
+  "schemaVersion": 1,
+  "policy": "Empty by default. Maintainers must verify reviewer identity and public-key ownership out of band before adding active keys. Never accept reviewer-supplied keys without independent identity verification.",
+  "reviewers": []
+}

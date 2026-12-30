@@ -41,9 +41,21 @@ export const stagingAccess: RequestHandler = async (req, res, next) => {
     return;
   }
 
+  // Device routes authenticate a challenge or opaque token downstream.
+  // Only the allowlisted browser may preview, approve or manage devices.
+  if (req.method === "POST" && process.env.FOXY_DEVICES === "true" && (
+    (path==="/api/foxy/pair" && req.body?.protocol===2) ||
+    path==="/api/foxy/devices/exchange" ||
+    (["/api/foxy/devices/refresh","/api/foxy/devices/logout"].includes(path) &&
+      /^Bearer fr_[0-9a-f]{64}$/.test(req.header("authorization")??"")) ||
+    (["/api/foxy/status","/api/foxy/consume","/api/foxy/devices/finish","/api/foxy/devices/verification"].includes(path) &&
+      /^Bearer fd_[0-9a-f]{64}$/.test(req.header("authorization")??"")))) {
+    next();
+    return;
+  }
   const expected = process.env.VIBESANE_STAGING_ACCESS_KEY ?? "";
   const actual = req.header("x-vibesane-staging-access") ?? "";
-  if (expected.length >= 32 && actual.length === expected.length &&
+  if (expected.length >= 32 && Buffer.byteLength(actual) === Buffer.byteLength(expected) &&
       timingSafeEqual(Buffer.from(actual), Buffer.from(expected))) {
     next();
     return;
@@ -123,3 +135,4 @@ export const stagingAccess: RequestHandler = async (req, res, next) => {
     forbidden(res);
   }
 };
+

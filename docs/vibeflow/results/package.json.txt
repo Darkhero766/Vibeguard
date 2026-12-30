@@ -1,0 +1,217 @@
+{
+  "status": "package_smoke_passed",
+  "version": "0.7.0-beta.13",
+  "packageSha256": "afb04dc4b0f3ab4fea3e4db9830c4963fe45b4deda401bea765d8c37092c54d1",
+  "packageBytes": 1464248,
+  "packageContentSha256": "8e8732b71b24ce03a3ee4e4c13062bf4a245fa2471929dcb74fd7c1f0a43968c",
+  "packageFileDigests": [
+    {
+      "path": "LICENSE",
+      "bytes": 11357,
+      "sha256": "b8b47e56a2de86961133492b2582000f02e5d4a285e24a015fca4b5db60588b9"
+    },
+    {
+      "path": "NOTICE",
+      "bytes": 784,
+      "sha256": "fdf9210cebe013cb32ac496e9b38aba02f697786d5fe3a2cb2408cd74655d11b"
+    },
+    {
+      "path": "README.md",
+      "bytes": 13528,
+      "sha256": "308fed69179437ad82a19ad76c915ea41598f93c07e8902bd0359b9b920e59b5"
+    },
+    {
+      "path": "THIRD_PARTY_NOTICES.txt",
+      "bytes": 35097,
+      "sha256": "c1658f7b74d7f69e255dc60375270e0dd8e1f2799143ca1b9e78b465ad4c1e46"
+    },
+    {
+      "path": "cursor-hooks.json",
+      "bytes": 163,
+      "sha256": "548d1aeaa6b360da2f14f4bc090306b1d8a0483b57af30325edd6f068cc010e5"
+    },
+    {
+      "path": "dist/agentshield.mjs",
+      "bytes": 128032,
+      "sha256": "ef07e95c41fc48a7639aad07e060686973fee365ddebcb8cef43b7c0a04f7734"
+    },
+    {
+      "path": "package.json",
+      "bytes": 895,
+      "sha256": "6354af5191a80d12f077a2fd75aac32764d19e5fc653ac597fcea680a1288d5b"
+    },
+    {
+      "path": "scripts/agentshield-account.mjs",
+      "bytes": 14716,
+      "sha256": "80b65d4b2a8185e5ccf53dff8519006e17f244dd75648435cb33b3fbeac6e224"
+    },
+    {
+      "path": "scripts/agentshield-ast-worker.cjs",
+      "bytes": 3590404,
+      "sha256": "24c0f2012aa9f11da1d08a8727638347c279929845e50912d97f350187e8c048"
+    },
+    {
+      "path": "scripts/agentshield-baselines.mjs",
+      "bytes": 6375,
+      "sha256": "183f528929b8a31d3c49d75049ce01d045c9f6a1402cf6f469fa68c3871a2c61"
+    },
+    {
+      "path": "scripts/agentshield-capabilities.mjs",
+      "bytes": 4769,
+      "sha256": "abb7b985a142de633df3d3840aa8f3755165fbbeaf3967d8ed8bf50625279c63"
+    },
+    {
+      "path": "scripts/agentshield-codex-stop.mjs",
+      "bytes": 204,
+      "sha256": "64d3025ad79afedf737bb191d5aed0c467635ef0b3925b6748776c412a3a5867"
+    },
+    {
+      "path": "scripts/agentshield-connect.mjs",
+      "bytes": 39873,
+      "sha256": "e93f72cdb3f079e664180e248599132d30519033963dd3c62e7e2b2d20bcb0e1"
+    },
+    {
+      "path": "scripts/agentshield-controller.mjs",
+      "bytes": 36388,
+      "sha256": "1abaa86119a326175ef9ce76f18d2aff9ab119d5ba03acc24fa0b7dc0076b2e1"
+    },
+    {
+      "path": "scripts/agentshield-cursor-stop.mjs",
+      "bytes": 201,
+      "sha256": "3a8962660784f19a9d542edf9d8c5e2ec0b40a4748a34a4e295a56aa1be114c3"
+    },
+    {
+      "path": "scripts/agentshield-gate.mjs",
+      "bytes": 14829,
+      "sha256": "62336dde03e77e286c9ca5de9cade33a110d6c8682549fb7218db5edfc5892d4"
+    },
+    {
+      "path": "scripts/agentshield-hook.mjs",
+      "bytes": 112,
+      "sha256": "a8d58aeb9b3bf5f0dfb7061bd8888269f783d5cf8ba2ec2a61f1fae10ce6d27c"
+    },
+    {
+      "path": "scripts/agentshield-hybrid.mjs",
+      "bytes": 12106,
+      "sha256": "75819369057104ad845d429bc764e1b9e0debc52caed1025fe39bf738ae99782"
+    },
+    {
+      "path": "scripts/agentshield-install.mjs",
+      "bytes": 4371,
+      "sha256": "227795e7a9535af71ed35bcddbe17b9e077ad060d20b785c217c64d77f0c5004"
+    },
+    {
+      "path": "scripts/agentshield-jobs-store.mjs",
+      "bytes": 47676,
+      "sha256": "adf2454780864523ee1793f95d03cf0c60454d9a8bc8b83bba3caf10be62cf90"
+    },
+    {
+      "path": "scripts/agentshield-jobs.mjs",
+      "bytes": 24736,
+      "sha256": "fbda33acd88e4e86a1a3281d78b69439fa77b7d5731ac2e746238ecf2436497c"
+    },
+    {
+      "path": "scripts/agentshield-mcp-sdk.mjs",
+      "bytes": 14993,
+      "sha256": "90c3282ae4ae5fce9e05f493ff89ca2c5dbe13aaaf8ca920d8289621b0eae80c"
+    },
+    {
+      "path": "scripts/agentshield-mcp-server.mjs",
+      "bytes": 70390,
+      "sha256": "ef4287279d9a2759c59907192b398c843ecc869c5ec8ea5ea8cc97d78dd1e849"
+    },
+    {
+      "path": "scripts/agentshield-mcp-stdio.mjs",
+      "bytes": 1568811,
+      "sha256": "2561f7b43711bd3c8cf56e521ad434f35f0981ba9c3bd3c4861ac4a823cc81cf"
+    },
+    {
+      "path": "scripts/agentshield-policy.mjs",
+      "bytes": 14096,
+      "sha256": "8d5e6e423ac9844efbe0dd28d4f225a2f79ee0461f8e6b44b79b61b67f97eca5"
+    },
+    {
+      "path": "scripts/agentshield-python.mjs",
+      "bytes": 10802,
+      "sha256": "505ed6687b417125a4273ff2822395f0ff28384513af88eeadb98abc22d4cbb0"
+    },
+    {
+      "path": "scripts/agentshield-safe-git.mjs",
+      "bytes": 17443,
+      "sha256": "dced3b3a27afd4d9ed8054466e23f0cebbfe95697b03dad911400642ff57d11d"
+    },
+    {
+      "path": "scripts/agentshield-sarif.mjs",
+      "bytes": 4926,
+      "sha256": "20b6f6d8f382c75bd2f18857e6eae425bfb17b18c0adf6c81f8395214fd15ca3"
+    },
+    {
+      "path": "scripts/agentshield-stop.mjs",
+      "bytes": 105,
+      "sha256": "794634c2038c68c76c00caec3f9f9722f992c7ccd49ee68e791dab9f78c04807"
+    },
+    {
+      "path": "scripts/agentshield-universal-install.mjs",
+      "bytes": 13107,
+      "sha256": "ba3b1634388d458ad842d32d7a28676c989e1853a9969c1156e48f6ecce20d02"
+    },
+    {
+      "path": "scripts/agentshield-verifier.mjs",
+      "bytes": 4037,
+      "sha256": "01e5ba1a523de2d5910988427f6627e02ab3c4794a418f5f251f1b98a7b73e2d"
+    },
+    {
+      "path": "scripts/agentshield-version.mjs",
+      "bytes": 141,
+      "sha256": "b0fbb6e8d80939664466a43d13c49976bb1d13399fcac5ef42de55ea0f014c55"
+    },
+    {
+      "path": "scripts/vibesane.mjs",
+      "bytes": 34110,
+      "sha256": "958350b8ac7b5570b0a9cf406d39ceffba80e0999af85f41511ddb155c362742"
+    },
+    {
+      "path": "skills/vibesane-agentshield/SKILL.md",
+      "bytes": 3496,
+      "sha256": "44c650d290341c5c7845141811b4e5c5a9686dc1800127e7055a3cedea603776"
+    }
+  ],
+  "packagedFiles": 34,
+  "checks": [
+    "build",
+    "npm-pack-manifest",
+    "isolated-offline-install",
+    "cli-help",
+    "foxy-bin-help",
+    "foxy-bin-install-dry-run-no-write",
+    "doctor",
+    "one-command-agent-connect",
+    "one-command-agent-disconnect",
+    "universal-installer-no-consent-denied",
+    "universal-installer-dry-run",
+    "universal-installer-install-and-verify",
+    "universal-installer-repeat-idempotent",
+    "universal-installer-disconnect",
+    "mcp-doctor-valid-config",
+    "mcp-doctor-malformed-config-denial",
+    "codex-init-hook",
+    "synthetic-committed-scan",
+    "codex-stop-block",
+    "codex-stop-remediation",
+    "mcp-modern-protocol",
+    "mcp-tools-list",
+    "mcp-status",
+    "mcp-scan",
+    "mcp-baseline-tools",
+    "mcp-explain-finding",
+    "mcp-workspace-boundary",
+    "mcp-queue-saturation",
+    "mcp-queued-cancellation",
+    "mcp-invalid-tool-arguments",
+    "codex-uninstall",
+    "one-command-workspace-uninstall",
+    "safe-global-update-refuses-temporary-install"
+  ],
+  "fixture": "synthetic-disposable-git-repository",
+  "published": false
+}

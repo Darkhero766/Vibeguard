@@ -1,8 +1,10 @@
+import { checkReleaseBoundary } from "./lib/stagingIsolation";
+import { runReportWorker } from "./lib/workspace";
 import app from "./app";
-import { assertStagingIsolation } from "./lib/stagingIsolation";
 import { logger } from "./lib/logger";
 import { ensureTables, pool } from "@workspace/db";
 
+checkReleaseBoundary();
 const rawPort = process.env["PORT"];
 
 if (!rawPort) {
@@ -17,14 +19,9 @@ if (Number.isNaN(port) || port <= 0) {
   throw new Error(`Invalid PORT value: "${rawPort}"`);
 }
 
-// Fail closed BEFORE opening a public staging listener when external project
-// references, database credentials or payment mode are misconfigured.
-// Production deployments bypass this guard without changing their behavior.
-assertStagingIsolation();
-
 // IMPORTANT: start listening before any external dependency work.
 // Render expects the HTTP port to become reachable quickly during deploys.
-// Database schema verification is deliberately performed in the background so a
+// Database initialization is deliberately performed in the background so a
 // slow/unreachable Supabase connection cannot make the Render deployment
 // time out before the health check can reach "/".
 const server = app.listen(port, () => {
@@ -32,10 +29,26 @@ const server = app.listen(port, () => {
 
   void ensureTables().then(() => {
     logger.info("Database schema verified (read-only)");
+    void runReportWorker();
+    if (process.env.VIBEFLOW_SWEEP === "true") {
+      let running=false;
+      const sweep = async () => {
+        if(running)return;
+        running=true;
+        try {
+          await pool.query("select vf.sweep()");
+          const drift=await pool.query("select 1 from vf.discrepancies limit 1");
+          if(drift.rowCount)logger.error("VibeFlow reconciliation mismatch. Halt pilot enrollment.");
+        } catch { logger.error("VibeFlow reconciliation unavailable"); }
+        finally { running=false; }
+      };
+      void sweep();
+      setInterval(sweep,60_000).unref();
+    }
   }).catch((error) => {
     // ensureTables is intentionally non-fatal. Individual API operations
     // will surface database errors if the database is unavailable.
-    logger.warn({ err: error }, "Database schema readiness check failed");
+    logger.warn({ err: error }, "Database schema verification failed");
   });
 });
 

@@ -77,3 +77,20 @@ export function assertStagingIsolation(env: StagingIsolationEnv = process.env): 
     fail("staging token encryption key must be a 32-byte hex secret");
   }
 }
+
+
+// This service must never become production by losing its environment flag.
+export function checkReleaseBoundary(env: StagingIsolationEnv = process.env) {
+  const stage = env.RENDER_SERVICE_ID === "srv-dbvui5afngtc73ahhu70" ||
+    env.RENDER_EXTERNAL_HOSTNAME === "vibesane-phase12-staging-api.onrender.com" ||
+    env.VIBESANE_DEPLOYMENT_ENV === "staging";
+  if (!stage) return;
+  if (env.VIBESANE_DEPLOYMENT_ENV !== "staging") throw Error("Missing staging boundary");
+  assertStagingIsolation(env);
+  const db = new URL(env.SUPABASE_DB_URL || env.DATABASE_URL!);
+  if (db.pathname !== "/postgres" || db.hash || [...db.searchParams.keys()].some(k=>k!=="pgbouncer"&&k!=="connection_limit"))
+    throw Error("Unexpected staging database options");
+  if (env.VITE_APP_URL?.replace(/\/$/,"")!=="https://vibesane-phase12-staging-web.onrender.com" ||
+      !env.DODO_PRO_PRODUCT_ID || !env.DODO_PAYMENTS_API_KEY || !env.DODO_WEBHOOK_SECRET ||
+      env.VIBEFLOW_DODO_RECONCILE!=="true") throw Error("Staging checkout must be isolated");
+}

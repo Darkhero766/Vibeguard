@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Router } from "express";
 import { pool } from "@workspace/db";
 import { encryptToken, decryptToken } from "../lib/crypto";
@@ -33,7 +34,7 @@ type MappedRepo = {
   updatedAt: string;
   description: string | null;
 };
-type CacheEntry = { repos: MappedRepo[]; cachedAt: number };
+type CacheEntry = { binding: string; repos: MappedRepo[]; cachedAt: number };
 const repoCache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -45,7 +46,7 @@ const router = Router();
  * Called by the frontend immediately after a GitHub OAuth sign-in.
  */
 router.post("/github/token", requireAuth, async (req: AuthedRequest, res): Promise<void> => {
-  const { token } = req.body as { token?: unknown };
+  const token: unknown = req.body?.token;
   if (typeof token !== "string" || !token || token.length > 512) {
     res.status(400).json({ error: "token is required" });
     return;
@@ -57,8 +58,8 @@ router.post("/github/token", requireAuth, async (req: AuthedRequest, res): Promi
     // Invalidate any cached repo list so the next fetch is fresh.
     repoCache.delete(req.userId!);
     res.json({ ok: true });
-  } catch (err) {
-    logger.error({ err }, "Token encryption/storage failed");
+  } catch {
+    logger.error("Token encryption/storage failed");
     res.status(500).json({ error: "Failed to store token" });
   }
 });
@@ -72,8 +73,8 @@ router.delete("/github/token", requireAuth, async (req: AuthedRequest, res): Pro
     await pool.query("DELETE FROM public.github_tokens WHERE owner = $1", [req.userId!]);
     repoCache.delete(req.userId!);
     res.json({ ok: true });
-  } catch (err) {
-    logger.error({ err }, "Failed to disconnect GitHub token");
+  } catch {
+    logger.error("Failed to disconnect GitHub token");
     res.status(500).json({ error: "Failed to disconnect GitHub account" });
   }
 });
@@ -91,8 +92,8 @@ router.get("/github/token/status", requireAuth, async (req: AuthedRequest, res):
       [req.userId!],
     );
     res.json({ connected: (rowCount ?? 0) > 0 });
-  } catch (error) {
-    logger.error({ err: error }, "GitHub connection status unavailable");
+  } catch {
+    logger.error("GitHub connection status unavailable");
     res.status(503).json({ error: "GitHub connection status temporarily unavailable" });
   }
 });
@@ -113,6 +114,7 @@ type GitHubApiRepo = {
  * Pass ?refresh=true to force a fresh fetch from GitHub.
  */
 router.get("/github/repos", requireAuth, async (req: AuthedRequest, res): Promise<void> => {
+  res.setHeader("Cache-Control", "no-store");
   const noConnection = {
     error: "No GitHub connection found. Sign in with GitHub to enable private repo scanning.",
   };
@@ -132,8 +134,9 @@ router.get("/github/repos", requireAuth, async (req: AuthedRequest, res): Promis
 
     // Return cached result unless ?refresh=true or cache has expired.
     const forceRefresh = req.query.refresh === "true";
+    const binding = createHash("sha256").update(row.encrypted_token).digest("hex");
     const cached = repoCache.get(req.userId!);
-    if (!forceRefresh && cached && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
+    if (!forceRefresh && cached && cached.binding === binding && Date.now() - cached.cachedAt < CACHE_TTL_MS) {
       res.json(cached.repos);
       return;
     }
@@ -143,6 +146,7 @@ router.get("/github/repos", requireAuth, async (req: AuthedRequest, res): Promis
     const response = await fetch(
       "https://api.github.com/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator",
       {
+        redirect: "error", signal: AbortSignal.timeout(15_000),
         headers: {
           Authorization: `Bearer ${githubToken}`,
           Accept: "application/vnd.github+json",
@@ -168,10 +172,11 @@ router.get("/github/repos", requireAuth, async (req: AuthedRequest, res): Promis
       description: r.description,
     }));
 
-    repoCache.set(req.userId!, { repos: mapped, cachedAt: Date.now() });
+    if (repoCache.size >= 1024) repoCache.delete(repoCache.keys().next().value!);
+    repoCache.set(req.userId!, { binding, repos: mapped, cachedAt: Date.now() });
     res.json(mapped);
-  } catch (err) {
-    logger.error({ err }, "Failed to list GitHub repos");
+  } catch {
+    logger.error("Failed to list GitHub repos");
     res.status(500).json({ error: "Failed to list repositories" });
   }
 });

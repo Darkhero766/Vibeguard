@@ -1,15 +1,17 @@
+import { reserveWeb, releaseWeb, CapacityError, type WebHold } from "../lib/vibeFlow";
+import { findingOccurrenceKey } from "../lib/findingOccurrence";
 import { Router, type IRouter } from "express";
 import { CreateScanBody, CreateScanResponse } from "@workspace/api-zod";
 import { scanPublicRepository } from "../lib/scanner";
-import { scanRepositoryViaApi } from "../lib/apiScanner";
-import { runExtendedSecurityChecksV2WithStats } from "../lib/extendedScannerV2";
-import { TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
-import { optionalAuth, requireAuth, type AuthedRequest } from "../middlewares/auth";
+import { scanApiFiles } from "../lib/apiScanner";
+import { readRepositoryFilesWithStats } from "../lib/githubRepoReader";
+import { scanExtendedFilesV2 } from "../lib/extendedScannerV2";
+import { CORE_SECURITY_CHECKS, TOTAL_SECURITY_CHECKS } from "../lib/securityCheckCatalog";
+import { optionalAuth, type AuthedRequest } from "../middlewares/auth";
 import { getGithubTokenForUser } from "../lib/github";
 import { cacheScanResult } from "../lib/scanCache";
 import { ensurePlanForUser, consumePublicScan } from "../lib/plan";
 import { rateLimit } from "../middlewares/rateLimit";
-import { normalizeScanRepositoryUrl } from "../lib/scanRepositoryUrl";
 
 const router: IRouter = Router();
 
@@ -25,44 +27,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Unknown repository scan error.";
 }
 
-/**
- * Server-authoritative allowance for the public-scanner UI.
- *
- * The persisted usage table has counters, not a public_scans_limit column.
- * Both plan limits and private admin/tester exceptions are evaluated in
- * ensurePlanForUser. Never infer entitlements from user-editable browser data.
- */
-router.get("/scans/allowance", requireAuth, async (req: AuthedRequest, res): Promise<void> => {
-  res.setHeader("Cache-Control", "no-store");
-  try {
-    const plan = await ensurePlanForUser(req.userId!);
-    res.json({
-      plan: plan.plan,
-      publicScansUsed: plan.publicScansUsed,
-      publicScansLimit: plan.publicScansLimit,
-      unlimited: plan.unlimited,
-    });
-  } catch (error) {
-    req.log.error({ err: error }, "Public scan allowance verification failed");
-    res.status(503).json({ error: "Unable to verify scan allowance. Please retry." });
-  }
-});
-
 router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), optionalAuth, async (req: AuthedRequest, res): Promise<void> => {
   const parsed = CreateScanBody.safeParse(req.body);
   if (!parsed.success) {
     req.log.warn({ errors: parsed.error.message }, "Invalid scan request");
     res.status(400).json({ error: "Enter a valid public GitHub repository URL." });
-    return;
-  }
-
-  // Validate and canonicalize before quota lookup or launching parallel API
-  // requests. A sentence-ending dot must not become a different repo name.
-  let repoUrl: string;
-  try {
-    repoUrl = normalizeScanRepositoryUrl(parsed.data.repoUrl);
-  } catch (error) {
-    res.status(400).json({ error: errorMessage(error) });
     return;
   }
 
@@ -74,9 +43,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
         return;
       }
     } catch (error) {
-      req.log.error({ err: error }, "Could not verify account scan quota; refusing to scan.");
-      res.status(503).json({ error: "Unable to verify scan allowance. Please retry later." });
-      return;
+      req.log.warn({ err: error }, "Could not load plan; continuing scan for compatibility");
     }
   }
 
@@ -89,60 +56,58 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     }
   }
 
+  let hold:WebHold|undefined;
   try {
+    if(req.userId) hold=await reserveWeb(req.userId!,"public",req.get("Idempotency-Key"));
     let report;
 
-    // Attach the rejection handler immediately. GitHub rate limits can make
-    // the extended scan reject before the core scan finishes its fallback;
-    // an unhandled rejection would otherwise terminate the Node process.
-    const extendedPromise = runExtendedSecurityChecksV2WithStats(repoUrl, githubToken)
-      .then(
-        (findings) => ({ ok: true as const, findings }),
-        (error: unknown) => ({ ok: false as const, error }),
-      );
+    let extendedFindings: ReturnType<typeof scanExtendedFilesV2> = [];
+    let extendedSucceeded = false;
+    let complete = false;
+    async function scanSnapshot(token?: string) {
+      const { owner, repo, files, coverage } = await readRepositoryFilesWithStats(parsed.data!.repoUrl, token);
+      const findings = scanApiFiles(files);
+      try {
+        extendedFindings = scanExtendedFilesV2(files);
+        extendedSucceeded = true;
+        complete = coverage.complete && files.length > 0;
+      } catch (error) {
+        req.log.warn({ err: error }, "Extended checks unavailable");
+      }
+      return { repo: owner + "/" + repo, repoUrl: parsed.data!.repoUrl, findings, filesScanned: files.length, scannedAt: new Date().toISOString() };
+    }
 
     try {
-      report = await scanRepositoryViaApi(repoUrl, githubToken);
+      report = await scanSnapshot(githubToken);
     } catch (firstError) {
       const status = errorStatus(firstError);
-      // A 404 is a missing/inaccessible repository, not a retryable API
-      // throttle. Do not attempt clone or strip OAuth credentials.
-      if (status === 404) throw firstError;
+      const message = errorMessage(firstError);
       req.log.warn({ err: firstError, status }, "GitHub API scan failed; falling back to Git clone");
       try {
-        report = await scanPublicRepository(repoUrl, githubToken);
+        report = await scanPublicRepository(parsed.data.repoUrl, githubToken);
       } catch (cloneError) {
         const cloneStatus = errorStatus(cloneError);
-        // Never downgrade an authenticated GitHub scan to anonymous.
-        // Shared cloud IPs often exhaust the smaller anonymous API limit.
-        const wrapped = new Error(errorMessage(cloneError));
-        Object.assign(wrapped, { status: cloneStatus ?? status ?? 502 });
-        throw wrapped;
+        const cloneMessage = errorMessage(cloneError);
+        if (githubToken && (cloneStatus === 401 || cloneStatus === 403 || cloneStatus === 404)) {
+          req.log.warn({ err: cloneError, status: cloneStatus }, "Authenticated Git clone failed; retrying API anonymously");
+          report = await scanSnapshot();
+        } else {
+          const wrapped = new Error(cloneMessage || message);
+          Object.assign(wrapped, { status: cloneStatus ?? status ?? 502 });
+          throw wrapped;
+        }
       }
     }
-
-    const extendedResult = await extendedPromise;
-    if (!extendedResult.ok) {
-      // A partial scan must never be presented as all security checks having
-      // passed or consume the customer's limited scan allowance.
-      req.log.warn({ err: extendedResult.error, status: errorStatus(extendedResult.error) },
-        "Extended checks unavailable; withholding incomplete repository report");
-      res.status(503).json({
-        error: "Full security scan could not finish because GitHub access is temporarily unavailable. Check your GitHub connection or retry later. No scan credit was used.",
-      });
-      return;
-    }
-    const { findings: extendedFindings, filesScanned: extendedFilesScanned } = extendedResult.findings;
 
     const normalizedExtended = extendedFindings.map((item) => ({
       ...item,
       severity: item.severity === "Low" ? "Medium" : item.severity,
     }));
 
-    const seen = new Set(report.findings.map((f) => `${f.filePath}:${f.line}:${f.check}:${f.title}`));
+    const seen = new Set(report.findings.map(f => findingOccurrenceKey(f)));
     const findings = [...report.findings];
     for (const item of normalizedExtended) {
-      const key = `${item.filePath}:${item.line}:${item.check}:${item.title}`;
+      const key = findingOccurrenceKey(item);
       if (!seen.has(key)) {
         seen.add(key);
         findings.push(item);
@@ -153,56 +118,35 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
     const finalReport = {
       ...report,
       findings,
-      // Clone fallback considers source code only, while the extended rules also
-      // analyze eligible manifests/configuration files. Report the wider coverage.
-      filesScanned: Math.max(report.filesScanned, extendedFilesScanned),
-      checksRun: TOTAL_SECURITY_CHECKS,
+      checksRun: extendedSucceeded ? TOTAL_SECURITY_CHECKS : CORE_SECURITY_CHECKS,
     };
-    // Validate output, then charge the authenticated account before returning or
-    // caching a result. A database failure or exhausted quota must not grant a free scan.
-    const response = CreateScanResponse.parse(finalReport);
+    if (complete) cacheScanResult(finalReport.repo, finalReport);
     if (req.userId) {
-      try {
-        await consumePublicScan(req.userId);
-      } catch (error) {
-        const status = errorStatus(error);
-        req.log.error({ err: error }, "Scan quota could not be recorded; refusing to deliver result.");
-        res.status(status === 429 ? 429 : 503).json({
-          error: status === 429 ? "Scan allowance exhausted. Please check your plan."
-            : "Unable to record scan usage. Please retry later.",
-        });
-        return;
-      }
+      try { await consumePublicScan(req.userId,hold); } catch (error) { if(hold)throw error;req.log.warn({ err: error }, "Could not record public scan usage"); }
     }
-    cacheScanResult(finalReport.repo, finalReport);
-    res.json(response);
+    res.json(CreateScanResponse.parse({ ...finalReport, coverageStatus: complete ? "complete" : "partial" }));
   } catch (error) {
+    await releaseWeb(hold);
+    if(error instanceof CapacityError){res.status(error.status).json({error:error.message});return;}
+    if(hold){res.status(502).json({error:"Could not confirm completion. Check usage history before retrying."});return;}
     const status = errorStatus(error);
     const message = errorMessage(error);
-    req.log.error({ err: error, repoUrl: repoUrl, status }, "Repository scan failed");
+    req.log.error({ err: error, repoUrl: parsed.data.repoUrl, status }, "Repository scan failed");
 
-    if (status === 429) {
-      res.status(429).json({ error: "Scan allowance exhausted. Please check your plan." });
-      return;
-    }
-    if (!status && /quota|allowance|account not found|database|connection/i.test(message)) {
-      res.status(503).json({ error: "Scan allowance could not be recorded; please retry." });
-      return;
-    }
     if (status === 409 || /repository is empty|empty repository/i.test(message)) {
       res.status(422).json({ error: "This GitHub repository is empty. Add at least one committed file before scanning." });
       return;
     }
     if (status === 404 || /Repository not found|does not exist|GitHub API 404/i.test(message)) {
-      res.status(404).json({ error: "Repository not found or inaccessible. Check the GitHub URL and repository permissions. No scan credit was used." });
+      res.status(404).json({ error: `Repository not found or inaccessible: ${message}` });
       return;
     }
     if (status === 403) {
-      res.status(503).json({ error: "GitHub repository access was denied or rate-limited. Verify your GitHub connection and permissions, then retry. No scan credit was used." });
+      res.status(502).json({ error: `GitHub access was denied or rate-limited: ${message}` });
       return;
     }
     if (status === 401) {
-      res.status(502).json({ error: "GitHub authorization failed. Reconnect GitHub and retry. No scan credit was used." });
+      res.status(502).json({ error: `GitHub authorization failed: ${message}` });
       return;
     }
     if (status === 413) {
@@ -210,7 +154,7 @@ router.post("/scans", rateLimit({ name: "scans", windowMs: 60_000, max: 10 }), o
       return;
     }
     if (status && status >= 500) {
-      res.status(502).json({ error: "Repository download failed temporarily. No scan credit was used." });
+      res.status(502).json({ error: `Repository download failed: ${message}` });
       return;
     }
 

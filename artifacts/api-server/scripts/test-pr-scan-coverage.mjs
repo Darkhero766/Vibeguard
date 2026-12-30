@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+const entry = fileURLToPath(new URL('../src/lib/prScanDelta.ts', import.meta.url));
+const bundle = await build({ entryPoints: [entry], bundle: true, platform: 'node', format: 'esm', write: false });
+const { scanDelta } = await import('data:text/javascript;base64,' + Buffer.from(bundle.outputFiles[0].contents).toString('base64'));
+const ancestor = 'c'.repeat(40);
+let comparisonAncestor = ancestor;
+let requestedTrees = [];
+let change='added', bad=false, n=1;
+globalThis.fetch=async url=>{
+ if(url.includes('/compare/'))return Response.json({merge_base_commit:{sha:comparisonAncestor},files:Array.from({length:n},()=>({filename:'src/config.js',status:change,previous_filename:change==='renamed'?'src/old-config.js':undefined}))});
+ if(url.includes('/git/trees/')) requestedTrees.push(url);
+ if(url.includes('/git/trees/'))return Response.json({tree:[{type:'blob',path:change==='renamed' && url.includes(ancestor)?'src/old-config.js':'src/config.js',size:80,sha:'fixture'}]});
+ if(bad)return new Response('',{status:404});
+ return Response.json({encoding:'base64',content:Buffer.from('const AWS_ACCESS_KEY_ID = "AKIA'+'A'.repeat(16)+'";').toString('base64')});
+};
+const run=()=>scanDelta('example/fixture','dummy','a'.repeat(40),'b'.repeat(40));
+assert((await run()).findings.some(f=>f.check==='hardcoded_secret'));
+change='modified';assert.equal((await run()).findings.length,0);
+assert(requestedTrees.some(url=>url.includes(ancestor)));
+assert(!requestedTrees.some(url=>url.includes('b'.repeat(40))));
+comparisonAncestor=undefined;await assert.rejects(run,/merge base/);comparisonAncestor=ancestor;
+change='renamed';assert.equal((await run()).findings.length,0);
+change='copied';assert((await run()).findings.some(f=>f.check==='hardcoded_secret'));
+change='removed';assert.equal((await run()).filesScanned,0);
+change='added';bad=true;await assert.rejects(run,/coverage/);
+n=300;await assert.rejects(run,/inventory/);console.log('PR comparison and merge-base scenarios passed');

@@ -1,0 +1,95 @@
+{
+  "privileges": [
+    "CI_TOKEN_AUDIT_LOCKDOWN_PASSED",
+    "CI_PRIVILEGE_TEST_PASSED"
+  ],
+  "burst": {
+    "clients": 20,
+    "requests": 300,
+    "held": 60,
+    "ms": 1175.0535520000003,
+    "medianMs": 889.1857849999997,
+    "p95Ms": 1158.8713939999998
+  },
+  "serial": {
+    "requests": 60,
+    "medianMs": 1.0454670000008264,
+    "p95Ms": 3.435037000000193,
+    "product": "included PR"
+  },
+  "ledger": "passed",
+  "responseRecovery": "same retry, wrong retry, superseded session and logout passed",
+  "device": "passed",
+  "newProcess": true,
+  "unrelated": "no receipt",
+  "mcp": {
+    "scan": "complete",
+    "verification": "rescan_clean",
+    "pass": {
+      "persistent": true,
+      "localRecheck": "included",
+      "receiptStatus": "included"
+    },
+    "additionalRecheckUnits": 0
+  },
+  "browser": "Chromium settings approval + dashboard 360,768,1440 light/dark",
+  "queued": "settled",
+  "packagedCli": "passed",
+  "refund": "recorded for review, access unchanged",
+  "mockedTransitions": [
+    "upgrade",
+    "ownership rejection",
+    "cancel paid through",
+    "downgrade",
+    "renewal"
+  ],
+  "dodo": "synthetic signatures and mocked provider only",
+  "admin": "denial, operator binding, audited adjustment and replay passed",
+  "web": "3 concurrent legacy + shared settlements, replay, release, included PR",
+  "reconciliationErrors": 0,
+  "rollback": "schema parked and restored",
+  "freeExhaustion": {
+    "error": "monthly_limit",
+    "reason": "energy",
+    "resets": "2027-01-01T00:00:00.000Z",
+    "alternatives": [
+      "local_scan",
+      "explain_finding",
+      "verify_remediation",
+      "previous_results"
+    ],
+    "overage": false
+  },
+  "expiry": {
+    "used": 51,
+    "plan": "free",
+    "available": 0
+  },
+  "sustained": {
+    "elapsedMs": 90033.488168,
+    "clients": 24,
+    "tenants": 12,
+    "operations": 42346,
+    "duplicates": 10595,
+    "releases": 6060,
+    "spent": [
+      3020,
+      3024,
+      0,
+      3029,
+      3027,
+      3019,
+      3024,
+      3021,
+      0,
+      3024,
+      3027,
+      3021
+    ],
+    "medianAdmissionMs": 11.338666000003286,
+    "p95AdmissionMs": 75.18175499999779,
+    "discrepancies": 0
+  },
+  "swept": 101,
+  "v3Rollback": "entries preserved"
+}

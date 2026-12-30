@@ -10,7 +10,7 @@ export async function getGithubTokenForUser(
   userId: string,
   _userJwt?: string,
 ): Promise<string | null> {
-  if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(userId)) {
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
     throw new Error("Invalid authenticated user ID");
   }
   const { rows } = await pool.query<{ encrypted_token: string }>(

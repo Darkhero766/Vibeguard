@@ -6,16 +6,18 @@ import {
   RefreshCw, ShieldCheck, ShieldOff, Terminal, Wifi, Zap, Heart
 } from 'lucide-react';
 import { motion } from 'framer-motion';
-import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, Route, Router as WouterRouter, Switch, useLocation } from 'wouter';
 import { AuthProvider, useAuth } from '@/contexts/AuthContext';
 import { supabase } from '@/lib/supabase';
 import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
+
 import { ScanProgress } from '@/components/ScanProgress';
 import { RepoPicker } from '@/components/RepoPicker';
 import { ReportEnhancements } from '@/components/ReportEnhancements';
-import { SecurityDashboard } from '@/components/SecurityDashboard';
+import { HowItWorks, ProductGuide, ReportExample } from '@/components/HomeGuide';
+const Workspace = lazy(() => import('./workspace/Workspace'));
 
 // Point the generated API client at the correct API server.
 // On Replit dev the Vite proxy handles /api → localhost:8080 so this is empty.
@@ -44,6 +46,7 @@ type Finding = {
   description: string; filePath: string; line: number; check: string;
 };
 type ScanReport = {
+  coverageStatus?: "complete" | "partial";
   repo: string; repoUrl: string; findings: Finding[];
   filesScanned: number; scannedAt: string;
 };
@@ -191,7 +194,7 @@ function FindingCard({ finding, index }: { finding: Finding; index: number }) {
           </button>
         </div>
       </div>
-      <h3 className="mt-5 max-w-2xl text-[18px] font-bold leading-snug tracking-[-0.025em] sm:text-[20px]">
+      <h3 className="mt-5 max-w-2xl text-[18px] font-bold leading-snug sm:text-[20px]">
         {finding.title}
       </h3>
       <p className="mt-2.5 max-w-2xl text-[14px] leading-6 text-muted-foreground">
@@ -216,14 +219,14 @@ function CleanResult({ report }: { report: ScanReport }) {
       <div className="flex h-10 w-10 items-center justify-center rounded-[9px] border border-[#aebe8c] bg-[#66763e]/[0.06] text-[#66763e]">
         <ShieldCheck size={21} strokeWidth={1.6} />
       </div>
-      <h2 className="mt-6 text-[24px] font-bold tracking-[-0.035em]">No high-signal issues found.</h2>
+      <h2 className="mt-6 text-[24px] font-bold">No high-signal issues found.</h2>
       <p className="mt-2.5 max-w-xl text-[14px] leading-6 text-muted-foreground">
-        VibeGuard checked all {report.filesScanned} files and did not find any of the security patterns it looks for.
+        VibeSane returned no findings from the checks completed on {report.filesScanned} files.
       </p>
       <div className="mt-6 flex flex-wrap gap-5 font-mono text-[11px] uppercase tracking-[0.1em] text-[#66763e]">
         <span>{report.filesScanned} files scanned</span>
         <span>•</span>
-        <span>clear result</span>
+        <span>{report.coverageStatus === 'complete' ? 'supported scope checked' : 'coverage unconfirmed'}</span>
       </div>
     </div>
   );
@@ -237,7 +240,7 @@ function UpgradeWall() {
       <div className="flex h-10 w-10 items-center justify-center rounded-[9px] border border-[#d4a96a] bg-[#a06427]/[0.06] text-[#a06427]">
         <ShieldOff size={20} strokeWidth={1.6} />
       </div>
-      <h2 className="mt-6 text-[22px] font-bold tracking-[-0.03em] text-foreground">
+      <h2 className="mt-6 text-[22px] font-bold text-foreground">
         You've used your free scan.
       </h2>
       <p className="mt-2.5 max-w-lg text-[14px] leading-6 text-muted-foreground">
@@ -329,7 +332,7 @@ function Report({ report, onRescan, onCopy, copied, onBack }: {
               <span className="h-1.5 w-1.5 rounded-full bg-[#66763e]" />
               scan complete
             </div>
-            <h1 className="mt-4 break-all text-[26px] font-bold leading-tight tracking-[-0.04em] sm:text-[34px]">
+            <h1 className="mt-4 break-all text-[26px] font-bold leading-tight sm:text-[34px]">
               {report.repo}
             </h1>
             <a
@@ -376,7 +379,7 @@ function Report({ report, onRescan, onCopy, copied, onBack }: {
       <BadgeSnippet report={report} />
 
       <p className="mt-8 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
-        scope: public source files · 51 security checks
+        scope: public source files · 50 security checks
       </p>
     </section>
   );
@@ -416,12 +419,12 @@ function LastScanCard({ scan, onView }: { scan: ScanReport; onView: () => void }
         <p className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
           Last scan · {formatRelativeTime(scan.scannedAt)}
         </p>
-        <p className="mt-1 truncate text-[15px] font-bold tracking-[-0.02em] text-foreground">
+        <p className="mt-1 truncate text-[15px] font-bold tracking-normal text-foreground">
           {scan.repo}
         </p>
         <p className="mt-0.5 text-[12px] text-muted-foreground">
           {total === 0
-            ? 'No issues found'
+            ? (scan.coverageStatus === 'complete' ? 'No findings in checked files' : 'No findings · coverage unconfirmed')
             : `${total} ${total === 1 ? 'finding' : 'findings'}${parts.length > 0 ? ' — ' + parts.join(', ') : ''}`}
         </p>
       </div>
@@ -442,15 +445,15 @@ function TrustBar() {
   const items = [
     { icon: <Lock size={12} strokeWidth={2} />, label: 'Read-only clone' },
     { icon: <ShieldCheck size={12} strokeWidth={2} />, label: 'No code stored' },
-    { icon: <Eye size={12} strokeWidth={2} />, label: '51 security checks' },
+    { icon: <Eye size={12} strokeWidth={2} />, label: '50 security checks' },
     { icon: <Wifi size={12} strokeWidth={2} />, label: 'Results in seconds' },
   ];
   return (
-    <div className="mt-10 flex flex-wrap items-center gap-y-3 border-t border-border pt-7">
+    <div className="mt-10 grid grid-cols-2 items-center gap-y-3 border-t border-border pt-7 lg:flex">
       {items.map((item, i) => (
         <span key={item.label} className="flex items-center">
           {i > 0 && (
-            <span className="mx-4 h-3.5 w-px bg-border/80" aria-hidden="true" />
+            <span className="mx-4 hidden h-3.5 w-px bg-border/80 lg:block" aria-hidden="true" />
           )}
           <span className="flex items-center gap-2 font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">
             <span className="text-primary">{item.icon}</span>
@@ -516,8 +519,8 @@ function ChecksGrid() {
         <span className="inline-block h-1.5 w-1.5 bg-[#f4c842]" />
         What VibeGuard catches
       </div>
-      <h2 className="vg-display mt-5 max-w-lg text-[42px] leading-[.86] tracking-[0.01em] sm:text-[64px]">
-        51 checks. The signals that actually matter.
+      <h2 className="vg-display mt-5 max-w-lg text-[42px] leading-[1.06] sm:text-[64px]">
+        50 checks. The signals that actually matter.
       </h2>
       <p className="mt-4 max-w-[520px] text-[14px] leading-6 text-[#a4aaa3]">
         Fifty focused signals across database access, secrets, injection, dependencies, containers, browser APIs, and infrastructure patterns commonly introduced by AI-assisted development.
@@ -533,8 +536,8 @@ function ChecksGrid() {
                 {check.severity}
               </span>
             </div>
-             <h3 className="mt-6 text-[15px] font-bold tracking-[-0.03em] leading-snug">{check.title}</h3>
-             <p className="mt-2 text-[12px] leading-5 text-[#a4aaa3]">{check.desc}</p>
+             <h3 className="mt-6 font-sans text-lg font-bold tracking-normal leading-snug">{check.title}</h3>
+             <p className="mt-2 text-sm leading-6 text-[#c4c7bf]">{check.desc}</p>
           </div>
         ))}
       </div>
@@ -555,11 +558,11 @@ function BottomCTA() {
       <div className="mt-5 flex h-11 w-11 items-center justify-center rounded-[10px] border border-primary/40 bg-primary/[0.08] text-primary">
         <ShieldCheck size={22} strokeWidth={1.6} />
       </div>
-      <h2 className="vg-display mt-4 max-w-xl text-[42px] leading-[.86] tracking-[0.01em] sm:text-[64px]">
+      <h2 className="vg-display mt-4 max-w-xl text-[42px] leading-[1.06] sm:text-[64px]">
         Ship with confidence.<br className="hidden sm:block" /> Catch the bugs before your users do.
       </h2>
       <p className="mt-3 max-w-lg text-[14px] leading-6 text-muted-foreground">
-        No installation. No tokens. Paste a GitHub URL and get a security report in under 30 seconds. Free for your first scan.
+        Start with a public GitHub URL. Connect the GitHub App when you want checks on new pull requests.
       </p>
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <a
@@ -576,59 +579,6 @@ function BottomCTA() {
         >
           See pricing
         </a>
-      </div>
-    </section>
-  );
-}
-
-// ─── How it works section ────────────────────────────────────────────────────
-
-function HowItWorks() {
-  const steps = [
-    {
-      icon: <Github size={22} strokeWidth={1.6} />,
-      num: '01',
-      title: 'Paste your public repo URL',
-      desc: 'Drop in any public GitHub repository URL. No installation, no tokens, no permissions needed.',
-    },
-    {
-      icon: <FileSearch size={22} strokeWidth={1.6} />,
-      num: '02',
-      title: 'We scan for six security patterns',
-      desc: 'VibeGuard checks for RLS gaps, unauthenticated database writes, client-side service_role keys, unprotected SECURITY DEFINER functions, committed .env secrets, and real credentials hidden in .env.example files.',
-    },
-    {
-      icon: <Lock size={22} strokeWidth={1.6} />,
-      num: '03',
-      title: 'Get a plain-English report',
-      desc: 'Every finding includes a clear explanation, the exact file path, and the line number so you know exactly what to fix.',
-    },
-  ];
-
-  return (
-    <section id="how-it-works" className="mt-24 border-t border-border pt-16 pb-20">
-      <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
-        <span className="inline-block h-px w-8 bg-primary" />
-        How it works
-      </div>
-      <h2 className="mt-5 max-w-lg text-[28px] font-extrabold tracking-[-0.04em] sm:text-[36px]">
-        Security checks in seconds, not sprints.
-      </h2>
-      <div className="mt-12 grid grid-cols-1 gap-6 sm:grid-cols-3">
-        {steps.map((step) => (
-          <div key={step.num} className="border border-border bg-card p-7 transition-colors hover:border-primary/30 hover:bg-primary/[0.02]">
-            <div className="flex items-start justify-between">
-              <div className="flex h-11 w-11 items-center justify-center rounded-[9px] border border-primary/40 bg-primary/[0.06] text-primary">
-                {step.icon}
-              </div>
-              <span className="text-[32px] font-black text-primary/20 tracking-tighter leading-none">
-                {step.num}
-              </span>
-            </div>
-            <h3 className="mt-5 text-[16px] font-bold tracking-[-0.02em]">{step.title}</h3>
-            <p className="mt-2 text-[13px] leading-5.5 text-muted-foreground">{step.desc}</p>
-          </div>
-        ))}
       </div>
     </section>
   );
@@ -702,7 +652,7 @@ function ScanForm({
                 type="url"
                 value={repoUrl}
                 onChange={(e) => { setRepoUrl(e.target.value); setValidationError(''); }}
-                placeholder="https://github.com/owner/repository"
+                placeholder="https://github.com/org/repo"
                 className={`vg-focus vg-block-input h-14 w-full bg-card pl-11 pr-4 text-[14px] outline-none transition-colors placeholder:text-muted-foreground/60 ${validationError ? 'border-[#b56b5c]' : 'border-foreground focus:border-primary'}`}
               />
             </div>
@@ -737,7 +687,7 @@ function ScanForm({
 
 // ─── Home page ───────────────────────────────────────────────────────────────
 
-function Home() {
+function Home({ path }: { path: string }) {
   const { user, session, usage, usageLoading, refreshUsage, hasGithubToken } = useAuth();
   const [, setLocation] = useLocation();
   const [repoUrl, setRepoUrl] = useState('');
@@ -765,7 +715,6 @@ function Home() {
   const canScan = useMemo(() => githubUrlPattern.test(repoUrl.trim()), [repoUrl]);
 
   const isUnlimited = user?.email === 'nightowlclub72@gmail.com';
-  const isAtLimit = !isUnlimited && !usageLoading && usage != null && usage.scans_used >= usage.scans_limit;
 
   // Load last scan from localStorage when user changes.
   useEffect(() => {
@@ -865,6 +814,7 @@ function Home() {
       `VibeGuard report — ${displayReport.repo}`,
       `Repository: ${displayReport.repoUrl}`,
       `Scanned: ${formatDate(displayReport.scannedAt)}`,
+      `Coverage: ${displayReport.coverageStatus ?? "unconfirmed"}`,
       `Files scanned: ${displayReport.filesScanned}`,
       '',
       displayReport.findings.length ? 'Findings:' : 'No high-signal issues found.',
@@ -879,48 +829,50 @@ function Home() {
     } catch { setCopied(false); }
   };
 
-  // Derive first name from Supabase user metadata.
-  const firstName = (
-    user?.user_metadata?.full_name?.split(' ')[0] ||
-    user?.user_metadata?.name?.split(' ')[0] ||
-    user?.email?.split('@')[0] ||
-    'there'
-  ) as string;
-
   const showLanding = !displayReport && !isScanning && !scanBlocked;
+  if ((user && showLanding && !apiError) || (!user && path !== '/')) {
+    return (
+      <Suspense fallback={<p role="status">Opening workspace…</p>}>
+        <Workspace path={path === '/' ? '/workspace' : path}
+          onLastScan={user && lastScan && prevUserIdRef.current === user.id ? handleViewLastScan : undefined} />
+      </Suspense>
+    );
+  }
 
   return (
     <div className="flex min-h-[100dvh] flex-col bg-background">
       <Nav onReset={handleReset} />
-      <main className="flex-1">
+      <main className="flex-1 overflow-x-clip">
         <div className="vg-grid pointer-events-none absolute inset-x-0 top-0 h-[340px] opacity-50" />
         <div className="relative mx-auto w-full max-w-[1040px] px-5 sm:px-8">
 
           {/* ── Landing ── */}
           {showLanding && (
-            <section className="vg-rise pb-4 pt-20 sm:pt-28">
-              <div className="relative max-w-[820px]">
+            <section className={user ? "pb-4 pt-8 sm:pt-11" : "vg-rise pb-4 pt-20 sm:pt-28"}>
+              <div className="relative">
 
-                {/* ── LOGGED-OUT: full marketing hero (unchanged) ── */}
+                {/* ── LOGGED-OUT: public homepage ── */}
                 {!user && (
                   <>
                     <div className="flex items-center gap-3 font-mono text-[10px] uppercase tracking-[0.18em] text-primary">
                       <span className="inline-block h-1.5 w-1.5 bg-primary" />
                       GitHub · source security
                     </div>
-                    <div className="pointer-events-none absolute -right-28 -top-24 hidden h-[270px] w-[480px] -rotate-[17deg] sm:block" aria-hidden="true">
-                      <div className="absolute right-0 top-8 h-5 w-[430px] bg-primary" />
-                      <div className="absolute right-[-18px] top-24 h-5 w-[430px] bg-accent" />
-                      <div className="absolute right-[-36px] top-40 h-5 w-[430px] bg-foreground" />
+                    <div className="mt-6 grid items-center gap-10 lg:grid-cols-[minmax(0,2.25fr)_1fr]">
+                      <h1 className="vg-display text-[clamp(32px,10.5vw,80px)] leading-[1.06] lg:text-[76px]">
+                        Catch security bugs<br />vibecoding tools miss<br />
+                        <span className="text-primary">before you ship.</span>
+                      </h1>
+                      <div aria-hidden="true" className="pointer-events-none hidden -rotate-[17deg] space-y-8 lg:block">
+                        <div className="h-5 bg-primary" />
+                        <div className="h-5 translate-x-4 bg-accent" />
+                        <div className="h-5 translate-x-8 bg-foreground" />
+                      </div>
                     </div>
-                    <h1 className="vg-display relative mt-6 max-w-[790px] text-[58px] leading-[.84] tracking-[0.005em] sm:text-[104px]">
-                      Catch the security bugs<br className="hidden sm:block" /> vibecoding tools miss —<br className="hidden sm:block" />
-                      <span className="text-primary">before you ship.</span>
-                    </h1>
                     <p className="mt-6 max-w-[560px] text-[16px] leading-7 text-muted-foreground sm:text-[17px]">
-                      Six high-signal checks: missing RLS policies, unauthenticated database writes, client-side service keys, unprotected SECURITY DEFINER functions, committed secrets, and exposed credentials in <code className="font-mono text-[15px] text-foreground">.env.example</code> files — all in seconds.
+                      Check your GitHub repository for exposed keys, missing database policies and unprotected writes. See which files need attention before you merge.
                     </p>
-                    <form 
+                    <form
                       onSubmit={(e) => {
                         e.preventDefault();
                         const val = new FormData(e.currentTarget).get('demo-url')?.toString();
@@ -933,52 +885,39 @@ function Home() {
                         <Github size={20} className="text-foreground/60" />
                         <input
                           name="demo-url"
+                          aria-label="GitHub repository URL"
                           type="url"
-                          placeholder="https://github.com/owner/repository"
-                          className="h-full flex-1 bg-transparent px-3 text-[15px] text-foreground placeholder:text-foreground/40 focus:outline-none"
+                          placeholder="https://github.com/org/repo"
+                          className="h-full min-w-0 flex-1 bg-transparent px-3 text-[15px] text-foreground placeholder:text-foreground/40 focus:outline-none"
                         />
                         <button
                           type="submit"
-                          className="vg-button h-full border-l-2 border-foreground bg-primary px-8 text-[15px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
+                          className="vg-button h-full shrink-0 border-l-2 border-foreground bg-primary px-4 sm:px-8 text-[15px] font-bold text-primary-foreground transition-colors hover:bg-primary/90"
                         >
                           Scan
                         </button>
                       </div>
                       <p className="mt-2 text-[12px] text-muted-foreground">
-                        Free for logged-out preview · sign up for full results
+                        Sign up to scan this repository and view the report.
                       </p>
                     </form>
                     <div className="mt-8 flex flex-wrap items-center gap-3">
                       <Link
                         href="/auth?mode=signup"
-                        className="vg-button vg-focus inline-flex items-center gap-3 border border-primary bg-primary px-5 py-3.5 text-[13px] font-bold text-primary-foreground hover:bg-primary/90"
+                        className="vg-button vg-focus inline-flex items-center gap-2 border border-primary bg-primary px-3 sm:px-5 py-3.5 text-[13px] font-bold text-primary-foreground hover:bg-primary/90"
                       >
                         <KeyRound size={16} strokeWidth={2} />
-                        Sign up to scan — it's free
+                        Sign up free
                         <ArrowRight size={15} />
                       </Link>
                       <Link
                         href="/auth?mode=signin"
-                        className="vg-button vg-focus border border-border bg-card px-5 py-3.5 text-[13px] font-semibold text-foreground hover:border-primary/50"
+                        className="vg-button vg-focus border border-border bg-card px-3 sm:px-5 py-3.5 text-[13px] font-semibold text-foreground hover:border-primary/50"
                       >
                         Sign in
                       </Link>
                     </div>
                   </>
-                )}
-
-                {/* ── LOGGED-IN: security command center ── */}
-                {user && (
-                  <SecurityDashboard
-                    firstName={firstName}
-                    lastScan={lastScan}
-                    usage={usage}
-                    isAtLimit={isAtLimit}
-                    onViewLastScan={handleViewLastScan}
-                    onProtect={() => {
-                      document.getElementById('repo-url')?.focus();
-                    }}
-                  />
                 )}
 
                 {apiError && (
@@ -995,11 +934,15 @@ function Home() {
                 )}
               </div>
 
-              <TrustBar />
-              <ChecksGrid />
-              <HowItWorks />
-              {/* BottomCTA only for logged-out visitors */}
-              {!user && <BottomCTA />}
+              {!user && <><TrustBar /><ChecksGrid /></>}
+              {!user && <HowItWorks />}
+              {!user && (
+                <>
+                  <ReportExample />
+                  <ProductGuide />
+                  <BottomCTA />
+                </>
+              )}
             </section>
           )}
 
@@ -1015,7 +958,10 @@ function Home() {
 
           {/* ── Results ── */}
           {displayReport && !isScanning && (
-            <Report copied={copied} onCopy={handleCopy} onRescan={handleRescan} report={displayReport} onBack={handleReset} />
+            <div>
+              {displayReport.coverageStatus !== 'complete' && <p role="status" className="border border-border bg-muted p-4 text-sm">Coverage is incomplete or unconfirmed. Review omitted files before relying on this result.</p>}
+              <Report copied={copied} onCopy={handleCopy} onRescan={handleRescan} report={displayReport} onBack={handleReset} />
+            </div>
           )}
         </div>
       </main>
@@ -1026,10 +972,21 @@ function Home() {
 
 // ─── Router ──────────────────────────────────────────────────────────────────
 
+function AccountHome({ path }: { path: string }) {
+  const { user, authLoading } = useAuth();
+  if (authLoading) return <p role="status" className="sr-only">Loading workspace…</p>;
+  return <Home key={user?.id ?? "guest"} path={path} />;
+}
+
 function Router() {
+  const [location] = useLocation();
+  const path = location.replace(/\/$/, '') || '/';
+  if (path === '/dashboard') return <AccountHome path="/" />;
+  if (path === '/' || path === '/workspace' || path.startsWith('/workspace/')) {
+    return <AccountHome path={path} />;
+  }
   return (
     <Switch>
-      <Route path="/" component={Home} />
       <Route path="/auth" component={AuthPage} />
       <Route path="/pricing" component={PricingPage} />
       <Route path="/terms" component={TermsPage} />

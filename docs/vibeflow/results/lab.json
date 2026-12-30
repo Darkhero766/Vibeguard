@@ -1,0 +1,34 @@
+{
+  "burst": {
+    "clients": 20,
+    "requests": 300,
+    "held": 60,
+    "ms": 1089.788676,
+    "medianMs": 688.7190659999999,
+    "p95Ms": 1050.3768819999998
+  },
+  "serial": {
+    "requests": 60,
+    "medianMs": 2.567113999999947,
+    "p95Ms": 6.656216000000313,
+    "product": "included PR"
+  },
+  "ledger": "passed",
+  "device": "passed",
+  "mcp": {
+    "scan": "complete",
+    "verification": "rescan_clean",
+    "pass": {
+      "localRecheck": "included",
+      "receiptStatus": "included"
+    },
+    "additionalRecheckUnits": 0
+  },
+  "browser": "Chromium settings approval + dashboard 360,768,1440 light/dark",
+  "packagedCli": "passed",
+  "dodo": "synthetic signatures and mocked provider only",
+  "admin": "denial, operator binding, audited adjustment and replay passed",
+  "web": "3 concurrent legacy + shared settlements, replay, release, included PR",
+  "reconciliationErrors": 0,
+  "rollback": "schema parked and restored"
+}

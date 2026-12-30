@@ -38,7 +38,7 @@ export function FindingDetail({ finding, repoUrl, onBack }: Props) {
           <span className={`border px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] ${severityClass(finding.severity)}`}>{finding.severity}</span>
           {finding.check && <span className="border border-border bg-card px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-muted-foreground">{finding.check}</span>}
         </div>
-        <h1 className="mt-5 text-[34px] font-extrabold leading-tight tracking-[-0.05em] sm:text-[48px]">{finding.title}</h1>
+        <h1 className="mt-5 text-[34px] font-extrabold leading-tight sm:text-[48px]">{finding.title}</h1>
         <p className="mt-5 max-w-[700px] text-[15px] leading-7 text-muted-foreground">{finding.description || 'VibeSane detected a security issue that deserves attention.'}</p>
 
         <div className="mt-8 border-2 border-foreground bg-foreground p-5 text-background sm:p-6">

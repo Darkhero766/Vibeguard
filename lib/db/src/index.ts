@@ -27,21 +27,20 @@ export const pool = new Pool({
 });
 export const db = drizzle(pool, { schema });
 
-/** Required production tables/columns. Read-only readiness checks replace
- * historical request/startup CREATE, ALTER and admin entitlement backfills.
- * Schema changes must be explicit, versioned and approved migrations. */
+// Inspect the deployed schema without changing it. The inspection is scoped to
+// tables used by this checkout and requires visibility to the API database role.
 const REQUIRED_SCHEMA: Readonly<Record<string, readonly string[]>> = {
   github_tokens: ["owner", "encrypted_token"],
-  github_app_installations: ["owner", "installation_id", "account_login"],
-  protected_repositories: ["id", "owner", "repo"],
-  protection_events: ["id", "repo", "event"],
-  usage: ["owner", "plan", "scans_used", "scans_limit", "monthly_scans_used",
-    "monthly_scans_limit", "protected_scans_used", "public_scans_used", "audit_scans_used",
-    "pro_expires_at", "dodo_customer_id", "dodo_subscription_id"],
-  audit_runs: ["id", "owner", "checks", "score"],
-  api_rate_limits: ["bucket_key", "window_started_at", "request_count"],
-  dodo_webhook_events: ["webhook_id", "event_type", "processed"],
-  hackathon_redemptions: ["owner", "coupon_code"],
+  github_app_installations: ["owner","installation_id","account_login","account_id","account_type","created_at","updated_at"],
+  protected_repositories: ["id","owner","repo","repo_url","baseline_sha","last_sha","status","last_score",
+    "critical_count","high_count","medium_count","last_event","last_event_at","created_at","updated_at"],
+  protection_events: ["id","repo","event","sha","status","findings_count","critical_count","high_count","medium_count","created_at"],
+  usage: ["owner","plan","scans_used","scans_limit","monthly_scans_used","monthly_scans_limit","monthly_reset_at",
+    "protected_scans_used","public_scans_used","audit_scans_used","pro_expires_at"],
+  audit_runs: ["id","owner","url","scanned_at","checks","score","passed","review","missing","not_applicable","product_context","redirect_count"],
+  api_rate_limits: ["bucket_key","window_started_at","request_count","updated_at"],
+  ...(process.env.FOXY_ACCOUNT_ENABLED === "true"
+    ? { foxy_access: ["owner","token_hash","expires_at","period","used"] } : {}),
 };
 
 export async function checkRequiredSchema(): Promise<{
@@ -49,7 +48,8 @@ export async function checkRequiredSchema(): Promise<{
   missing: string[];
 }> {
   const query = await pool.query<{ table_name: string; column_name: string }>(
-    "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public'",
+    "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ANY($1::text[])",
+    [Object.keys(REQUIRED_SCHEMA)],
   );
   const tables = new Map<string, Set<string>>();
   for (const row of query.rows) {

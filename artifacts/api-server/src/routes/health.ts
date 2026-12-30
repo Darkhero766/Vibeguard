@@ -12,6 +12,7 @@ router.get("/healthz", (_req, res) => {
 export default router;
 
 router.get("/readyz", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
     const schema = await checkRequiredSchema();
     if (!schema.ready) {

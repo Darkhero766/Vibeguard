@@ -9,9 +9,6 @@ import { apiUrl } from '@/lib/api';
 const PLAN_PRICE = 12;
 const HACKATHON_COUPON = 'HACKATHON60';
 const TERMS_VERSION = '2026-09-14';
-const IS_STAGING = import.meta.env.VITE_DEPLOYMENT_ENV === 'staging' ||
-  (typeof window !== 'undefined' &&
-    window.location.hostname === 'vibesane-phase12-staging-web.onrender.com');
 
 export default function CheckoutPage() {
   const [, navigate] = useLocation();
@@ -64,12 +61,7 @@ export default function CheckoutPage() {
       });
 
       const data = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 403 && data?.error === 'Staging access restricted') {
-          throw new Error('This account is not authorized for the private staging test. Sign in with the approved GitHub tester account. No payment was initiated.');
-        }
-        throw new Error(data?.error || 'Unable to start checkout');
-      }
+      if (!response.ok) throw new Error(data?.error || 'Unable to start checkout');
 
       if (data.free) {
         await refreshUsage();
@@ -81,9 +73,7 @@ export default function CheckoutPage() {
       if (!data.checkout_url) throw new Error('Checkout URL was not returned by the payment gateway.');
       window.location.href = data.checkout_url;
     } catch (error) {
-      setMessage(error instanceof TypeError && /fetch/i.test(error.message)
-        ? 'Could not reach the staging API. Please check your connection and retry; no payment was initiated.'
-        : error instanceof Error ? error.message : 'Unable to start checkout. Please try again.');
+      setMessage(error instanceof Error ? error.message : 'Unable to start checkout. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -106,28 +96,23 @@ export default function CheckoutPage() {
               <span className="inline-block h-px w-8 bg-primary" />
               Pro checkout
             </div>
-            <h1 className="mt-5 text-[40px] font-extrabold tracking-[-0.05em] sm:text-[52px]">
+            <h1 className="mt-5 text-[40px] font-extrabold sm:text-[52px]">
               Get VibeSane Pro.
             </h1>
             <p className="mt-3 max-w-xl text-[14px] leading-6 text-muted-foreground">
               Secure hosted checkout. Your Pro access is activated only after the payment system confirms it.
             </p>
-            {IS_STAGING && (
-              <p role="status" className="mt-3 border border-amber-500/40 bg-amber-500/10 p-3 text-[12px] leading-5">
-                Isolated staging checkout — test-mode payments only. Do not enter real card details or use production coupons.
-              </p>
-            )}
           </div>
 
           <div className="vg-rise mt-10 border-2 border-foreground bg-card p-6 sm:p-8">
             <div className="flex flex-wrap items-start justify-between gap-5 border-b border-border pb-6">
               <div>
                 <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Plan</p>
-                <h2 className="mt-2 text-[22px] font-bold tracking-[-0.03em]">VibeSane Pro</h2>
+                <h2 className="mt-2 text-[22px] font-bold">VibeSane Pro</h2>
                 <p className="mt-1 text-[13px] text-muted-foreground">10 complete scans/month · 5 repositories · reports · priority features</p>
               </div>
               <div className="text-right">
-                <p className="text-[30px] font-extrabold tracking-[-0.05em]">$12.00</p>
+                <p className="text-[30px] font-extrabold tracking-normal">$12.00</p>
                 <p className="font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">per month</p>
               </div>
             </div>
@@ -140,7 +125,7 @@ export default function CheckoutPage() {
               <div className="border-t border-border pt-5">
                 <div className="flex items-end justify-between gap-4">
                   <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-muted-foreground">Total</span>
-                  <span className="text-[36px] font-black tracking-[-0.05em]">${total.toFixed(2)}</span>
+                  <span className="text-[36px] font-black tracking-normal">${total.toFixed(2)}</span>
                 </div>
               </div>
             </div>
@@ -216,7 +201,7 @@ export default function CheckoutPage() {
 
             <div className="mt-5 flex flex-wrap gap-x-5 gap-y-2 font-mono text-[10px] uppercase tracking-[0.1em] text-muted-foreground">
               <span className="inline-flex items-center gap-1.5"><ShieldCheck size={12} /> Dodo secure checkout</span>
-              <span className="inline-flex items-center gap-1.5"><Check size={12} /> Signed webhook verification</span>
+              <span className="inline-flex items-center gap-1.5"><Check size={12} /> Webhook verified</span>
             </div>
           </div>
         </section>

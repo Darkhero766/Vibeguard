@@ -1,0 +1,13 @@
+{"version": 2, "width": 108, "height": 25, "title": "Foxy beta.8 \u00b7 direct MCP remediation test on Linux"}
+[0.0, "o", "Commit the flagged file, then edit an unrelated file.\r\n"]
+[0.4394, "o", "scan_changed -> complete\r\n"]
+[0.4395, "o", "  config.js:1  High  hardcoded_secret\r\n"]
+[0.5908, "o", "verify_remediation -> verification_incomplete\r\n"]
+[0.5908, "o", "  A file with a baseline finding was outside the rescan. Use a base_ref covering the original changes to verify remediation.\r\n"]
+[0.5976, "o", "Replace the synthetic credential with an environment reference.\r\n"]
+[0.9169, "o", "scan_changed -> complete\r\n"]
+[0.9169, "o", "  config.js:1  High  hardcoded_secret\r\n"]
+[0.9176, "o", "explain_finding -> hardcoded_secret\r\n"]
+[1.0425, "o", "verify_remediation -> rescan_clean\r\n"]
+[1.0425, "o", "  No baseline findings remain in this complete static re-scan. Runtime behavior and application-wide security remain unverified.\r\n"]
+[1.046, "o", "scan_changed -> Workspace is not authorized or is not an accessible Git repository.\r\n"]

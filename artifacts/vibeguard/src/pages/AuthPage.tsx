@@ -7,6 +7,13 @@ import { Nav } from '@/components/Nav';
 import { Footer } from '@/components/Footer';
 
 type AuthMode = 'signin' | 'signup';
+function clearGithubIntent() {
+  try {
+    window.sessionStorage.removeItem('vs_github_oauth_pending');
+    window.sessionStorage.removeItem('vs_github_oauth_started');
+  } catch { /* A blocked store cannot authorize a token handoff. */ }
+}
+
 const REFERRAL_STORAGE_KEY = 'vs_referral_code';
 
 export default function AuthPage() {
@@ -14,6 +21,9 @@ export default function AuthPage() {
   const [, navigate] = useLocation();
   const search = useSearch();
   const params = new URLSearchParams(search);
+  const pairing = params.get('destination') === 'foxy';
+  const destination = pairing ? '/settings#foxy-account' : '/';
+  const redirectTo = window.location.origin + (pairing ? '/settings?destination=foxy' : (import.meta.env.BASE_URL ?? '/'));
   const initialMode = (params.get('mode') === 'signin' ? 'signin' : 'signup') as AuthMode;
   const referralFromUrl = params.get('ref')?.trim().toUpperCase() ?? '';
   const [mode, setMode] = useState<AuthMode>(initialMode);
@@ -34,12 +44,12 @@ export default function AuthPage() {
   useEffect(() => {
     if (!user) return;
     const code = localStorage.getItem(REFERRAL_STORAGE_KEY);
-    if (!code) { navigate('/'); return; }
+    if (!code) { navigate(destination); return; }
     supabase.rpc('claim_affiliate_referral', { p_code: code }).then(({ error: claimError }) => {
       if (!claimError) localStorage.removeItem(REFERRAL_STORAGE_KEY);
-      navigate('/');
+      navigate(destination);
     });
-  }, [user, navigate]);
+  }, [user, navigate, destination]);
 
   const announceNewSignup = (createdAt?: string) => {
     window.dispatchEvent(new CustomEvent('vibesane:new-signup', {
@@ -49,13 +59,14 @@ export default function AuthPage() {
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    clearGithubIntent();
     setError(''); setSuccess(''); setLoading(true);
     try {
       if (mode === 'signup') {
         const { data, error: err } = await supabase.auth.signUp({
           email,
           password,
-          options: { data: { full_name: fullName.trim() } },
+          options: { ...(pairing ? { emailRedirectTo: redirectTo } : {}), data: { full_name: fullName.trim() } },
         });
         if (err) throw err;
         announceNewSignup(data.user?.created_at);
@@ -63,23 +74,22 @@ export default function AuthPage() {
       } else {
         const { error: err } = await supabase.auth.signInWithPassword({ email, password });
         if (err) throw err;
-        navigate('/');
+        navigate(destination);
       }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Something went wrong.');
     } finally { setLoading(false); }
   };
 
-  const handleGoogle = async () => {
+  const handleIdentityProvider = async (provider: 'google' | 'custom:clerk') => {
+    clearGithubIntent();
     setError(''); setGoogleLoading(true);
     try {
       if (referralCode.trim()) localStorage.setItem(REFERRAL_STORAGE_KEY, referralCode.trim().toUpperCase());
-      try { window.sessionStorage.removeItem('vs_github_oauth_pending'); } catch { /* Storage may be blocked. */ }
-      const redirectTo = window.location.origin + (import.meta.env.BASE_URL ?? '/');
-      const { error: err } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+      const { error: err } = await supabase.auth.signInWithOAuth({ provider, options: { redirectTo } });
       if (err) throw err;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : 'Google sign-in failed.'); setGoogleLoading(false);
+      setError(err instanceof Error ? err.message : 'Sign-in failed.'); setGoogleLoading(false);
     }
   };
 
@@ -87,16 +97,19 @@ export default function AuthPage() {
     setError(''); setGithubLoading(true);
     try {
       if (referralCode.trim()) localStorage.setItem(REFERRAL_STORAGE_KEY, referralCode.trim().toUpperCase());
-      // Record only the provider intent, never the provider's OAuth token.
-      // This survives GitHub's redirect and prevents mistakenly treating a
-      // Google provider_token as a GitHub token on linked accounts.
-      try { window.sessionStorage.setItem('vs_github_oauth_pending', 'github'); } catch { /* OAuth login can proceed even without session storage. */ }
-      const redirectTo = window.location.origin + (import.meta.env.BASE_URL ?? '/');
+      clearGithubIntent();
+      try {
+        window.sessionStorage.setItem('vs_github_oauth_started', String(Date.now()));
+        window.sessionStorage.setItem('vs_github_oauth_pending', 'github');
+      } catch {
+        clearGithubIntent();
+        throw new Error('Enable tab storage to connect GitHub.');
+      }
       const { error: err } = await supabase.auth.signInWithOAuth({ provider: 'github', options: { scopes: 'repo', redirectTo } });
       if (err) throw err;
     } catch (err: unknown) {
-      try { window.sessionStorage.removeItem('vs_github_oauth_pending'); } catch { /* Storage may be blocked. */ }
-      setError(err instanceof Error ? err.message : 'GitHub sign-in failed.'); setGithubLoading(false);
+      clearGithubIntent();
+      setError('GitHub sign-in failed. Check that tab storage is enabled.'); setGithubLoading(false);
     }
   };
 
@@ -110,11 +123,14 @@ export default function AuthPage() {
             <span className="text-[14px] font-extrabold tracking-[-0.03em]">VibeSane</span>
           </div>
           {(referralFromUrl || referralCode) && <div className="mt-5 border border-[#d2dbc1] bg-[#f1f4e9] px-3 py-2.5 text-[11px] text-[#4a5e2a]">Referral code <span className="font-mono font-bold">{referralCode || referralFromUrl}</span> applied. Your referrer earns $5 when you become a paid customer.</div>}
-          <h1 className="mt-8 text-[26px] font-bold tracking-[-0.04em]">{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h1>
+          <h1 className="mt-8 text-[26px] font-bold">{mode === 'signup' ? 'Create your account' : 'Welcome back'}</h1>
           <p className="mt-2 text-[14px] text-muted-foreground">{mode === 'signup' ? 'One free scan included. No credit card required.' : 'Sign in to run your security scan.'}</p>
           <button type="button" onClick={handleGithub} disabled={githubLoading || googleLoading} className="vg-button vg-focus mt-7 flex w-full items-center justify-center gap-2.5 border border-border bg-card py-2.5 text-[13px] font-semibold text-foreground hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50">{githubLoading ? <Loader2 size={16} className="animate-spin" /> : <Github size={16} />}{githubLoading ? 'Redirecting…' : 'Continue with GitHub'}</button>
           <div className="mt-2.5 flex items-start gap-2 border border-border bg-secondary/60 px-3 py-2.5"><Info size={12} className="mt-0.5 shrink-0 text-muted-foreground" /><p className="text-[11px] leading-[1.55] text-muted-foreground">VibeSane requests read access to your repositories to scan them for security issues. We do not store your code — only your GitHub access token, encrypted, so you don't have to re-authenticate each session.</p></div>
-          <button type="button" onClick={handleGoogle} disabled={googleLoading || githubLoading} className="vg-button vg-focus mt-3 flex w-full items-center justify-center gap-2.5 border border-border bg-card py-2.5 text-[13px] font-semibold text-foreground hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50">{googleLoading ? <Loader2 size={16} className="animate-spin" /> : <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" /><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98-.66-2.23-1.06-3.71-1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" /><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" /><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" /></svg>}{googleLoading ? 'Redirecting…' : 'Continue with Google'}</button>
+          {import.meta.env.VITE_CLERK_OIDC_ENABLED === 'true' && (
+            <button type="button" disabled={googleLoading || githubLoading} onClick={() => handleIdentityProvider('custom:clerk')} className="vg-button vg-focus mt-3 w-full border border-border bg-card py-2.5 text-[13px] font-semibold hover:border-primary/50">Continue with Clerk</button>
+          )}
+          <button type="button" onClick={() => handleIdentityProvider('google')} disabled={googleLoading || githubLoading} className="vg-button vg-focus mt-3 flex w-full items-center justify-center gap-2.5 border border-border bg-card py-2.5 text-[13px] font-semibold text-foreground hover:border-primary/50 disabled:cursor-not-allowed disabled:opacity-50">{googleLoading ? <Loader2 size={16} className="animate-spin" /> : <svg viewBox="0 0 24 24" className="h-4 w-4" aria-hidden><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" /><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98-.66-2.23-1.06-3.71-1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" /><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" /><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" /></svg>}{googleLoading ? 'Redirecting…' : 'Continue with Google'}</button>
           <div className="my-5 flex items-center gap-3"><span className="h-px flex-1 bg-border" /><span className="font-mono text-[10px] uppercase tracking-[0.12em] text-muted-foreground">or</span><span className="h-px flex-1 bg-border" /></div>
           <form onSubmit={handleSubmit} className="space-y-3">
             {mode === 'signup' && <div><label className="mb-1.5 block font-mono text-[10px] uppercase tracking-[0.12em] text-foreground" htmlFor="full-name">Full name</label><input id="full-name" type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} className="vg-focus h-11 w-full border border-input bg-card px-3.5 text-[14px] text-foreground outline-none transition-colors placeholder:text-muted-foreground/60 focus:border-primary" placeholder="Jane Smith" autoComplete="name" /></div>}

@@ -1,5 +1,12 @@
 -- Synthetic verification on CI PostgreSQL ONLY. Never execute on hosted Supabase.
 \set ON_ERROR_STOP on
+BEGIN;
+SET LOCAL apex.fixture = 'isolated';
+DO $$ BEGIN
+ IF current_database() <> 'foxy_apex_fixture' OR current_user <> 'postgres' THEN
+   RAISE EXCEPTION 'Disposable fixture database required';
+ END IF;
+END; $$;
 CREATE ROLE anon NOLOGIN;
 CREATE ROLE authenticated NOLOGIN;
 CREATE SCHEMA auth;
@@ -71,3 +78,4 @@ BEGIN
 END; $$;
 RESET ROLE;
 SELECT 'CI_TOKEN_AUDIT_LOCKDOWN_PASSED' AS result;
+ROLLBACK;

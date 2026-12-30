@@ -1,3 +1,4 @@
+import workspaceRouter from "./workspace";
 import foxyRouter from "./foxy";
 import { Router, type IRouter } from "express";
 import healthRouter from "./health";
@@ -21,6 +22,7 @@ router.use(githubAppRouter);
 router.use(githubWebhookRouter);
 router.use(badgeRouter);
 router.use(protectionRouter);
+router.use(workspaceRouter);
 router.use(adminRouter);
 router.use(dodoRouter);
 router.use(auditRouter);
